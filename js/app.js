@@ -16,6 +16,7 @@ window.addEventListener('DOMContentLoaded', () => {
   DB.init();
   startClock();
 
+  if (handleFromStaff()) return;
   if (handleErpLoginReturn()) return;
   const session = AppSession.get();
   if (session) {
@@ -89,12 +90,25 @@ const ERP_LOGIN_URL = 'https://arana-aesthetic-erp.netlify.app/ext-login';
 function erpLoginReturnUrl() {
   return location.hostname === 'localhost' ? 'http://localhost:8095/' : 'https://nattakorn-mns.github.io/ARANA-Commission-Stock/';
 }
-function loginWithErp() {
+function newErpLoginState() {
   const bytes = new Uint8Array(24);
   crypto.getRandomValues(bytes);
   const state = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
   sessionStorage.setItem('erp_login_state', state);
+  return state;
+}
+function loginWithErp() {
+  const state = newErpLoginState();
   location.href = `${ERP_LOGIN_URL}?return_url=${encodeURIComponent(erpLoginReturnUrl())}&state=${encodeURIComponent(state)}`;
+}
+// กดปุ่มจากแอป ARANA Staff (?from_staff=1) → ขอรหัสใช้ครั้งเดียวจาก ARANA Staff ที่เข้าไว้แล้ว ไม่ต้องใส่รหัสใหม่ (คุณออม 13/11)
+// เข้าใหม่ทุกครั้ง เครื่องที่ใช้ร่วมกันจะได้เป็นชื่อคนที่กดจริง
+const STAFF_APP_URL = 'https://arana-aesthetic.github.io/teletest-arana-time/teletest-arana-time.html';
+function handleFromStaff() {
+  if (new URLSearchParams(location.search).get('from_staff') !== '1') return false;
+  const state = newErpLoginState();
+  location.replace(`${STAFF_APP_URL}?cs_login=${encodeURIComponent(state)}`);
+  return true;
 }
 // กลับมาจากหน้า ERP พร้อม ?erp_login_code=...&state=... → true ถ้ากำลังจัดการ (ไม่ต้องโชว์หน้า login ซ้ำ)
 function handleErpLoginReturn() {
