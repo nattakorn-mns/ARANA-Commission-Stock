@@ -91,7 +91,7 @@ async function galCopyLink() {
   const url = galLink();
   const name = GAL_KINDS.find(k => k[0] === galFilter.kind)[1];
   const text = `รูป${name} สาขา${galFilter.branch} ${galMonthText(galFilter.month)}\n${url}`;
-  try { await navigator.clipboard.writeText(text); Toast.show('คัดลอกลิงก์แล้ว ✓ วางใน LINE ได้เลย (คนเปิดต้องเข้าสู่ระบบ ARANA Staff)', 'success', 4000); }
+  try { await navigator.clipboard.writeText(text); Toast.show('คัดลอกลิงก์แล้ว ✓ วางใน LINE ได้เลย (คนเปิดต้องเข้าสู่ระบบ ARANA Commission & Stock)', 'success', 4000); }
   catch (e) {
     openModal(`<div class="modal" style="max-width:520px;"><div class="modal-header"><h3 class="modal-title">คัดลอกลิงก์</h3></div>
       <div class="modal-body"><textarea class="form-input" rows="3" onclick="this.select()" readonly>${galEsc(text)}</textarea></div>
