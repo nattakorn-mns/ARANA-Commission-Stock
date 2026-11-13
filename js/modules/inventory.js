@@ -157,7 +157,7 @@ function invEsc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => 
 function invPoSectionHtml() {
   if (invPos === null) return `<div class="alert-box alert-warning" style="margin-bottom:16px;"><i data-lucide="alert-triangle"></i><span>โหลดรายการ PO ไม่สำเร็จ กรุณารีเฟรชหน้า</span></div>`;
   const list = invPos.length ? `<div class="table-wrap" style="margin-bottom:12px;"><table><thead><tr><th>เลขที่ PO</th><th>วันที่สั่ง</th><th>ผู้ขาย</th><th>รายการ</th><th></th></tr></thead><tbody>
-    ${invPos.map(p => `<tr style="${p.po_no === invPoNo ? 'background:var(--blue-50,#eff6ff);' : ''}"><td style="font-weight:700;">${invEsc(p.po_no)}</td><td class="nowrap">${p.order_date ? formatDate(p.order_date) : '-'}</td><td>${invEsc(p.vendor || 'ไม่ระบุผู้ขาย')}</td><td>${(p.items || []).length} รายการ</td><td>${p.po_no === invPoNo ? '<span class="badge badge-approved">กำลังรับ</span>' : `<button class="btn btn-ghost btn-sm" onclick="invSelectPo('${invEsc(p.po_no)}')">เลือก</button>`}</td></tr>`).join('')}
+    ${invPos.map(p => `<tr style="${p.po_no === invPoNo ? 'background:var(--blue-50,#eff6ff);' : ''}"><td style="font-weight:700;">${invEsc(p.po_no)}${p.has_pending ? '<div style="font-size:.72rem;font-weight:400;color:var(--amber-700,#b45309);">มีใบรับของรอตรวจ/รอส่ง ERP อยู่แล้ว</div>' : ''}</td><td class="nowrap">${p.order_date ? formatDate(p.order_date) : '-'}</td><td>${invEsc(p.vendor || 'ไม่ระบุผู้ขาย')}</td><td>${(p.items || []).length} รายการ</td><td>${p.po_no === invPoNo ? '<span class="badge badge-approved">กำลังรับ</span>' : `<button class="btn btn-ghost btn-sm" onclick="invSelectPo('${invEsc(p.po_no)}')">เลือก</button>`}</td></tr>`).join('')}
   </tbody></table></div>` : `<div class="empty-state" style="padding:16px;margin-bottom:12px;">ยังไม่มี PO ค้างรับของสาขา${invEsc(currentBranch)} — ถ้ามีของมาแต่ไม่มี PO ใส่ใน "ของใช้อื่นๆ" ด้านล่าง</div>`;
   return `<div class="section-header" style="margin-bottom:8px;"><span class="section-title blue">ใบสั่งซื้อ (PO) ที่รอรับของ</span><span style="font-size:.75rem;color:var(--gray-500);margin-left:8px;">เรียงจาก PO ที่สั่งนานที่สุด · อัปเดต 05:00 / 11:00 / 17:00</span></div>${list}`;
 }
@@ -171,12 +171,22 @@ function invSelectPo(poNo) {
   invRender();
 }
 
+// PO นี้มีใบรับของในระบบรอตรวจ/รอส่ง ERP อยู่แล้ว (คุณออม 14/11, SQL ไฟล์ 30) — บอกพนักงานโดยไม่บอกจำนวน (นับแบบไม่เห็นยอด)
+function invPoPendingWarn() {
+  const po = (invPos || []).find(p => p.po_no === invPoNo);
+  if (!po || !po.has_pending) return '';
+  const names = (po.items || []).filter(i => i.has_pending).map(i => invEsc(i.name));
+  const editing = typeof Drafts !== 'undefined' && Drafts.current && Drafts.current.replaceRequest;
+  return `<div class="alert-box alert-warning" style="margin-bottom:10px;"><i data-lucide="alert-triangle"></i><span>PO นี้มีใบรับของรอตรวจหรือรอส่ง ERP อยู่แล้ว${names.length ? ` (${names.join(', ')})` : ''}${editing ? ' — รวมใบเดิมที่กำลังแก้' : ''} · ถ้าเป็นของชุดเดียวกัน ไม่ต้องบันทึกซ้ำ</span></div>`;
+}
+
 function invRenderPoRows() {
   const box = document.getElementById('inv-po-rows');
   if (!box) return;
   if (!invPoNo) { box.innerHTML = ''; return; }
   box.innerHTML = `<div class="section-header" style="margin-bottom:8px;"><span class="section-title blue">รายการรับของตาม ${invEsc(invPoNo)}</span>
     <button class="btn btn-ghost btn-sm" style="margin-left:auto;" onclick="invPoNo='';invPoRows=[];invRender()">ไม่รับ PO นี้</button></div>
+  ${invPoPendingWarn()}
   <p style="font-size:.78rem;color:var(--gray-500);margin:0 0 10px;">นับของที่มาถึงจริงแล้วกรอกจำนวนให้ครบทุกบรรทัด (จำนวนเต็ม) — ของที่ยังไม่มาใส่ 0</p>
   ${invPoRows.map((r, i) => `<div style="display:grid;grid-template-columns:minmax(0,2fr) 110px 70px ${r.expiry ? '150px ' : ''}minmax(0,1.5fr);gap:10px;align-items:flex-end;margin-bottom:8px;padding:10px 12px;background:var(--gray-50);border-radius:var(--radius-md);border:1px solid var(--gray-100);">
     <div><div style="font-weight:600;">${invEsc(r.name)}</div><div style="font-size:.72rem;color:var(--gray-500);">${invEsc(r.sku)}</div></div>
@@ -314,7 +324,23 @@ function invRenderPhotos() {
 
 function invRemovePhoto(id) { invPhotos = invPhotos.filter(p => p.id !== id); invRenderPhotos(); }
 
-async function invSubmit() {
+// เตือนบันทึกซ้ำ (คุณออม 14/11): หาใบของฉันที่ ประเภท + สาขา + วันที่ + ชุดสินค้า เหมือนกัน และยังไม่ยกเลิก/ไม่ถูกตีกลับ
+// rows = ผลจาก list_my_stock_requests · codes = รหัสสินค้า (รับเข้า: รวมชื่อของใช้อื่นๆ) · excludeIds = ใบที่ไม่นับ (ใบนี้เอง / ใบเดิมที่กำลังแก้)
+function invFindSameSlip(rows, { kind, date, branch, codes, excludeIds }) {
+  const key = list => [...new Set((list || []).map(x => String(x).trim()).filter(Boolean))].sort().join('|');
+  const want = key(codes);
+  if (!want || !Array.isArray(rows)) return null;
+  const skip = new Set((excludeIds || []).filter(Boolean));
+  return rows.find(r => r && r.kind === kind && r.log_date === date && r.branch === branch && !r.cancelled && r.status !== 'ตีกลับ'
+    && !skip.has(r.request_id)
+    && key([...(r.lines || []).filter(l => Number(l.qty) > 0).map(l => l.product_code), ...(r.others || []).map(o => 'อื่นๆ:' + o.name)]) === want) || null;
+}
+// เวลา hh:mm (เวลาไทย) ของใบที่ซ้ำ
+function invSlipTime(at) {
+  try { return new Date(at).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Bangkok' }); } catch (e) { return ''; }
+}
+
+async function invSubmit(skipDupCheck) {
   const date = document.getElementById('inv-date')?.value;
   if (!date) { Toast.show('กรุณาเลือกวันที่', 'error'); return; }
   if (invMinDate() && date < invMinDate()) { Toast.show('เริ่มใช้ระบบสต๊อกวันที่ 01/11/2569 — บันทึกย้อนหลังก่อนวันนั้นไม่ได้', 'error', 5000); return; }
@@ -343,6 +369,27 @@ async function invSubmit() {
 
   const typeByTab = { out: 'OUT', in: 'IN', transfer: 'TRANSFER' };
   const defaultNoteByTab = { out: 'เบิกใช้', in: 'รับเข้าสต๊อก', transfer: `โอนไปสาขา ${toBranch}` };
+  // แก้ใบเดิมที่ยังไม่ตรวจ (เปิดจาก "ใบของฉัน" → ขอแก้ไข): ยกเลิกใบเดิม + บันทึกใบนี้ในครั้งเดียว (คุณออม 14/11)
+  const cur = typeof Drafts !== 'undefined' ? Drafts.current : null;
+  const replaceRequest = cur && cur.replaceRequest && cur.kind === ({ out: 'stock_out', in: 'stock_in', transfer: 'stock_transfer' })[invTab] ? cur.replaceRequest : null;
+
+  // เตือนบันทึกซ้ำ: มีใบประเภทเดียวกัน วันเดียวกัน สินค้าชุดเดียวกันแล้ว (คุณออม 14/11) — ถามก่อน ไม่ห้าม
+  if (!skipDupCheck && typeof confirmDialog === 'function') {
+    const codes = invTab === 'in'
+      ? [...receiving.lines.filter(l => l.qty > 0).map(l => l.product_code), ...receiving.others.map(o => 'อื่นๆ:' + o.name)]
+      : validRows.map(r => r.productCode);
+    let mine = [];
+    try {
+      const days = Math.min(31, Math.max(1, Math.round((new Date(todayISO()) - new Date(date)) / 864e5) + 1));
+      mine = await DB.listMyStockRequestsSupabase(invTab, days);
+    } catch (e) { mine = []; }
+    const same = invFindSameSlip(mine, { kind: invTab, date, branch: currentBranch, codes, excludeIds: [invRequestId, replaceRequest] });
+    if (same) {
+      const word = { out: 'เบิกใช้', in: 'รับเข้า', transfer: 'โอนออก' }[invTab];
+      confirmDialog(`มีใบ${word}วันเดียวกัน สินค้าเดียวกัน บันทึกเมื่อ ${invSlipTime(same.at)} แล้ว — ยืนยันบันทึกอีกใบ?`, () => invSubmit(true));
+      return;
+    }
+  }
 
   const submitBtn = document.querySelector(`.btn-${{out:'orange',in:'blue',transfer:'purple'}[invTab]}`);
   if (submitBtn) submitBtn.disabled = true;
@@ -360,7 +407,8 @@ async function invSubmit() {
       supplier: null,
       lines: invTab === 'in' ? receiving.lines : validRows.map(r => ({ product_code: r.productCode, qty: r.qty, note: r.note || defaultNoteByTab[invTab] })),
       others: invTab === 'in' ? receiving.others : [],
-      images: invPhotos.map(p => p.data)
+      images: invPhotos.map(p => p.data),
+      replaceRequest
     });
     const count = invTab === 'in' ? receiving.lines.filter(l => l.qty > 0).length + receiving.others.length : validRows.length;
     Toast.show(res && res.duplicate

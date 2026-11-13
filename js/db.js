@@ -266,17 +266,29 @@ const DB = {
   },
   // Sends one approved document to ERP (op 'send') or cancels it there after a revert (op 'reverse').
   // The ERP keys live only in the Edge Function; the database checks this session's role.
-  async erpPushSupabase(requestId, op) {
+  // op 'revert' (คุณออม 14/11, SQL ไฟล์ 30): ถอยการอนุมัติใบที่ส่ง ERP แล้ว — ERP ยกเลิกก่อน สำเร็จแล้วค่อยคืนของ (note = เหตุผล)
+  async erpPushSupabase(requestId, op, note) {
     const token = this._sessionToken();
     if (!token) throw new Error('SESSION_REQUIRED');
     const r = await fetch(`${SUPABASE_URL}/functions/v1/erp-pull`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', apikey: SUPABASE_ANON_KEY },
-      body: JSON.stringify({ action: 'push', session_token: token, request_id: requestId, op: op || 'send' })
+      body: JSON.stringify({ action: 'push', session_token: token, request_id: requestId, op: op || 'send', note: note || '' })
     });
     const j = await r.json().catch(() => ({}));
-    if (!j.ok) throw new Error(j.error || `ส่งไม่สำเร็จ (${r.status})`);
+    if (!j.ok) { const err = new Error(j.error || `ส่งไม่สำเร็จ (${r.status})`); err.stage = j.stage || ''; throw err; }
     return j;
+  },
+  // ผู้ตรวจยกเลิกเอกสารใน ERP ด้วยมือแล้ว → ปิด "ต้องยกเลิกที่ ERP" (คุณออม 14/11, SQL ไฟล์ 30)
+  async markErpCancelledByHandSupabase(requestId) {
+    return this._requireAffected(await this._positionRpc('mark_erp_cancelled_by_hand', { p_request_id: requestId }));
+  },
+  // ยอดคงเหลือติดลบหลังอนุมัติ/ถอย (คุณออม 14/11, SQL ไฟล์ 30) — ไม่ห้าม แต่บอกผู้ตรวจ · คืน '' ถ้าไม่มี
+  negativeStockText(res) {
+    const list = (res && Array.isArray(res.negative)) ? res.negative : [];
+    if (!list.length) return '';
+    const fmt = n => String(Math.round(Number(n) * 1000) / 1000);
+    return 'ยอดคงเหลือติดลบ: ' + list.map(x => `${x.product_name || x.product_code}${x.branch ? ' (' + x.branch + ')' : ''} ${fmt(x.qty_on_hand)}${x.unit ? ' ' + x.unit : ''}`).join(', ');
   },
 
   // สร้างข้อมูลที่จะส่งให้ ERP ตามสเปคที่ยืนยันแล้ว (2026-09-20)
@@ -426,21 +438,40 @@ const DB = {
       QTY_MUST_BE_WHOLE: 'จำนวนรับเข้าต้องเป็นจำนวนเต็ม', NOT_IN_PO: 'มีสินค้าที่ไม่อยู่ในใบสั่งซื้อนี้',
       EXPIRY_REQUIRED: 'สินค้านี้ต้องกรอกวันหมดอายุ', INVALID_OTHER_ITEM: 'ของใช้อื่นๆ ต้องมีชื่อและจำนวนมากกว่า 0',
       INVALID_LINES: 'ต้องมีอย่างน้อย 1 รายการที่จำนวนมากกว่า 0',
-      TRANSFER_ALREADY_RECEIVED: 'สาขาปลายทางรับของแล้ว ถอยไม่ได้ — ให้ทำใบโอนกลับแทน'
+      TRANSFER_ALREADY_RECEIVED: 'สาขาปลายทางรับของแล้ว ถอยไม่ได้ — ให้ทำใบโอนกลับแทน',
+      // (คุณออม 14/11, SQL ไฟล์ 30)
+      ERP_REVERSE_FIRST: 'ใบนี้ส่งเข้า ERP แล้ว ต้องให้ ERP ยกเลิกก่อน — กด "ถอยการอนุมัติ" ในห้องตรวจ',
+      MANUAL_ERP_CANCEL_REQUIRED: 'ใบนี้คีย์มือใน ERP — ยกเลิกเอกสารใน ERP ด้วยมือก่อน แล้วติ๊กยืนยัน',
+      CANNOT_REPLACE: 'ใบเดิมถูกผู้ตรวจตรวจไปแล้ว หรือถูกยกเลิกแล้ว — แก้แทนไม่ได้ กรุณารีเฟรชหน้าแล้วดูสถานะใบเดิม',
+      INVALID_REPLACE: 'ข้อมูลใบที่จะแก้ไม่ถูกต้อง กรุณาเปิดใบเดิมมาแก้ใหม่'
     };
     const code = Object.keys(map).find(k => msg.includes(k));
     return code ? map[code] : msg;
   },
 
   // One request = all lines + photos in one database transaction (all saved or none).
-  async saveStockRequestSupabase({ requestId, branch, toBranch, moveType, source, date, lines, images, poNo, supplier, others }) {
+  // replaceRequest (คุณออม 14/11, SQL ไฟล์ 30) = แก้ใบเดิมที่ยังไม่ตรวจ: ยกเลิกใบเดิม + บันทึกใบนี้ ในครั้งเดียวที่ฐานข้อมูล
+  async saveStockRequestSupabase({ requestId, branch, toBranch, moveType, source, date, lines, images, poNo, supplier, others, replaceRequest }) {
+    const payload = {
+      p_request_id: requestId, p_branch_name: branch, p_to_branch_name: toBranch || null,
+      p_move_type: moveType, p_source: source || null, p_log_date: date,
+      p_po_no: poNo || null, p_supplier_name: supplier || null,
+      p_lines: lines, p_images: images, p_others: others || []
+    };
+    if (replaceRequest) {
+      try {
+        return await this._positionRpc('replace_my_stock_request', { p_old_request_id: replaceRequest, p_payload: payload });
+      } catch (error) {
+        if (!/replace_my_stock_request|Could not find the function|PGRST202/i.test((error && (error.message || error.code)) || '')) throw error;
+      }
+      // ยังไม่ได้รัน SQL ไฟล์ 30: ทำแบบเดิม (บันทึกใบใหม่ แล้วยกเลิกใบเดิม)
+      const res = await this._appRpc('save_stock_request', payload);
+      try { await this.cancelMyStockRequestSupabase(replaceRequest, 'แก้ไขแล้วส่งใหม่'); }
+      catch (e) { if (typeof Toast !== 'undefined') Toast.show('ส่งใบใหม่แล้ว แต่ยกเลิกใบเดิมไม่สำเร็จ — กรุณากดยกเลิกใบเดิมเอง', 'warning', 8000); }
+      return res;
+    }
     try {
-      return await this._appRpc('save_stock_request', {
-        p_request_id: requestId, p_branch_name: branch, p_to_branch_name: toBranch || null,
-        p_move_type: moveType, p_source: source || null, p_log_date: date,
-        p_po_no: poNo || null, p_supplier_name: supplier || null,
-        p_lines: lines, p_images: images, p_others: others || []
-      });
+      return await this._appRpc('save_stock_request', payload);
     } catch (error) {
       if (!this._isMissingAction(error)) throw error;
     }
@@ -481,8 +512,9 @@ const DB = {
     return this._requireAffected(await this._appRpc('revert_opd_stock_request', { p_bill_id: billId, p_note: note }));
   },
 
-  async revertStockRequestSupabase(requestId, note) {
-    return this._requireAffected(await this._appRpc('revert_stock_request', { p_request_id: requestId, p_note: note }));
+  // manualErpCancelled (คุณออม 14/11): ใบคีย์มือใน ERP — ผู้ตรวจยืนยันว่ายกเลิกเอกสารใน ERP ด้วยมือแล้ว
+  async revertStockRequestSupabase(requestId, note, manualErpCancelled) {
+    return this._requireAffected(await this._appRpc('revert_stock_request', { p_request_id: requestId, p_note: note, p_manual_erp_cancelled: !!manualErpCancelled }));
   },
 
   // Weekly count lives in the central database. Returns null while the SQL is not installed yet.
@@ -585,7 +617,7 @@ const DB = {
   },
 
   async auditOpdStockRequestSupabase(billId, status, auditBy, note) {
-    this._requireAffected(await this._appRpc('audit_opd_stock_request', {
+    return this._requireAffected(await this._appRpc('audit_opd_stock_request', {
       p_bill_id: billId, p_status: status, p_note: note || null
     }));
   },
@@ -608,12 +640,13 @@ const DB = {
     return (data || []).map(r => ({ logId: r.stock_log_id, fileUrl: r.file_url, uploadedAt: r.uploaded_at }));
   },
 
+  // คืนผลกลับ (มี negative = สินค้าที่ยอดติดลบหลังอนุมัติ — คุณออม 14/11)
   async auditStockRequestSupabase(requestId, status, auditBy, note) {
-    this._requireAffected(await this._appRpc('audit_stock_request', { p_request_id: requestId, p_status: status, p_note: note || null }));
+    return this._requireAffected(await this._appRpc('audit_stock_request', { p_request_id: requestId, p_status: status, p_note: note || null }));
   },
 
   async auditStockLogSupabase(logId, status, auditBy, note) {
-    this._requireAffected(await this._appRpc('audit_stock_log', { p_log_id: logId, p_status: status, p_note: note || null }));
+    return this._requireAffected(await this._appRpc('audit_stock_log', { p_log_id: logId, p_status: status, p_note: note || null }));
   },
 
   // ── Stock Card ผ่านฐานข้อมูลกลาง (Supabase) ─────────────────

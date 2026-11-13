@@ -649,7 +649,7 @@ async function audRenderStock(body, kind) {
       <label style="font-size:.8rem;color:var(--gray-600);display:flex;align-items:center;gap:4px;"><input type="checkbox" id="aud-approved-all" onchange="audLoadApprovedStock('${kind}')"> แสดงที่ส่งแล้วด้วย</label>
       <button class="btn btn-ghost btn-sm" style="margin-left:auto;" data-write onclick="erpExcelExport('${AUD_KIND_MOVE[kind]}')" title="รวมทุกใบที่ยังไม่เข้า ERP เป็นไฟล์เดียว"><i data-lucide="download"></i> Excel ทุกใบที่รอส่ง</button>
     </div>
-    <div style="font-size:.78rem;color:var(--gray-500);margin-top:4px;">กด "นำส่งเข้า ERP" ระบบส่งเข้า ERP ทันทีและได้เลขเอกสารกลับมา · ถ้า ERP ไม่รับจะขึ้นเหตุผลใต้สถานะ · ใบที่คีย์มือใน ERP ไปแล้วกด "คีย์เข้า ERP แล้ว" · อนุมัติผิดกด "ถอยการอนุมัติ" ระบบจะคืนของเข้าคลัง (และยกเลิกใน ERP ถ้าส่งไปแล้ว)</div>
+    <div style="font-size:.78rem;color:var(--gray-500);margin-top:4px;">กด "นำส่งเข้า ERP" ระบบส่งเข้า ERP ทันทีและได้เลขเอกสารกลับมา · ถ้า ERP ไม่รับจะขึ้นเหตุผลใต้สถานะ · ใบที่คีย์มือใน ERP ไปแล้วกด "คีย์เข้า ERP แล้ว" · อนุมัติผิดกด "ถอยการอนุมัติ" ระบบจะคืนของเข้าคลัง (ใบที่ส่ง ERP แล้ว ERP ต้องยกเลิกได้ก่อน ระบบถึงคืนของ)</div>
     <div id="aud-approved-stock"></div>
   </div>`}`;
   lucide.createIcons();
@@ -677,14 +677,22 @@ async function audLoadApprovedStock(kind) {
     const err = g.items.find(i => i.erp_sync_error)?.erp_sync_error;
     return `<span class="badge ${cls}">${s}</span>${ref ? `<div style="font-size:.72rem;color:var(--gray-500);margin-top:2px;">${ref}</div>` : ''}${err && s !== 'ส่งสำเร็จ' ? `<div style="font-size:.72rem;color:var(--red-500,#dc2626);margin-top:2px;max-width:260px;">${err}</div>` : ''}`;
   };
-  const sent = g => g.items.every(i => i.erp_sync_status === 'ส่งสำเร็จ');
+  // (คุณออม 14/11) ส่ง ERP แล้วอย่างน้อย 1 บรรทัด → ถอยต้องให้ ERP ยกเลิกก่อน · ใบคีย์มือ → ผู้ตรวจยกเลิกใน ERP เอง
+  const sent = g => g.items.some(i => i.erp_sync_status === 'ส่งสำเร็จ');
+  const manual = g => g.items.some(i => i.erp_sync_status === 'ส่งสำเร็จ' && i.erp_manual);
+  const blocked = g => g.items.some(i => i.fixed_from_blocked);
   const actions = g => {
     // โอน 2 ขั้น: ยกเลิกใบโอนออกใน ERP ได้จนกว่าปลายทางรับ (ERP ตรวจเองอีกชั้น)
-    if (toCancel(g)) return `<button class="btn btn-danger btn-sm" data-write onclick="audErpReverse('${g.requestId}','${kind}')">ยกเลิกใน ERP</button>`;
+    if (toCancel(g)) {
+      const byHand = `<button class="btn btn-ghost btn-sm" data-write title="ยกเลิกเอกสารนี้ใน ERP ด้วยมือแล้ว กดเพื่อปิดรายการ" onclick="audErpCancelledByHandPrompt('${g.requestId}','${kind}')">ยกเลิกใน ERP ด้วยมือแล้ว</button>`;
+      return g.items.some(i => i.erp_manual) ? byHand : `<button class="btn btn-danger btn-sm" data-write onclick="audErpReverse('${g.requestId}','${kind}')">ยกเลิกใน ERP</button> ${byHand}`;
+    }
     let h = '';
-    if (waiting(g)) h += `<button class="btn btn-primary btn-sm" data-write onclick="audSendToErp('${g.requestId}','${kind}', this)"><i data-lucide="send"></i> นำส่งเข้า ERP</button> <button class="btn btn-ghost btn-sm" data-write title="คีย์ใบนี้ใน ERP ด้วยมือแล้ว ใส่เลขเอกสาร ERP เพื่อปิดรายการ" onclick="admMarkKeyedInErp('${g.items[0].id}','${g.request_id || ''}')">คีย์เข้า ERP แล้ว</button> `;
+    // ใบโอนที่ต้นทางแก้: ใบเดิมยังไม่ยกเลิกใน ERP → ห้ามส่ง/คีย์ใบนี้ กันตัดของซ้ำ 2 ใบ (คุณออม 14/11)
+    if (waiting(g) && blocked(g)) h += `<button class="btn btn-primary btn-sm" disabled title="ใบเดิมยังไม่ได้ยกเลิกใน ERP"><i data-lucide="send"></i> นำส่งเข้า ERP</button><div style="font-size:.72rem;color:var(--red-500,#dc2626);max-width:240px;margin:2px 0 4px;">ส่งไม่ได้: ใบเดิมที่แก้มายังไม่ได้ยกเลิกใน ERP — กด "ยกเลิกใน ERP" ที่ใบเดิมก่อน</div>`;
+    else if (waiting(g)) h += `<button class="btn btn-primary btn-sm" data-write onclick="audSendToErp('${g.requestId}','${kind}', this)"><i data-lucide="send"></i> นำส่งเข้า ERP</button> <button class="btn btn-ghost btn-sm" data-write title="คีย์ใบนี้ใน ERP ด้วยมือแล้ว ใส่เลขเอกสาร ERP เพื่อปิดรายการ" onclick="admMarkKeyedInErp('${g.items[0].id}','${g.request_id || ''}')">คีย์เข้า ERP แล้ว</button> `;
     // โอน: ถอยได้จนกว่าบัญชีอนุมัติการรับ (ฐานข้อมูลตรวจและแจ้งเหตุผลถ้าถอยไม่ได้)
-    h +=`<button class="btn btn-ghost btn-sm" data-write style="color:var(--red-500,#dc2626);" onclick="audStockRevertPrompt('${g.requestId}', ${g.items.length}, ${sent(g)})">ถอยการอนุมัติ</button>`;
+    h +=`<button class="btn btn-ghost btn-sm" data-write style="color:var(--red-500,#dc2626);" onclick="audStockRevertPrompt('${g.requestId}', ${g.items.length}, ${sent(g)}, ${manual(g)})">ถอยการอนุมัติ</button>`;
     return h;
   };
   const itemCell = g => g.items.map(i => {
@@ -717,30 +725,68 @@ async function audErpReverse(requestId, kind) {
   }
   audLoadApprovedStock(kind);
 }
-function audStockRevertPrompt(requestId, count, sentToErp) {
-  const erpNote = sentToErp ? 'ใบนี้ส่งเข้า ERP แล้ว ระบบจะยกเลิกใบนี้ใน ERP ให้ด้วย' : 'ใบนี้ยังไม่ได้ส่งเข้า ERP';
-  openModal(`<div class="modal"><div class="modal-header"><h3 class="modal-title">ถอยการอนุมัติ</h3></div><div class="modal-body"><div class="alert-box alert-warning" style="margin-bottom:12px;"><i data-lucide="alert-triangle"></i><span>ระบบจะคืนของ ${count} รายการในใบนี้กลับเข้าคลัง และเปลี่ยนสถานะเป็น "ตีกลับ" ให้พนักงานส่งใบใหม่ที่ถูกต้อง — ${erpNote}</span></div><label class="form-label">เหตุผล <span class="required">*</span></label><textarea id="aud-stock-revert-note" class="form-textarea" rows="3"></textarea></div><div class="modal-footer"><button class="btn btn-ghost" onclick="closeModalDirect()">ยกเลิก</button><button class="btn btn-danger" onclick="audDoStockRevert('${requestId}', ${!!sentToErp})">ยืนยันถอยการอนุมัติ</button></div></div>`);
+// (คุณออม 14/11) ผู้ตรวจยกเลิกเอกสารใน ERP ด้วยมือแล้ว → ปิดสถานะ "ต้องยกเลิกที่ ERP"
+function audErpCancelledByHandPrompt(requestId, kind) {
+  openModal(`<div class="modal" style="max-width:460px;"><div class="modal-header"><h3 class="modal-title">ยกเลิกใน ERP ด้วยมือแล้ว</h3></div><div class="modal-body"><div class="alert-box alert-warning"><i data-lucide="alert-triangle"></i><span>กดยืนยันเมื่อยกเลิกเอกสารใบนี้ใน ERP เรียบร้อยแล้วเท่านั้น — ระบบจะปิดรายการนี้ ไม่ต้องยกเลิกใน ERP อีก</span></div></div><div class="modal-footer"><button class="btn btn-ghost" onclick="closeModalDirect()">ยังไม่ได้ยกเลิก</button><button class="btn btn-danger" onclick="audErpCancelledByHand('${requestId}','${kind}')">ยกเลิกใน ERP แล้ว</button></div></div>`);
+  lucide.createIcons();
 }
-async function audDoStockRevert(requestId, sentToErp) {
+async function audErpCancelledByHand(requestId, kind) {
+  try {
+    await DB.markErpCancelledByHandSupabase(requestId);
+    closeModalDirect();
+    Toast.show('ปิดรายการแล้ว — บันทึกว่ายกเลิกใน ERP ด้วยมือ', 'success', 4000);
+  } catch (e) { Toast.show('บันทึกไม่สำเร็จ: ' + (/mark_erp_cancelled_by_hand|PGRST202/i.test(e.message || '') ? 'ต้องรัน SQL ไฟล์ 30 ก่อน' : DB.stockErrorText(e)), 'error', 6000); return; }
+  if (document.getElementById('aud-approved-stock')) audLoadApprovedStock(kind);
+  else admErpRefreshView();
+}
+// ยอดติดลบหลังอนุมัติ/ถอย: ไม่ห้าม แต่ให้ผู้ตรวจเห็น (คุณออม 14/11)
+function audWarnNegative(res) {
+  const t = DB.negativeStockText(res);
+  if (t) Toast.show(t + ' — กรุณาตรวจยอดสินค้านี้', 'warning', 12000);
+}
+// (คุณออม 14/11) 3 แบบ: ยังไม่ส่ง ERP = คืนของได้เลย · ระบบส่ง ERP แล้ว = ให้ ERP ยกเลิกก่อน · คีย์มือใน ERP = ผู้ตรวจยกเลิกใน ERP เองก่อนแล้วติ๊กยืนยัน
+function audStockRevertPrompt(requestId, count, sentToErp, manualErp) {
+  const erpNote = manualErp ? 'ใบนี้คีย์มือใน ERP ระบบยกเลิกใน ERP ให้ไม่ได้ — กรุณายกเลิกเอกสารใบนี้ใน ERP ด้วยมือก่อน แล้วติ๊กยืนยันด้านล่าง'
+    : sentToErp ? 'ใบนี้ส่งเข้า ERP แล้ว ระบบจะให้ ERP ยกเลิกใบนี้ก่อน — ถ้า ERP ไม่ยอม จะไม่มีอะไรเปลี่ยนในระบบนี้'
+    : 'ใบนี้ยังไม่ได้ส่งเข้า ERP';
+  const tick = manualErp ? `<label style="display:flex;gap:8px;align-items:flex-start;margin-top:10px;font-size:.88rem;"><input type="checkbox" id="aud-stock-revert-manual" style="margin-top:3px;"> ยกเลิกเอกสารใบนี้ใน ERP ด้วยมือแล้ว</label>` : '';
+  openModal(`<div class="modal"><div class="modal-header"><h3 class="modal-title">ถอยการอนุมัติ</h3></div><div class="modal-body"><div class="alert-box alert-warning" style="margin-bottom:12px;"><i data-lucide="alert-triangle"></i><span>ระบบจะคืนของ ${count} รายการในใบนี้กลับเข้าคลัง และเปลี่ยนสถานะเป็น "ตีกลับ" ให้พนักงานส่งใบใหม่ที่ถูกต้อง — ${erpNote}</span></div><label class="form-label">เหตุผล <span class="required">*</span></label><textarea id="aud-stock-revert-note" class="form-textarea" rows="3"></textarea>${tick}</div><div class="modal-footer"><button class="btn btn-ghost" onclick="closeModalDirect()">ยกเลิก</button><button class="btn btn-danger" onclick="audDoStockRevert('${requestId}', ${!!sentToErp}, ${!!manualErp}, this)">ยืนยันถอยการอนุมัติ</button></div></div>`);
+}
+async function audDoStockRevert(requestId, sentToErp, manualErp, btn) {
   const note = document.getElementById('aud-stock-revert-note')?.value.trim();
   if (!note) { Toast.show('กรุณาระบุเหตุผล', 'error'); return; }
+  if (manualErp && !document.getElementById('aud-stock-revert-manual')?.checked) { Toast.show('กรุณายกเลิกเอกสารใน ERP ด้วยมือก่อน แล้วติ๊กยืนยัน', 'error', 5000); return; }
+  if (btn) btn.disabled = true;
+  let res;
   try {
-    await DB.revertStockRequestSupabase(requestId, note);
-    closeModalDirect();
-    Toast.show('ถอยการอนุมัติแล้ว — คืนของเข้าคลังเรียบร้อย', 'success', 4000);
+    if (sentToErp && !manualErp) {
+      // ERP ยกเลิกก่อน สำเร็จแล้วระบบถึงคืนของ (ผ่าน Edge Function)
+      res = await DB.erpPushSupabase(requestId, 'revert', note);
+      closeModalDirect();
+      Toast.show('ERP ยกเลิกใบนี้แล้ว และคืนของเข้าคลังเรียบร้อย', 'success', 5000);
+    } else {
+      res = await DB.revertStockRequestSupabase(requestId, note, manualErp);
+      closeModalDirect();
+      Toast.show(manualErp ? 'ถอยการอนุมัติแล้ว — คืนของเข้าคลัง และบันทึกว่ายกเลิกใน ERP ด้วยมือ' : 'ถอยการอนุมัติแล้ว — คืนของเข้าคลังเรียบร้อย', 'success', 4000);
+    }
   } catch (e) {
-    Toast.show('ถอยการอนุมัติไม่สำเร็จ: ' + (/UNKNOWN_ACTION/.test(e.message || '') ? 'ยังไม่ได้ติดตั้ง SQL ชุดวันที่ 26/09' : DB.stockErrorText(e)), 'error', 6000);
-    return;
+    if (btn) btn.disabled = false;
+    if (sentToErp && !manualErp) {
+      const msg = e.message || String(e);
+      if (e.stage === 'app') { closeModalDirect(); Toast.show(msg, 'error', 15000); }
+      else Toast.show((e.stage === 'erp' ? 'ERP ไม่ยอมยกเลิกใบนี้: ' : 'ถอยไม่ได้: ') + msg + ' — ยังไม่มีอะไรเปลี่ยนในระบบนี้', 'error', 12000);
+      if (e.stage !== 'app') return;
+    } else {
+      Toast.show('ถอยการอนุมัติไม่สำเร็จ: ' + (/UNKNOWN_ACTION/.test(e.message || '') ? 'ยังไม่ได้ติดตั้ง SQL ชุดวันที่ 26/09' : DB.stockErrorText(e)), 'error', 6000);
+      return;
+    }
   }
-  if (sentToErp) {
-    try { await DB.erpPushSupabase(requestId, 'reverse'); Toast.show('ยกเลิกใบนี้ใน ERP แล้ว', 'success', 4000); }
-    catch (e) { Toast.show('คืนของในระบบนี้แล้ว แต่ยกเลิกใน ERP ไม่สำเร็จ: ' + (e.message || e) + ' — กด "ยกเลิกใน ERP" อีกครั้งในรายการ', 'error', 10000); }
-  }
+  audWarnNegative(res);
   if (document.getElementById('aud-approved-stock')) audRender();
   else if (typeof admRenderErpSync === 'function' && document.getElementById('adm-body')) admRenderErpSync(document.getElementById('adm-body'));
 }
 async function audStockAction(billId,status,note) {
-  try { await DB.auditOpdStockRequestSupabase(billId,status,currentUser.id,note||''); Toast.show(status === 'อนุมัติแล้ว' ? 'อนุมัติตัดสต๊อกเรียบร้อย' : 'ตีกลับรายการตัดสต๊อกแล้ว',status === 'อนุมัติแล้ว' ? 'success' : 'error'); closeModalDirect(); audRender(); }
+  try { const res = await DB.auditOpdStockRequestSupabase(billId,status,currentUser.id,note||''); Toast.show(status === 'อนุมัติแล้ว' ? 'อนุมัติตัดสต๊อกเรียบร้อย' : 'ตีกลับรายการตัดสต๊อกแล้ว',status === 'อนุมัติแล้ว' ? 'success' : 'error'); audWarnNegative(res); closeModalDirect(); audRender(); }
   catch(e) { console.error(e); Toast.show('เกิดข้อผิดพลาด: '+e.message,'error'); }
 }
 function audStockReject(billId) {
@@ -837,9 +883,23 @@ function audOpenStockRequestGroup(requestId){
   const poInfo=isIn?`<div><small>เลขที่ PO (ERP)</small><strong>${first.poNo||'-'}</strong></div><div><small>ผู้ขาย</small><strong>${first.supplierName||'-'}</strong></div>`:'';
   const evidence=[...new Set(items.flatMap(i=>i.images||[]))].filter(url=>/^data:image\/|^https:\/\//.test(String(url)));
   const photos=evidence.length ? evidence.map((url,index)=>`<img src="${String(url).replace(/"/g,'&quot;')}" alt="หลักฐานรายการ ${index+1}" style="width:100%;max-height:280px;object-fit:contain;background:#fff;border-radius:10px;border:1px solid var(--gray-200);margin-bottom:10px;">`).join('') : '<div style="min-height:220px;display:flex;align-items:center;justify-content:center;padding:18px;text-align:center;color:var(--gray-500);background:var(--gray-50);border:1px dashed var(--gray-300);border-radius:10px;">ยังไม่มีรูปหลักฐาน</div>';
-  openModal(`<div class="modal" style="width:1100px;max-width:96vw;"><div class="modal-header"><h3 class="modal-title">รายละเอียดคำขอเบิก/รับ</h3><button class="modal-close btn btn-ghost btn-icon btn-sm" onclick="closeModalDirect()">×</button></div><div class="modal-body"><div class="detail-grid"><div><small>วันที่</small><strong>${formatDate(first.date)}</strong></div><div><small>สาขา</small><strong>${first.branch||'-'}</strong></div><div><small>ผู้บันทึก</small><strong>${first.createdByName||'-'}</strong></div>${poInfo}<div><small>ประเภท</small><strong>${first.type==='IN'?'รับของเข้า':first.type==='TRANSFER'?'โอนข้ามสาขา':'เบิกใช้งาน'}</strong></div></div><div style="display:grid;grid-template-columns:minmax(240px,.8fr) minmax(0,1.4fr);gap:18px;margin-top:18px;align-items:start;"><section><h4 style="margin:0 0 10px;">รูปหลักฐาน (${evidence.length})</h4>${photos}</section><section><h4 style="margin:0 0 10px;">รายการทั้งหมด (${items.length})</h4><div class="table-wrap"><table><thead><tr><th>รหัส</th><th>รายการ</th><th>${isIn?'รับจริง':'จำนวน'}</th>${isIn?'<th>ค้างรับใน PO</th><th>ผล</th><th>วันหมดอายุ</th>':'<th>แหล่งที่มา</th>'}<th>หมายเหตุ</th></tr></thead><tbody>${list}</tbody></table></div></section></div></div><div class="modal-footer"><button class="btn btn-danger" onclick="audStockRequestReject('${requestId}')">ตีกลับทั้งคำขอ</button><button class="btn btn-success" onclick="audStockRequestAction('${requestId}','อนุมัติแล้ว')">อนุมัติทั้งคำขอ</button></div></div>`);
+  openModal(`<div class="modal" style="width:1100px;max-width:96vw;"><div class="modal-header"><h3 class="modal-title">รายละเอียดคำขอเบิก/รับ</h3><button class="modal-close btn btn-ghost btn-icon btn-sm" onclick="closeModalDirect()">×</button></div><div class="modal-body"><div class="detail-grid"><div><small>วันที่</small><strong>${formatDate(first.date)}</strong></div><div><small>สาขา</small><strong>${first.branch||'-'}</strong></div><div><small>ผู้บันทึก</small><strong>${first.createdByName||'-'}</strong></div>${poInfo}<div><small>ประเภท</small><strong>${first.type==='IN'?'รับของเข้า':first.type==='TRANSFER'?'โอนข้ามสาขา':'เบิกใช้งาน'}</strong></div></div>${isIn&&first.poNo?'<div id="aud-po-pending"></div>':''}<div style="display:grid;grid-template-columns:minmax(240px,.8fr) minmax(0,1.4fr);gap:18px;margin-top:18px;align-items:start;"><section><h4 style="margin:0 0 10px;">รูปหลักฐาน (${evidence.length})</h4>${photos}</section><section><h4 style="margin:0 0 10px;">รายการทั้งหมด (${items.length})</h4><div class="table-wrap"><table><thead><tr><th>รหัส</th><th>รายการ</th><th>${isIn?'รับจริง':'จำนวน'}</th>${isIn?'<th>ค้างรับใน PO</th><th>ผล</th><th>วันหมดอายุ</th>':'<th>แหล่งที่มา</th>'}<th>หมายเหตุ</th></tr></thead><tbody>${list}</tbody></table></div></section></div></div><div class="modal-footer"><button class="btn btn-danger" onclick="audStockRequestReject('${requestId}')">ตีกลับทั้งคำขอ</button><button class="btn btn-success" onclick="audStockRequestAction('${requestId}','อนุมัติแล้ว')">อนุมัติทั้งคำขอ</button></div></div>`);
+  if(isIn&&first.poNo) audShowPoPending(first,items);
 }
-function audStockRequestAction(id,status,note){DB.auditStockRequestSupabase(id,status,currentUser.id,note||'').then(()=>{Toast.show(status==='อนุมัติแล้ว'?'อนุมัติคำขอแล้ว':'ตีกลับคำขอแล้ว',status==='อนุมัติแล้ว'?'success':'error');closeModalDirect();audRender();}).catch(e=>Toast.show('เกิดข้อผิดพลาด: '+DB.stockErrorText(e),'error',5000));}
+// รับของตาม PO: ใบอื่นของ PO เดียวกันที่ยังรอตรวจ/รอส่ง ERP (ผู้ตรวจเห็นจำนวน — คุณออม 14/11, SQL ไฟล์ 30)
+async function audShowPoPending(first, items) {
+  let pos;
+  try { pos = await DB.listOpenPosForReceivingSupabase(first.branch); } catch (e) { return; }
+  const box = document.getElementById('aud-po-pending');
+  const po = (pos || []).find(p => p.po_no === first.poNo);
+  if (!box || !po) return;
+  const mine = sku => items.filter(i => i.productCode === sku).reduce((n, i) => n + Number(i.qty || 0), 0);
+  const others = (po.items || []).map(i => ({ ...i, other: Number(i.pending_qty || 0) - mine(i.sku) })).filter(i => i.other > 0);
+  if (!others.length) return;
+  box.innerHTML = `<div class="alert-box alert-warning" style="margin-top:12px;"><i data-lucide="alert-triangle"></i><span>PO นี้มีใบรับของอื่นรอตรวจหรือรอส่ง ERP อยู่แล้ว — ${others.map(i => `${i.name} อีก ${i.other} ${i.unit || ''}`).join(', ')} (ยอด "ค้างรับใน PO" ยังไม่หักใบเหล่านี้)</span></div>`;
+  lucide.createIcons();
+}
+function audStockRequestAction(id,status,note){DB.auditStockRequestSupabase(id,status,currentUser.id,note||'').then(res=>{Toast.show(status==='อนุมัติแล้ว'?'อนุมัติคำขอแล้ว':'ตีกลับคำขอแล้ว',status==='อนุมัติแล้ว'?'success':'error');audWarnNegative(res);closeModalDirect();audRender();}).catch(e=>Toast.show('เกิดข้อผิดพลาด: '+DB.stockErrorText(e),'error',5000));}
 function audStockRequestReject(id){openModal(`<div class="modal"><div class="modal-header"><h3 class="modal-title">ตีกลับคำขอเบิก/รับ</h3></div><div class="modal-body"><label class="form-label">เหตุผลที่ตีกลับ</label><textarea id="aud-stock-request-note" class="form-textarea" rows="4"></textarea></div><div class="modal-footer"><button class="btn btn-ghost" onclick="closeModalDirect()">ยกเลิก</button><button class="btn btn-danger" onclick="audDoStockRequestReject('${id}')">ยืนยันตีกลับทั้งคำขอ</button></div></div>`);}
 function audDoStockRequestReject(id){const n=document.getElementById('aud-stock-request-note')?.value.trim();if(!n){Toast.show('กรุณาระบุเหตุผล','error');return;}audStockRequestAction(id,'ตีกลับ',n);}
 function audOpenStockLog(logId) {
@@ -847,7 +907,7 @@ function audOpenStockLog(logId) {
   openModal(`<div class="modal" style="width:980px;max-width:96vw;"><div class="modal-header"><h3 class="modal-title">ตรวจสอบรายการสต๊อก</h3><button class="modal-close btn btn-ghost btn-icon btn-sm" onclick="closeModalDirect()">×</button></div><div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;padding:16px;"><div style="background:#111;min-height:260px;display:flex;align-items:center;justify-content:center;color:white;">ยังไม่มีรูปแนบ</div><div><div class="detail-grid"><div><small>วันที่</small><strong>${formatDate(log.date)}</strong></div><div><small>สาขา</small><strong>${log.branch||'-'}</strong></div><div><small>ประเภท</small><strong>${log.type==='IN'?'รับของเข้า':'เบิกใช้'}</strong></div><div><small>ผู้บันทึก</small><strong>${log.createdByName||'-'}</strong></div></div><h4 style="margin-top:18px;">รายการ</h4><div class="audit-item" style="display:flex;justify-content:space-between;padding:12px;background:var(--gray-50);border-radius:8px;"><span>${log.productCode||'-'} — ${log.productName||'-'}</span><strong>${log.qty} ${log.unit||''}</strong></div><p style="color:var(--gray-600);font-size:.85rem;">หมายเหตุ: ${log.note||'-'}</p></div></div><div class="modal-footer"><button class="btn btn-danger" onclick="audStockLogReject('${logId}')">ตีกลับ</button><button class="btn btn-success" onclick="audStockLogAction('${logId}','อนุมัติแล้ว')">อนุมัติ</button></div></div>`);
   lucide.createIcons();
 }
-function audStockLogAction(logId,status,note){ DB.auditStockLogSupabase(logId,status,currentUser.id,note||'').then(()=>{Toast.show(status==='อนุมัติแล้ว'?'อนุมัติรายการสต๊อกแล้ว':'ตีกลับรายการสต๊อกแล้ว',status==='อนุมัติแล้ว'?'success':'error');closeModalDirect();audRender();}).catch(e=>Toast.show('เกิดข้อผิดพลาด: '+DB.stockErrorText(e),'error',5000)); }
+function audStockLogAction(logId,status,note){ DB.auditStockLogSupabase(logId,status,currentUser.id,note||'').then(res=>{Toast.show(status==='อนุมัติแล้ว'?'อนุมัติรายการสต๊อกแล้ว':'ตีกลับรายการสต๊อกแล้ว',status==='อนุมัติแล้ว'?'success':'error');audWarnNegative(res);closeModalDirect();audRender();}).catch(e=>Toast.show('เกิดข้อผิดพลาด: '+DB.stockErrorText(e),'error',5000)); }
 function audStockLogReject(logId){ openModal(`<div class="modal"><div class="modal-header"><h3 class="modal-title">ตีกลับรายการสต๊อก</h3></div><div class="modal-body"><label class="form-label">เหตุผลที่ตีกลับ</label><textarea id="aud-stock-log-note" class="form-textarea" rows="4"></textarea></div><div class="modal-footer"><button class="btn btn-ghost" onclick="closeModalDirect()">ยกเลิก</button><button class="btn btn-danger" onclick="audDoStockLogReject('${logId}')">ยืนยันตีกลับ</button></div></div>`); }
 function audDoStockLogReject(logId){const n=document.getElementById('aud-stock-log-note')?.value.trim();if(!n){Toast.show('กรุณาระบุเหตุผล','error');return;}audStockLogAction(logId,'ตีกลับ',n);}
 /* Legacy stock-log modal retained below for reference; the unified modal above is now used.

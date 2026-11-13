@@ -72,7 +72,9 @@ const DB = context.__DB;
     'get_app_settings', 'admin_save_app_setting', 'create_deposit_any_branch', 'submit_bill_edit', 'list_bill_edits', 'decide_bill_edit',
     'commission_period_status', 'close_commission_period', 'admin_activity_log',
     'list_photos', 'create_chat_appointment', 'list_chat_visits', 'decide_chat_visit', 'list_my_chat_commissions',
-    'list_incoming_transfers', 'receive_transfer', 'list_transfer_receipts', 'decide_transfer_receipt', 'list_transfers_to_fix', 'fix_transfer_dispatch'
+    'list_incoming_transfers', 'receive_transfer', 'list_transfer_receipts', 'decide_transfer_receipt', 'list_transfers_to_fix', 'fix_transfer_dispatch',
+    // SQL ไฟล์ 30 (14/11): ทั้งสองตัวเรียก private.require_app_session ก่อนทำงาน
+    'mark_erp_cancelled_by_hand', 'replace_my_stock_request'
   ]);
   const positionRpcNames = [...source.matchAll(/_positionRpc\('([^']+)'/g)].map(match => match[1]);
   assert.ok(positionRpcNames.length > 0);

@@ -410,6 +410,12 @@ function wcRenderResult(results) {
   const resultWrap = document.getElementById('wc-result-wrap');
   if (!resultWrap) return;
   const canSeeBalance = currentUser.role !== 'Frontdesk';
+  // พนักงานหน้าร้านนับแบบไม่เห็นยอด: ไม่บอก ตรง/ไม่ตรง — ผู้ตรวจเป็นคนเทียบกับยอดในระบบ (คุณออม 14/11)
+  if (!canSeeBalance) {
+    resultWrap.innerHTML = `<div class="glass-card"><div class="alert-box alert-success"><i data-lucide="check-circle"></i><span>บันทึกผลการนับ ${results.length} รายการแล้ว — ผู้ตรวจจะเทียบกับยอดในระบบเอง</span></div></div>`;
+    lucide.createIcons();
+    return;
+  }
   const mismatches = results.filter(r => !r.isMatch);
   const matches = results.length - mismatches.length;
 

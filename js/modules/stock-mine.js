@@ -23,9 +23,10 @@ function mineShare(id) {
     markers: r.images || [], requestId: id });
 }
 
-// แก้ไข = เปิดใบเดิมในฟอร์ม (แบบเดียวกับเปิดแบบร่าง) → บันทึกสำเร็จแล้วยกเลิกใบเดิม
-function mineEdit(id) {
-  const r = mineRows.find(x => x.request_id === id);
+// แก้ไข = เปิดใบเดิมในฟอร์ม (แบบเดียวกับเปิดแบบร่าง) → กดบันทึก = ยกเลิกใบเดิม + บันทึกใบใหม่ในครั้งเดียว (คุณออม 14/11, SQL ไฟล์ 30)
+// resubmit = ใบที่ผู้ตรวจตีกลับ: เปิดเป็นใบใหม่ที่กรอกไว้ให้แล้ว ใบเดิมคงไว้ตามเดิม (คุณออม 14/11)
+function mineEdit(id, resubmit) {
+  const r = mineRows.find(x => x.request_id === id && x.kind !== 'receive');
   if (!r) return;
   const uid = () => 'r_' + Date.now() + Math.random().toString(36).slice(2, 6);
   const payload = {
@@ -37,11 +38,14 @@ function mineEdit(id) {
     photos: (r.images || []).map((m, i) => ({ id: 'ip_' + i + Date.now(), name: 'รูปเดิม', data: m }))
   };
   const kind = INV_DRAFT_KIND[r.kind];
-  Drafts.current = { id: null, kind, replaceRequest: id };
+  Drafts.current = resubmit ? { id: null, kind } : { id: null, kind, replaceRequest: id };
   Drafts.pending = { kind, payload };
   navigate(MINE_KIND_ROUTE[r.kind]);
-  setTimeout(() => Toast.show('เปิดใบเดิมมาแก้แล้ว — แก้แล้วกดบันทึก ใบเดิมจะถูกยกเลิกให้อัตโนมัติ', 'info', 6000), 600);
+  setTimeout(() => Toast.show(resubmit
+    ? 'เปิดใบที่ถูกตีกลับมาเป็นใบใหม่แล้ว — แก้ตามที่ผู้ตรวจแจ้ง แล้วกดบันทึก (ใบเดิมยังอยู่ตามเดิม)'
+    : 'เปิดใบเดิมมาแก้แล้ว — แก้แล้วกดบันทึก ใบเดิมจะถูกยกเลิกให้อัตโนมัติ', 'info', 6000), 600);
 }
+function mineResubmit(id) { mineEdit(id, true); }
 
 // ---------- ยกเลิก (เลือกเหตุผล) ----------
 function mineAskCancel(type, id) {
@@ -71,18 +75,18 @@ async function mineDoCancel() {
 }
 
 // ---------- ต่อเข้ากับหน้าเดิม ----------
-// ส่งใบใหม่สำเร็จ → ยกเลิกใบเดิมที่เปิดมาแก้ / มัดจำเดิม
+// ส่งใบใหม่สำเร็จ → มัดจำเดิมถูกยกเลิกให้ · ใบคลังสินค้าเดิม ฐานข้อมูลยกเลิกให้แล้วตอนบันทึก (replace_my_stock_request, คุณออม 14/11)
 if (typeof Drafts !== 'undefined') {
   const mineOrigSubmitted = Drafts.submitted.bind(Drafts);
   Drafts.submitted = async function (kinds) {
     const cur = this.current;
     if (cur && kinds.includes(cur.kind) && (cur.replaceRequest || cur.replaceDeposit)) {
       this.current = null;
-      try {
-        if (cur.replaceRequest) await DB.cancelMyStockRequestSupabase(cur.replaceRequest, 'แก้ไขแล้วส่งใหม่');
-        else await DB.cancelMyDepositSupabase(cur.replaceDeposit, 'แก้ไขแล้วส่งใหม่');
-      } catch (e) { Toast.show('ส่งใบใหม่แล้ว แต่ยกเลิกใบเดิมไม่สำเร็จ — กรุณากดยกเลิกใบเดิมเอง', 'warning', 8000); }
-      if (cur.id) { try { await DB.deleteStaffDraftSupabase(cur.id); } catch (e) { /* หมดอายุเองเที่ยงคืน */ } }
+      if (cur.replaceDeposit) {
+        try { await DB.cancelMyDepositSupabase(cur.replaceDeposit, 'แก้ไขแล้วส่งใหม่'); }
+        catch (e) { Toast.show('ส่งใบใหม่แล้ว แต่ยกเลิกใบเดิมไม่สำเร็จ — กรุณากดยกเลิกใบเดิมเอง', 'warning', 8000); }
+      }
+      if (cur.id) { try { await DB.deleteStaffDraftSupabase(cur.id); } catch (e) { /* หมดอายุเองเมื่อครบ 3 วัน */ } }
       this.refresh();
       return;
     }
@@ -302,6 +306,7 @@ async function mineSumStockRender() {
             ['eye', 'ดูรายการและรูป', `mineView('${r.request_id}','${r.kind}')`],
             !r.cancelled && ['send', 'แชร์เข้ากลุ่มอีกครั้ง', `mineShare('${r.request_id}')`],
             r.editable && ['pencil', 'ขอแก้ไข', `mineEdit('${r.request_id}')`],
+            !r.cancelled && r.status === 'ตีกลับ' && r.kind !== 'receive' && ['rotate-ccw', 'แก้แล้วส่งใหม่', `mineResubmit('${r.request_id}')`],
             r.editable && ['x-circle', 'ยกเลิก', `mineAskCancel('stock','${r.request_id}')`, 'danger']])}</td></tr>`;
       }).join('')}</tbody></table></div></div>`
     : '<div class="empty-state"><i data-lucide="inbox"></i><h4>ยังไม่มีรายการคลังสินค้าในช่วงนี้</h4><p>แสดงย้อนหลังได้สูงสุด 31 วัน</p></div>'}`;

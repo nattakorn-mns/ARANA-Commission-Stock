@@ -1,7 +1,7 @@
 /**
  * ARANA Staff — บันทึกร่าง (คุณออม 28/10, SQL ไฟล์ 25)
  * OPD / มัดจำ-นัดหมาย / เบิกใช้ / โอนออก / รับเข้า / รับโอน: กด "บันทึกร่าง" เก็บข้อมูลบางส่วน + รูปไว้ก่อน แล้วกลับมาทำต่อ
- * ร่างยังไม่ใช่รายการจริง (ไม่ตัดสต๊อก ไม่เข้าห้องตรวจสอบ) · อยู่ได้ถึงเที่ยงคืนวันนั้น · แถวร่างไฮไลต์สีเหลืองทุกที่
+ * ร่างยังไม่ใช่รายการจริง (ไม่ตัดสต๊อก ไม่เข้าห้องตรวจสอบ) · อยู่ได้ 3 วันนับจากวันที่เริ่มร่าง (คุณออม 14/11, SQL ไฟล์ 30) · แถวร่างไฮไลต์สีเหลืองทุกที่
  * ส่งรายการจริงสำเร็จ → ร่างที่เปิดอยู่ถูกลบให้อัตโนมัติ
  * ต่อเข้ากับหน้าฟอร์มเดิมโดยครอบฟังก์ชันวาดหน้า (แบบเดียวกับ opd-layout.js) — ไม่แก้ตรรกะการบันทึกเดิม
  */
@@ -24,6 +24,19 @@ const Drafts = {
 
   esc(v) { return String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); },
   time(v) { try { return new Date(v).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Bangkok' }); } catch (e) { return ''; } },
+  // ร่างเก่ากว่าวันนี้: บอกวันที่ด้วย (ร่างอยู่ได้ 3 วัน — คุณออม 14/11)
+  when(v) {
+    try {
+      const day = new Date(v).toLocaleDateString('en-CA', { timeZone: 'Asia/Bangkok' });
+      const today = typeof todayISO === 'function' ? todayISO() : day;
+      return day === today ? this.time(v) : new Date(v).toLocaleDateString('th-TH', { day: '2-digit', month: '2-digit', timeZone: 'Asia/Bangkok' }) + ' ' + this.time(v);
+    } catch (e) { return ''; }
+  },
+  // ร่างที่จะถูกลบคืนนี้ (expires_on = วันนี้) — ไฟล์ 30 ส่งมา, ก่อนรันไฟล์ 30 ถือว่าทุกใบหมดคืนนี้
+  expiringTonight() {
+    const today = typeof todayISO === 'function' ? todayISO() : '';
+    return this.list.filter(d => !d.expires_on || d.expires_on <= today);
+  },
   missing(e) { return /save_staff_draft|list_my_drafts|Could not find the function|PGRST202/i.test((e && (e.message || e.code)) || ''); },
 
   async refresh() {
@@ -46,7 +59,7 @@ const Drafts = {
     if (pill) {
       pill.style.display = this.list.length ? '' : 'none';
       pill.innerHTML = `<i data-lucide="file-clock"></i> แบบร่างค้าง ${this.list.length}`;
-      pill.classList.toggle('draft-pill-late', this.isLate());
+      pill.classList.toggle('draft-pill-late', this.isLate() && this.expiringTonight().length > 0);
     }
     document.querySelectorAll('[data-draft-card]').forEach(el => { el.outerHTML = this.cardHtml(el.dataset.draftCard); });
     // ป้ายตัวเลขข้างชื่อเมนู (สรุปยอดของฉัน = ร่างทั้งหมด)
@@ -60,9 +73,10 @@ const Drafts = {
     });
     if (this.list.length && !this._loginShown) { this._loginShown = true; this.showAll(true); }
     if (typeof lucide !== 'undefined') lucide.createIcons();
-    if (this.list.length && this.isLate() && Date.now() - this._warnedAt > 30 * 60e3) {
+    const dying = this.expiringTonight().length;
+    if (dying && this.isLate() && Date.now() - this._warnedAt > 30 * 60e3) {
       this._warnedAt = Date.now();
-      Toast.show(`มีแบบร่างค้าง ${this.list.length} ใบ — ร่างจะถูกลบตอนเที่ยงคืน กรุณาส่งให้เรียบร้อย`, 'warning', 8000);
+      Toast.show(`มีแบบร่างครบ 3 วัน ${dying} ใบ — จะถูกลบคืนนี้ กรุณาส่งให้เรียบร้อย`, 'warning', 8000);
     }
   },
   isLate() { const h = Number(new Date().toLocaleString('en-US', { hour: 'numeric', hour12: false, timeZone: 'Asia/Bangkok' })); return h >= 22; },
@@ -72,7 +86,7 @@ const Drafts = {
       <td><span class="draft-tag">แบบร่าง</span> ${this.esc((DRAFT_KINDS[d.kind] || {}).label || d.kind)}</td>
       ${opts.staff ? `<td>${this.esc(d.staff || '-')}</td><td>${this.esc(d.branch || '-')}</td>` : ''}
       <td>${this.esc(d.title || '-')}${d.photo_count ? ` · รูป ${d.photo_count}` : ''}</td>
-      <td class="nowrap">${this.time(d.updated_at)}</td>
+      <td class="nowrap">${this.when(d.updated_at)}</td>
       ${opts.staff ? '' : `<td class="nowrap"><button class="btn btn-primary btn-sm" onclick="Drafts.open('${d.id}')"><i data-lucide="pencil"></i> ทำต่อ</button>
         <button class="btn btn-ghost btn-sm" onclick="Drafts.askDelete('${d.id}')"><i data-lucide="trash-2"></i></button></td>`}
     </tr>`).join('');
@@ -82,13 +96,13 @@ const Drafts = {
     const rows = this.list.filter(d => kind === 'all' || d.kind === kind);
     if (!rows.length) return `<div data-draft-card="${kind}"></div>`;
     return `<div data-draft-card="${kind}" class="glass-card draft-card">
-      <div class="draft-card-head"><i data-lucide="file-clock"></i> แบบร่างที่ยังไม่ได้ส่ง ${rows.length} ใบ <span>— ส่งได้ถึง 23:59 วันนี้ เที่ยงคืนร่างจะถูกลบ</span></div>
+      <div class="draft-card-head"><i data-lucide="file-clock"></i> แบบร่างที่ยังไม่ได้ส่ง ${rows.length} ใบ <span>— ร่างอยู่ได้ 3 วันนับจากวันที่เริ่มร่าง แล้วจะถูกลบ</span></div>
       <div class="table-wrap" style="border:none;"><table><tbody>${this.rowsHtml(rows)}</tbody></table></div></div>`;
   },
   showAll(onLogin) {
     openModal(`<div class="modal" style="max-width:640px;"><div class="modal-header"><h3 class="modal-title"><i data-lucide="file-clock"></i>${onLogin ? `คุณมีแบบร่างค้าง ${this.list.length} ใบ` : 'แบบร่างค้าง'}</h3>
       <button class="modal-close btn btn-ghost btn-icon btn-sm" onclick="closeModalDirect()"><i data-lucide="x"></i></button></div>
-      <div class="modal-body"><p style="margin:0 0 8px;font-size:.85rem;color:var(--gray-600);">ร่างยังไม่ใช่รายการจริง (ยังไม่ตัดสต๊อก บัญชียังไม่เห็น) — ส่งได้ถึง 23:59 วันนี้</p>
+      <div class="modal-body"><p style="margin:0 0 8px;font-size:.85rem;color:var(--gray-600);">ร่างยังไม่ใช่รายการจริง (ยังไม่ตัดสต๊อก ผู้ตรวจยังไม่เห็น) — ร่างอยู่ได้ 3 วันนับจากวันที่เริ่มร่าง</p>
       <div class="table-wrap"><table><tbody>${this.rowsHtml(this.list) || '<tr><td>ไม่มีแบบร่างค้าง</td></tr>'}</tbody></table></div></div></div>`);
     lucide.createIcons();
   },
@@ -99,7 +113,7 @@ const Drafts = {
       const id = this.current && this.current.kind === kind ? this.current.id : null;
       const r = await DB.saveStaffDraftSupabase({ p_id: id, p_kind: kind, p_branch_name: payload.branch || currentBranch, p_title: title, p_payload: payload });
       this.current = { ...(this.current && this.current.kind === kind ? this.current : {}), id: r.id, kind };
-      Toast.show('บันทึกร่างแล้ว ✓ กลับมาทำต่อได้ถึง 23:59 วันนี้ (ยังไม่ส่งให้บัญชี)', 'success', 5000);
+      Toast.show('บันทึกร่างแล้ว ✓ กลับมาทำต่อได้ภายใน 3 วัน (ยังไม่ส่งให้ผู้ตรวจ)', 'success', 5000);
       await this.refresh();
       return true;
     } catch (e) {
@@ -133,7 +147,7 @@ const Drafts = {
   async submitted(kinds) {
     if (!this.current || !kinds.includes(this.current.kind)) return;
     const id = this.current.id; this.current = null;
-    try { await DB.deleteStaffDraftSupabase(id); } catch (e) { /* หมดอายุเองตอนเที่ยงคืน */ }
+    try { await DB.deleteStaffDraftSupabase(id); } catch (e) { /* หมดอายุเองเมื่อครบ 3 วัน */ }
     this.refresh();
   },
 
@@ -367,7 +381,7 @@ async function draftsRenderAudit(body) {
     return;
   }
   body.innerHTML = `<div class="alert-box alert-info" style="margin-bottom:14px;"><i data-lucide="info"></i>
-    <span>แบบร่าง = รายการที่พนักงานเริ่มไว้แต่ยังไม่กดส่ง (ยังไม่ตัดสต๊อก ยังไม่เข้ารอตรวจ) · ร่างส่งได้ถึง 23:59 วันนี้ เที่ยงคืนลบอัตโนมัติ</span></div>
+    <span>แบบร่าง = รายการที่พนักงานเริ่มไว้แต่ยังไม่กดส่ง (ยังไม่ตัดสต๊อก ยังไม่เข้ารอตรวจ) · ร่างอยู่ได้ 3 วันนับจากวันที่เริ่มร่าง แล้วลบอัตโนมัติ</span></div>
     <div class="glass-card" style="padding:0;overflow:hidden;"><div class="table-wrap" style="border:none;border-radius:0;"><table>
       <thead><tr><th>ประเภท</th><th>พนักงาน</th><th>สาขา</th><th>รายละเอียด</th><th>แก้ล่าสุด</th></tr></thead>
       <tbody>${rows.length ? Drafts.rowsHtml(rows, { staff: true }) : '<tr><td colspan="5" style="text-align:center;color:var(--gray-400);padding:18px;">ไม่มีแบบร่างค้าง ✓</td></tr>'}</tbody></table></div></div>`;

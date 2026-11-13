@@ -71,8 +71,24 @@ async function pullDataset(dataset: string) {
 }
 
 // นำส่ง/ยกเลิกใบเดียว: ฐานข้อมูลตรวจสิทธิ์จาก session ของคนกดปุ่มและสร้างข้อมูลที่จะส่ง แล้วบันทึกผลกลับ
-async function push(sessionToken: string, requestId: string, op: string) {
+async function push(sessionToken: string, requestId: string, op: string, note: string) {
   if (!ERP_ANON || !ERP_WRITE_KEY) return json({ ok: false, error: "ยังไม่ได้ตั้ง Secret ERP_EXT_WRITE_KEY" }, 500);
+
+  // ถอยการอนุมัติใบที่ส่งเข้า ERP แล้ว (คุณออม 14/11, SQL ไฟล์ 30): ให้ ERP ยกเลิกก่อน สำเร็จแล้วค่อยคืนของในระบบนี้
+  // ERP ไม่ยอมยกเลิก → ไม่แตะระบบนี้เลย ส่งเหตุผลจาก ERP กลับไปให้ผู้ตรวจ
+  if (op === "revert") {
+    const { data: rp, error: rpErr } = await local.rpc("erp_revert_prepare", { p_session_token: sessionToken, p_request_id: requestId, p_note: note });
+    if (rpErr) return json({ ok: false, error: rpErr.message, stage: "check" });
+    try {
+      await erpRpc("ext_write_reverse", { p_key: ERP_WRITE_KEY, p_ext_ref: rp.ext_ref, p_reason: rp.reason, p_by_emp_code: rp.by_emp_code });
+    } catch (e) {
+      return json({ ok: false, error: String((e as Error).message || e), stage: "erp" });
+    }
+    const { data: fin, error: finErr } = await local.rpc("erp_revert_finish", { p_session_token: sessionToken, p_request_id: requestId, p_note: note });
+    if (finErr) return json({ ok: false, error: "ยกเลิกใน ERP แล้ว แต่คืนของในระบบนี้ไม่สำเร็จ: " + finErr.message + " — แจ้งผู้ดูแลระบบ", stage: "app" });
+    return json({ ok: true, ...(fin || {}) });
+  }
+
   const { data: prep, error } = await local.rpc("erp_push_prepare", { p_session_token: sessionToken, p_request_id: requestId, p_op: op });
   if (error) return json({ ok: false, error: error.message }, 400);
 
@@ -127,8 +143,8 @@ Deno.serve(async (req) => {
   // ปุ่มในห้องตรวจ: ยืนยันตัวตนด้วย session ของผู้ใช้ (ตรวจในฐานข้อมูล)
   if (body.action === "push") {
     const token = String(body.session_token || ""), requestId = String(body.request_id || ""), op = String(body.op || "send");
-    if (!token || !requestId || !["send", "reverse"].includes(op)) return json({ ok: false, error: "ข้อมูลไม่ครบ" }, 400);
-    return await push(token, requestId, op);
+    if (!token || !requestId || !["send", "reverse", "revert"].includes(op)) return json({ ok: false, error: "ข้อมูลไม่ครบ" }, 400);
+    return await push(token, requestId, op, String(body.note || ""));
   }
 
   // ดึงข้อมูล: รหัสลับร่วมระหว่างฐานข้อมูล (private.app_config erp_pull_key) กับฟังก์ชันนี้ (Secret ERP_PULL_TOKEN)
