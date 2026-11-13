@@ -113,15 +113,18 @@ function depUpdateCommission() {
   const val = id => document.getElementById(id)?.value;
   const surgery = !!document.getElementById('dep-surgery')?.checked;
   const r = chatDepositCommission({ role: currentUser.role, channel: val('dep-channel'), price: Number(val('dep-package-price') || 0),
-    amount: Number(val('dep-amount') || 0), surgery });
+    amount: Number(val('dep-amount') || 0), surgery, crm: isCrmCloser() });
   const pctEl = document.getElementById('dep-commission-pct'); if (pctEl) pctEl.value = r.pct;
   const out = document.getElementById('dep-commission-amount'); if (out) out.value = r.amt.toFixed(2);
   const txt = document.getElementById('dep-commission-rule');
-  if (txt) txt.textContent = r.closer === 'แอดมิน'
+  // (คุณออม 14/11) CRM ปิดคอร์สทางโทรศัพท์: ได้ 2 รอบ ด้วย % เดียวกัน
+  if (txt && r.closer === 'CRM') txt.textContent = `ปิดโดย CRM ${r.pct}% ของยอดมัดจำ ${formatCurrency(r.base)} บาท + อีก ${r.pct}% ของยอดที่ลูกค้าจ่ายส่วนที่เหลือตอนมาใช้บริการ`;
+  else if (txt) txt.textContent = r.closer === 'แอดมิน'
     ? `ปิดโดยแอดมิน ${r.pct}% ของ ${formatCurrency(r.base)} บาท` + (r.tier != null ? ` (มัดจำตามกติกา ${formatCurrency(r.tier)} บาท${surgery ? ' · ศัลยกรรม' : ''})` : ' (ใส่ราคาเต็มเพื่อคิดตามกติกา)')
     : `ปิดโดยหน้าร้าน ${r.pct}% ของยอดมัดจำ + ${appSettings.chat_commission.store_rest_pct}% ของยอดที่จ่ายตอนลูกค้ามา`;
   const appt = document.getElementById('dep-appt-rule');
-  if (appt) appt.textContent = `นัดหมายไม่วางมัดจำ: ได้ค่าคอม ${currentUser.role === 'OnlineSales' ? appSettings.chat_commission.admin_appt_pct : appSettings.chat_commission.store_appt_pct}% ของยอดที่ลูกค้าจ่ายตอนมาใช้บริการ (ระบบจับคู่ให้เมื่อมีบิล OPD ของลูกค้าคนนี้)`;
+  const apptPct = isCrmCloser() ? crmCommissionPct() : currentUser.role === 'OnlineSales' ? appSettings.chat_commission.admin_appt_pct : appSettings.chat_commission.store_appt_pct;
+  if (appt) appt.textContent = `นัดหมายไม่วางมัดจำ: ได้ค่าคอม ${apptPct}% ของยอดที่ลูกค้าจ่ายตอนมาใช้บริการ (ระบบจับคู่ให้เมื่อมีบิล OPD ของลูกค้าคนนี้)`;
 }
 
 function depSetKind(kind) {

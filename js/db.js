@@ -603,6 +603,31 @@ const DB = {
     return data;
   },
 
+  // ตารางคัดกรองค่าคอมของผู้ตรวจ (คุณออม 14/11, SQL ไฟล์ 32): ทุกบิลที่รอตรวจ + ทุกช่องที่พนักงานกรอก ในครั้งเดียว
+  // ยังไม่รันไฟล์ 32 → ใช้รายการบิลรอตรวจเดิม แล้วดึงรายละเอียดทีละบิล (ช้ากว่า และไม่มีช่อง "ช่องทาง")
+  async getPendingCommissionLinesSupabase() {
+    try {
+      return { bills: (await this._positionRpc('list_pending_commission_lines')) || [], full: true };
+    } catch (error) {
+      if (!(error && (error.code === 'PGRST202' || /Could not find the function/i.test(error.message || '')))) throw error;
+    }
+    const heads = await this.getPendingBillsSupabase();
+    const bills = [];
+    for (let i = 0; i < heads.length; i += 6) {
+      const part = heads.slice(i, i + 6);
+      const details = await Promise.all(part.map(h => this.getBillDetailSupabase(h.id)));
+      part.forEach((h, n) => {
+        const d = details[n] || {};
+        bills.push({ id: h.id, hn: h.hn, customer_name: h.customerName, bill_date: h.date, branch_name: h.branch,
+          created_by_name: h.createdByName, created_by_label: h.createdByName, status: h.status, customer_source: null,
+          image_count: (d.images || []).length,
+          services: (d.services || []).map(s => ({ ...s, created_by_label: s.created_by_name })),
+          sales: (d.sales || []).map(s => ({ ...s, sale_type: String(s.sale_type || '').toLowerCase(), created_by_label: s.created_by_name })) });
+      });
+    }
+    return { bills, full: false };
+  },
+
   async auditBillSupabase(billId, status, auditBy, note) {
     await this._appRpc('audit_bill', { p_bill_id: billId, p_status: status, p_note: note || null });
   },

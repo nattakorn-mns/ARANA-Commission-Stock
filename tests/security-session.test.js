@@ -76,7 +76,9 @@ const DB = context.__DB;
     // SQL ไฟล์ 30 (14/11): ทั้งสองตัวเรียก private.require_app_session ก่อนทำงาน
     'mark_erp_cancelled_by_hand', 'replace_my_stock_request',
     // SQL ไฟล์ 31 (14/11): เรียก private.require_app_session + require_role (ผู้ตรวจ) ก่อนทำงาน
-    'list_slip_photo_flags'
+    'list_slip_photo_flags',
+    // SQL ไฟล์ 32 (14/11): เรียก private.require_app_session + require_role (ผู้ตรวจค่าคอม / ผู้ดูแลระบบ) ก่อนทำงาน
+    'list_pending_commission_lines'
   ]);
   const positionRpcNames = [...source.matchAll(/_positionRpc\('([^']+)'/g)].map(match => match[1]);
   assert.ok(positionRpcNames.length > 0);

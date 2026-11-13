@@ -154,3 +154,38 @@
 @media print {
   .aud-nav { display: none !important; }
 }
+
+/* ============================================================
+   ตารางคัดกรองค่าคอมของผู้ตรวจ (คุณออม 14/11) — 1 แถวต่อ 1 รายการขาย
+   จอคอม: เลื่อนข้างได้ 4 ช่องแรก (วันที่ สาขา พนักงาน ชื่อลูกค้า) ค้างไว้ซ้าย · หัวตารางค้างด้านบน
+   มือถือ (≤640px): ใช้การ์ดตาราง (card-table) เดิมของระบบ 1 การ์ดต่อแถว
+   ============================================================ */
+.aud-cm-scroll { max-height: 72vh; overflow: auto !important; }
+.aud-cm-table { min-width: 2150px; border-collapse: separate; border-spacing: 0; }
+.aud-cm-table th, .aud-cm-table td { white-space: nowrap; vertical-align: top; }
+.aud-cm-table td.num, .aud-cm-table th.num { text-align: right; }
+.aud-cm-table tbody tr.aud-cm-alt td { background: #fcf8fa; }
+.aud-cm-table tbody tr.aud-cm-first td { border-top: 2px solid #eadde3; }
+.aud-cm-sub { display: block; max-width: 160px; overflow: hidden; text-overflow: ellipsis; color: var(--gray-500); font-size: .72rem; font-weight: 400; }
+.aud-cm-manual { display: block; color: var(--amber-600, #b7791f); font-size: .7rem; font-weight: 700; }
+.aud-cm-type { display: inline-flex; padding: 3px 8px; border-radius: 999px; font-size: .74rem; font-weight: 700; background: #eee9fb; color: #67508d; }
+.aud-cm-type.t-crosssell { background: #e8f4ee; color: #2f7a52; }
+.aud-cm-type.t-product { background: #fff4da; color: #8a641f; }
+.aud-cm-table td:nth-child(10), .aud-cm-table td:nth-child(17) { white-space: normal; min-width: 160px; max-width: 260px; }
+@media (min-width: 641px) {
+  .aud-cm-table thead th { position: sticky; top: 0; z-index: 2; background: #fcf8fa; }
+  .aud-cm-table th:nth-child(-n+4), .aud-cm-table td:nth-child(-n+4) { position: sticky; z-index: 1; background: #fff; }
+  .aud-cm-table thead th:nth-child(-n+4) { z-index: 3; background: #fcf8fa; }
+  .aud-cm-table tbody tr.aud-cm-alt td:nth-child(-n+4) { background: #fcf8fa; }
+  .aud-cm-table th:nth-child(1), .aud-cm-table td:nth-child(1) { left: 0; width: 96px; min-width: 96px; max-width: 96px; }
+  .aud-cm-table th:nth-child(2), .aud-cm-table td:nth-child(2) { left: 96px; width: 96px; min-width: 96px; max-width: 96px; overflow: hidden; text-overflow: ellipsis; }
+  .aud-cm-table th:nth-child(3), .aud-cm-table td:nth-child(3) { left: 192px; width: 150px; min-width: 150px; max-width: 150px; overflow: hidden; text-overflow: ellipsis; }
+  .aud-cm-table th:nth-child(4), .aud-cm-table td:nth-child(4) { left: 342px; width: 180px; min-width: 180px; max-width: 180px; overflow: hidden; text-overflow: ellipsis; box-shadow: 4px 0 6px -4px rgba(47, 34, 40, .18); }
+}
+@media (max-width: 640px) {
+  .aud-cm-scroll { max-height: none; }
+  .aud-cm-table { min-width: 0; }
+  .aud-cm-table th, .aud-cm-table td { white-space: normal; }
+  .aud-cm-table tbody tr.aud-cm-first td { border-top: none; }
+  .aud-cm-sub { max-width: none; }
+}

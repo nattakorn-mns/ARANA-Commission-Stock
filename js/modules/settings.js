@@ -4,7 +4,8 @@
  */
 
 const APP_SETTINGS_DEFAULT = {
-  commission_pcts: { frontdesk: [0, 0.5, 0.65, 0.75, 1, 1.3, 1.5, 2, 2.5, 3, 5], admin: [0, 0.5, 0.65, 0.75, 1, 1.3, 1.5, 2, 2.5, 3, 5], product_pct: 5, product_pcts: [5] },
+  // crm (คุณออม 14/11, SQL ไฟล์ 32): CRM ปิดคอร์สทางโทรศัพท์ — ค่าเดียว ได้ 2 รอบ (ตอนมัดจำ + ตอนจ่ายส่วนที่เหลือ)
+  commission_pcts: { frontdesk: [0, 0.5, 0.65, 0.75, 1, 1.3, 1.5, 2, 2.5, 3, 5], admin: [0, 0.5, 0.65, 0.75, 1, 1.3, 1.5, 2, 2.5, 3, 5], product_pct: 5, product_pcts: [5], crm: [1.5] },
   channels: ['หน้าร้าน', 'LINE', 'Facebook', 'Instagram', 'TikTok', 'Live สด', 'โทรศัพท์', 'อื่นๆ'],
   // ข้อ 32: กติกาค่าคอมปิดจากแชท
   chat_commission: { tiers: [{ max: 500, amount: 199 }, { max: 999.99, amount: 499 }, { max: null, amount: 1000 }], surgery_amount: 1999,
@@ -31,6 +32,8 @@ async function loadAppSettings() {
     if (s.commission_pcts) appSettings.commission_pcts = { ...appSettings.commission_pcts, ...s.commission_pcts };
     if (!Array.isArray(appSettings.commission_pcts.product_pcts) || !appSettings.commission_pcts.product_pcts.length)
       appSettings.commission_pcts.product_pcts = [Number(appSettings.commission_pcts.product_pct) || 5];
+    if (!Array.isArray(appSettings.commission_pcts.crm) || !appSettings.commission_pcts.crm.length)
+      appSettings.commission_pcts.crm = [...APP_SETTINGS_DEFAULT.commission_pcts.crm];   // (คุณออม 14/11)
     if (Array.isArray(s.channels) && s.channels.length) appSettings.channels = s.channels;
     if (s.chat_commission && typeof s.chat_commission === 'object') appSettings.chat_commission = { ...appSettings.chat_commission, ...s.chat_commission };
     if (typeof s.notify_admin_tag === 'string') appSettings.notify_admin_tag = s.notify_admin_tag;
@@ -51,8 +54,23 @@ function chatDepositTier(price, surgery) {
   const t = tiers.find(x => x.max == null || Number(price) <= Number(x.max));
   return t ? Number(t.amount) : null;
 }
-function chatDepositCommission({ role, channel, price, amount, surgery }) {
+// CRM (คุณออม 14/11): สิทธิ์แอดมินออนไลน์ + ตำแหน่ง "CRM" จาก ERP — ฐานข้อมูลตัดสินแบบเดียวกัน (SQL ไฟล์ 32 private.is_crm_closer)
+function isCrmCloser(user) {
+  const u = user || (typeof currentUser !== 'undefined' ? currentUser : null);
+  return !!u && u.role === 'OnlineSales' && String(u.position || '').trim().toUpperCase() === 'CRM';
+}
+// % CRM ที่ใช้: ตัวแรกของกลุ่ม CRM (ตั้งได้ค่าเดียว) · ยังไม่ตั้ง = 1.5
+function crmCommissionPct() {
+  const list = appSettings.commission_pcts && appSettings.commission_pcts.crm;
+  const v = Array.isArray(list) ? Number(list[0]) : NaN;
+  return Number.isFinite(v) && v >= 0 ? v : APP_SETTINGS_DEFAULT.commission_pcts.crm[0];
+}
+function chatDepositCommission({ role, channel, price, amount, surgery, crm }) {
   const r = appSettings.chat_commission;
+  if (crm) {   // (คุณออม 14/11) CRM: % CRM ของยอดมัดจำที่รับจริง ไม่ใช้มัดจำตามกติกา
+    const pct = crmCommissionPct();
+    return { pct, base: Number(amount) || 0, amt: roundCommission(Number(amount) || 0, pct), tier: null, closer: 'CRM' };
+  }
   if (role === 'OnlineSales') {
     const pct = channel === 'Live สด' ? Number(r.admin_live_pct) : Number(r.admin_pct);
     const tier = chatDepositTier(price, surgery);
@@ -134,6 +152,8 @@ function setPctHtml() {
     </div>`;
   return group('frontdesk', 'ตัวเลือก % ค่าคอม — พนักงานหน้าร้าน', 'ใช้ในฟอร์ม OPD (อัพเซล/ขายเพิ่ม) และฟอร์มมัดจำของพนักงานหน้าร้าน')
     + group('admin', 'ตัวเลือก % ค่าคอม — แอดมินออนไลน์', 'ใช้ในฟอร์มมัดจำของแอดมินออนไลน์')
+    // (คุณออม 14/11) CRM ใส่ได้ค่าเดียว — เพิ่มค่าใหม่ = แทนค่าเดิม · ต้องรัน SQL ไฟล์ 32 ฐานข้อมูลถึงจะคิดตามค่านี้
+    + group('crm', 'CRM (ปิดคอร์สทางโทรศัพท์)', 'ใช้เมื่อ CRM โทรปิดคอร์ส/โปรแกรมได้ (บันทึกที่หน้า "มัดจำทางแชท") — ได้ 2 รอบ: ตอนลูกค้ามัดจำ ได้ตามยอดมัดจำ · ตอนลูกค้าเข้าใช้บริการและจ่ายส่วนที่เหลือ ได้เพิ่มตามยอดส่วนที่เหลือ (เช่น 1.5%: มัดจำ 2,000 ได้ 30 · จ่ายที่เหลือ 18,000 ได้อีก 270) — ใส่ได้ค่าเดียว')
     + group('product_pcts', 'ตัวเลือก % ค่าคอม — ขายสินค้า', 'ใช้กับรายการ "ขายสินค้า" ในฟอร์ม OPD — ถ้ามีตัวเลือกเดียว ระบบใส่ให้เอง พนักงานเปลี่ยนไม่ได้')
     + `<div class="set-save-row"><button class="btn btn-primary" id="set-save-btn" onclick="setSave('commission_pcts')"><i data-lucide="save"></i> บันทึก % ค่าคอม</button></div>`;
 }
@@ -141,6 +161,7 @@ function setPctAdd(key) {
   const el = document.getElementById('set-pct-new-' + key);
   const v = Math.round(Number(el?.value) * 100) / 100;
   if (el?.value === '' || !Number.isFinite(v) || v < 0 || v > 100) { Toast.show('กรุณากรอกตัวเลข 0–100', 'error'); return; }
+  if (key === 'crm') { setDraft.commission_pcts.crm = [v]; setRender(); return; }   // (คุณออม 14/11) CRM ค่าเดียว
   const list = setDraft.commission_pcts[key];
   if (!list.includes(v)) list.push(v);
   list.sort((a, b) => a - b);
@@ -149,6 +170,7 @@ function setPctAdd(key) {
 function setPctRemove_frontdesk(i) { setDraft.commission_pcts.frontdesk.splice(i, 1); setRender(); }
 function setPctRemove_admin(i) { setDraft.commission_pcts.admin.splice(i, 1); setRender(); }
 function setPctRemove_product_pcts(i) { setDraft.commission_pcts.product_pcts.splice(i, 1); setRender(); }
+function setPctRemove_crm(i) { setDraft.commission_pcts.crm.splice(i, 1); setRender(); }
 
 // ── ช่องทาง ──
 function setChannelsHtml() {
@@ -238,7 +260,7 @@ function setStockTimeRemove(i) { setDraft.stock_line_notice.times.splice(i, 1); 
 async function setSave(key) {
   const value = setDraft[key];
   if (key === 'channels' && !value.length) { Toast.show('ต้องมีช่องทางอย่างน้อย 1 รายการ', 'error'); return; }
-  if (key === 'commission_pcts' && (!value.frontdesk.length || !value.admin.length || !value.product_pcts.length)) { Toast.show('แต่ละกลุ่มต้องมี % อย่างน้อย 1 ตัวเลือก', 'error'); return; }
+  if (key === 'commission_pcts' && (!value.frontdesk.length || !value.admin.length || !value.product_pcts.length || !(value.crm || []).length)) { Toast.show('แต่ละกลุ่มต้องมี % อย่างน้อย 1 ตัวเลือก', 'error'); return; }
   if (key === 'commission_pcts' && !value.product_pcts.includes(Number(value.product_pct))) value.product_pct = value.product_pcts[0];
   if (key === 'chat_commission' && value.tiers.some(t => !(Number(t.amount) > 0))) { Toast.show('มัดจำตามกติกาแต่ละช่วงต้องมากกว่า 0', 'error'); return; }
   if (key === 'notify_admin_tag' && value && !String(value).startsWith('@')) { Toast.show('ชื่อผู้ใช้ Telegram ต้องขึ้นต้นด้วย @', 'error'); return; }

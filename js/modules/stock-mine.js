@@ -246,9 +246,12 @@ if (typeof renderHistory === 'function') {
     const page = container.querySelector('.summary-preview');
     const welcome = page && page.querySelector('.summary-welcome');
     if (welcome && !page.querySelector('.sum-main-tabs')) {
+      // แท็บคลังสินค้า: แอดมินออนไลน์/CRM ไม่มีงานคลัง ไม่ต้องเห็นแท็บนี้ · คนอื่นเหมือนเดิม (คุณออม 14/11)
+      const showStock = !(typeof currentUser !== 'undefined' && currentUser && currentUser.role === 'OnlineSales');
+      if (!showStock) mineSumTab = 'comm';
       welcome.insertAdjacentHTML('afterend', `<div class="sum-main-tabs">
           <button data-tab="comm" onclick="mineSumSwitch('comm')"><i data-lucide="badge-dollar-sign"></i> ค่ามือ / ค่าคอม</button>
-          <button data-tab="stock" onclick="mineSumSwitch('stock')"><i data-lucide="package"></i> คลังสินค้า</button></div>`);
+          ${showStock ? `<button data-tab="stock" onclick="mineSumSwitch('stock')"><i data-lucide="package"></i> คลังสินค้า</button>` : ''}</div>`);
       page.insertAdjacentHTML('beforeend', '<div id="sum-stock" class="sum-stock"></div>');
       page.querySelector('.sum-main-tabs').insertAdjacentHTML('afterend', '<div id="sum-confirm" class="sum-confirm"></div>');
       mineConfirmBar();

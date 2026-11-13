@@ -238,7 +238,8 @@ const ROUTES = {
   home: { label: 'หน้าแรก', icon: 'home', roles: ['Frontdesk', 'Audit', 'OnlineSales', 'CommissionAudit', 'StockAudit', 'Admin'], render: () => renderHome(getPage()) },
   opd: { label: 'ส่งค่าคอม ค่ามือ (OPD)', icon: 'clipboard-plus', roles: ['Frontdesk', 'Audit', 'OnlineSales', 'Admin'], render: () => renderOPD(getPage()) },
   deposit: { label: 'มัดจำทางแชท', icon: 'message-circle', roles: ['Frontdesk', 'OnlineSales', 'Admin'], render: () => renderDeposits(getPage()) },
-  history: { label: 'ผลงานของฉัน', icon: 'history', roles: ['Frontdesk', 'Audit', 'Admin'], render: () => renderHistory(getPage()) },
+  // OnlineSales (แอดมินออนไลน์ + CRM) เปิดได้แล้ว (คุณออม 14/11) — ฐานข้อมูลส่งมาเฉพาะรายการของตัวเอง (arana_my_bills)
+  history: { label: 'ผลงานของฉัน', icon: 'history', roles: ['Frontdesk', 'Audit', 'OnlineSales', 'Admin'], render: () => renderHistory(getPage()) },
   'inventory-out': { label: 'เบิกใช้วัสดุ/อุปกรณ์', icon: 'package-minus', roles: ['Frontdesk', 'Audit', 'Admin'], color: 'orange', render: () => renderInventory(getPage(), 'out') },
   'inventory-in': { label: 'รับเข้าสต๊อก', icon: 'package-plus', roles: ['Frontdesk', 'Audit', 'Admin'], color: 'blue', render: () => renderInventory(getPage(), 'in') },
   'inventory-transfer': { label: 'เบิกโอนข้ามสาขา', icon: 'truck', roles: ['Frontdesk', 'Audit', 'Admin'], color: 'purple', render: () => renderInventory(getPage(), 'transfer') },

@@ -136,80 +136,167 @@ function audRender() {
   else if (auditTab === 'shares') mineRenderShareReport(body); else audRenderLog(body);
 }
 // ── TAB 1: Commission Audit ─────────────────────────────────────
+// ตารางคัดกรอง (คุณออม 14/11): 1 แถว = 1 รายการขาย (บิลที่มี 3 รายการ = 3 แถว ชื่อลูกค้าซ้ำได้ · บิลที่มีแต่ค่ามือ = 1 แถว)
+// ไม่มีช่อง HN (ค้นหาด้วย HN ยังได้เหมือนเดิม) · ค่ามือแสดงเฉพาะแถวแรกของบิล · อนุมัติ/ตีกลับ ทำทีละบิลแบบเดิม (ปุ่มตรวจสอบ → หน้าบิลเดิม)
+// ช่อง ERP ในแบบร่างยังไม่ทำ — ยังไม่มีข้อมูลค่าคอมฝั่ง ERP ให้เทียบ
+const AUD_CM_COLS = ['วันที่', 'สาขา', 'พนักงาน', 'ชื่อลูกค้า', 'จองมาโปร', 'จองราคา', 'ค่ามือ', 'ประเภท', 'การชำระ', 'รายการ',
+  'ราคาเต็ม', 'ยอดที่ชำระ', 'ยอดที่ได้', '% ค่าคอม', 'ยอดเงินที่ได้', 'ช่องทาง', 'หมายเหตุ', 'สถานะ', 'รูป/OPD', 'จัดการ'];
+const AUD_SALE_TYPE = { upsell: 'อัพเซลส์', crosssell: 'ขายเพิ่ม', product: 'ขายสินค้า' };
+// การชำระ: ตรงตามที่พนักงานเลือก · "จ่ายเพิ่มจากมัดจำ" แสดงเป็น "จ่ายส่วนที่เหลือ"
+function audPayLabel(s) {
+  const t = String((s && s.pay_type) || '').trim();
+  if (!t) return '-';
+  if (t === 'แบ่งชำระ') { const n = String(s.installment_no || '').trim(); return n ? `แบ่งชำระ งวดที่ ${n}` : 'แบ่งชำระ'; }
+  if (t === 'จ่ายเพิ่มจากมัดจำ') return 'จ่ายส่วนที่เหลือ';
+  return t;
+}
+const audNumOrNull = v => (v === null || v === undefined || v === '' || !Number.isFinite(Number(v))) ? null : Number(v);
+// แตกบิลเป็นแถว — ใช้ทั้งตาราง การค้นหา และไฟล์ Excel (ข้อมูลชุดเดียวกัน)
+function audCommissionRows(bills) {
+  const rows = [];
+  (bills || []).forEach((b, bi) => {
+    const services = b.services || [], sales = b.sales || [];
+    const fee = services.length ? services.reduce((t, s) => t + (Number(s.commission) || 0), 0) : null;
+    const feeNote = services.map(s => s.program_name || '-').join(', ');
+    const lines = sales.length ? sales : [null];
+    lines.forEach((s, i) => {
+      const type = s ? String(s.sale_type || '').toLowerCase() : '';
+      const booked = s && type === 'upsell' ? (s.old_program_name === 'walkin' ? 'Walk-in' : (s.old_program_name || '')) : '';
+      rows.push({
+        billId: b.id, billIndex: bi, first: i === 0, last: i === lines.length - 1,
+        date: b.bill_date || '', branch: b.branch_name || '',
+        staff: (s && s.created_by_label) || (!s && services[0] && services[0].created_by_label) || b.created_by_label || b.created_by_name || '',
+        customer: b.customer_name || '', hn: b.hn || '',
+        booked, bookedPrice: s && type === 'upsell' ? audNumOrNull(s.old_price) : null,
+        fee: i === 0 ? fee : null, feeNote: i === 0 ? feeNote : '',
+        type, typeLabel: s ? (AUD_SALE_TYPE[type] || type || '-') : '',
+        pay: s ? audPayLabel(s) : '',
+        item: s ? (s.new_program_name || '') : '',
+        fullPrice: s ? audNumOrNull(s.new_price) : null, paid: s ? audNumOrNull(s.amount_paid) : null,
+        base: s ? audNumOrNull(s.commission_base) : null, baseManual: !!(s && s.commission_base_manual),
+        pct: s ? audNumOrNull(s.commission_pct) : null, amount: s ? audNumOrNull(s.commission_amt) : null,
+        channel: b.customer_source || '', note: (s && s.commission_note) || '',
+        status: b.status || '', imageCount: Number(b.image_count) || 0
+      });
+    });
+  });
+  return rows;
+}
+// ค้นหาเดิม: HN / ชื่อลูกค้า (เพิ่มชื่อพนักงานให้ด้วย) — ได้ทั้งบิล ไม่ตัดแถวกลางบิล
+function audFilterCommissionBills(bills, q) {
+  const k = String(q || '').trim().toLowerCase();
+  if (!k) return bills || [];
+  return (bills || []).filter(b => [b.hn, b.customer_name, b.created_by_label, b.created_by_name,
+    ...(b.sales || []).map(s => s.created_by_label), ...(b.services || []).map(s => s.created_by_label)]
+    .some(v => String(v || '').toLowerCase().includes(k)));
+}
 async function audRenderOPD(body) {
   body.innerHTML = `<div style="padding:24px;text-align:center;color:var(--gray-400);">กำลังโหลด...</div>`;
-  const bills = await DB.getPendingBillsSupabase();
+  let res;
+  try { res = await DB.getPendingCommissionLinesSupabase(); }
+  catch (e) {
+    console.error('getPendingCommissionLinesSupabase error:', e);
+    body.innerHTML = `<div class="empty-state"><i data-lucide="alert-triangle"></i><h4>โหลดรายการรอตรวจไม่สำเร็จ</h4><p>${audEsc(DB.stockErrorText(e))}</p></div>`;
+    lucide.createIcons(); return;
+  }
+  const bills = res.bills || [];
+  window._auditPendingBills = bills;
+  const rowCount = audCommissionRows(bills).length;
 
   body.innerHTML = `
   <div class="glass-card" style="margin-bottom:12px;padding:14px 16px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
     <span style="font-size:0.84rem;color:var(--gray-600);">รอตรวจสอบ</span>
     <span class="badge badge-pending" style="font-size:1rem;padding:4px 14px;">${bills.length} บิล</span>
+    <span style="font-size:0.8rem;color:var(--gray-500);">${rowCount} รายการ</span>
+    <button class="btn btn-ghost btn-sm" style="margin-left:auto;" data-view-ok onclick="audExportCommission()"${bills.length ? '' : ' disabled'}><i data-lucide="download"></i> Excel</button>
     <div style="width:100%; margin-top:4px;">
-      <input type="text" class="filter-input" id="aud-search" placeholder="ค้นหา HN / ชื่อ..." oninput="audFilterOPD(this.value)" style="width:100%; max-width:300px;" />
+      <input type="text" class="filter-input" id="aud-search" placeholder="ค้นหา HN / ชื่อลูกค้า / ชื่อพนักงาน..." oninput="audFilterOPD(this.value)" style="width:100%; max-width:320px;" />
     </div>
+    ${res.full ? '' : '<div style="width:100%;font-size:0.76rem;color:var(--gray-500);">ช่อง "ช่องทาง" จะขึ้นหลังรัน SQL ไฟล์ 32</div>'}
   </div>
 
   <div class="glass-card" style="padding:0;overflow:hidden;">
-    <div class="table-wrap" style="border:none;border-radius:0;">
-      <table>
-        <thead>
-          <tr>
-            <th>วันที่</th>
-            <th>HN</th>
-            <th>ชื่อลูกค้า</th>
-            <th>สาขา</th>
-            <th>ผู้บันทึก</th>
-            <th>สถานะ</th>
-            <th style="text-align:center;">จัดการ</th>
-          </tr>
-        </thead>
-        <tbody id="aud-opd-tbody">
-          ${bills.length ? bills.map(b => audOPDRow(b)).join('') : `
-          <tr><td colspan="7"><div class="empty-state" style="padding:24px;"><i data-lucide="check-circle"></i><h4>ไม่มีบิลรอตรวจสอบ</h4></div></td></tr>`}
-        </tbody>
+    <div class="table-wrap aud-cm-scroll" style="border:none;border-radius:0;">
+      <table class="aud-cm-table">
+        <thead><tr>${AUD_CM_COLS.map(c => `<th${/^(จองราคา|ค่ามือ|ราคาเต็ม|ยอดที่ชำระ|ยอดที่ได้|% ค่าคอม|ยอดเงินที่ได้)$/.test(c) ? ' class="num"' : ''}>${c}</th>`).join('')}</tr></thead>
+        <tbody id="aud-opd-tbody">${audCommissionBody(bills)}</tbody>
       </table>
     </div>
   </div>`;
-  window._auditPendingBills = bills;
   lucide.createIcons();
 }
+function audCommissionBody(bills, searching) {
+  const rows = audCommissionRows(bills);
+  if (!rows.length) return `<tr><td colspan="${AUD_CM_COLS.length}"><div class="empty-state" style="padding:24px;"><i data-lucide="${searching ? 'search' : 'check-circle'}"></i><h4>${searching ? 'ไม่พบ' : 'ไม่มีบิลรอตรวจสอบ'}</h4></div></td></tr>`;
+  return rows.map(audOPDRow).join('');
+}
 
-function audOPDRow(b) {
-  return `<tr id="aud-row-${b.id}" class="clickable" onclick="audOpenBill('${b.id}')">
-    <td class="nowrap">${formatDate(b.date)}</td>
-    <td><code style="font-size:0.75rem;background:var(--gray-100);padding:2px 5px;border-radius:4px;">${b.hn||'-'}</code></td>
-    <td style="font-weight:600;">${b.customerName||'-'}</td>
-    <td>${b.branch||'-'}</td>
-    <td style="font-size:0.8rem;">
-      <div style="display:flex;align-items:center;gap:4px;">
-        <i data-lucide="user" style="width:14px;height:14px;color:var(--gray-400);"></i>
-        <span>${b.createdByName||'-'}</span>
-      </div>
-    </td>
-    <td id="aud-status-${b.id}">${statusBadge(b.status)}</td>
-    <td style="text-align:center;" onclick="event.stopPropagation();">
-      <button class="btn btn-primary btn-sm" data-view-ok onclick="audOpenBill('${b.id}')"><i data-lucide="search"></i> ตรวจสอบ</button>
-    </td>
+function audOPDRow(r) {
+  const m = v => v == null ? '-' : formatCurrency(v);
+  const L = AUD_CM_COLS;
+  const cls = ['aud-cm-row', r.first ? 'aud-cm-first' : '', r.billIndex % 2 ? 'aud-cm-alt' : ''].filter(Boolean).join(' ');
+  return `<tr class="${cls}" data-aud-bill="${audEsc(r.billId)}"${r.first ? ` id="aud-row-${audEsc(r.billId)}"` : ''}>
+    <td class="nowrap" data-label="${L[0]}">${formatDate(r.date)}</td>
+    <td data-label="${L[1]}">${audEsc(r.branch || '-')}</td>
+    <td data-label="${L[2]}">${audEsc(r.staff || '-')}</td>
+    <td data-label="${L[3]}" style="font-weight:600;">${audEsc(r.customer || '-')}</td>
+    <td data-label="${L[4]}">${audEsc(r.booked || '-')}</td>
+    <td class="num" data-label="${L[5]}">${m(r.bookedPrice)}</td>
+    <td class="num" data-label="${L[6]}"${r.feeNote ? ` title="${audEsc(r.feeNote)}"` : ''}>${r.fee == null ? '-' : `${m(r.fee)}${r.feeNote ? `<small class="aud-cm-sub">${audEsc(r.feeNote)}</small>` : ''}`}</td>
+    <td data-label="${L[7]}">${r.typeLabel ? `<span class="aud-cm-type t-${audEsc(r.type)}">${audEsc(r.typeLabel)}</span>` : '-'}</td>
+    <td data-label="${L[8]}">${audEsc(r.pay || '-')}</td>
+    <td data-label="${L[9]}">${audEsc(r.item || '-')}</td>
+    <td class="num" data-label="${L[10]}">${m(r.fullPrice)}</td>
+    <td class="num" data-label="${L[11]}">${m(r.paid)}</td>
+    <td class="num" data-label="${L[12]}">${m(r.base)}${r.baseManual ? '<small class="aud-cm-manual" title="พนักงานแก้ฐานคิดค่าคอมเอง">✏ แก้มือ</small>' : ''}</td>
+    <td class="num" data-label="${L[13]}">${r.pct == null ? '-' : r.pct + '%'}</td>
+    <td class="num" data-label="${L[14]}"><b>${m(r.amount)}</b></td>
+    <td data-label="${L[15]}">${audEsc(r.channel || '-')}</td>
+    <td data-label="${L[16]}">${audEsc(r.note || '-')}</td>
+    <td data-label="${L[17]}"${r.first ? ` id="aud-status-${audEsc(r.billId)}"` : ''}>${r.status ? statusBadge(r.status) : '-'}</td>
+    <td data-label="${L[18]}" style="text-align:center;"><button type="button" class="rds-eye" data-view-ok title="ดูรูป OPD และรายละเอียดบิล" onclick="audOpenBill('${audEsc(r.billId)}')"><i data-lucide="eye"></i><em>${r.imageCount}</em></button></td>
+    <td data-label="${L[19]}" style="text-align:center;">${r.first ? `<button class="btn btn-primary btn-sm" data-view-ok onclick="audOpenBill('${audEsc(r.billId)}')"><i data-lucide="search"></i> ตรวจสอบ</button>` : ''}</td>
   </tr>`;
 }
 
 function audFilterOPD(q) {
   const tbody = document.getElementById('aud-opd-tbody');
   if (!tbody) return;
-  let bills = window._auditPendingBills || [];
-  if (q) bills = bills.filter(b => b.hn?.toLowerCase().includes(q.toLowerCase()) || b.customerName?.toLowerCase().includes(q.toLowerCase()));
-  tbody.innerHTML = bills.length ? bills.map(b => audOPDRow(b)).join('') :
-    `<tr><td colspan="7"><div class="empty-state" style="padding:20px;"><i data-lucide="search"></i><h4>ไม่พบ</h4></div></td></tr>`;
+  tbody.innerHTML = audCommissionBody(audFilterCommissionBills(window._auditPendingBills || [], q), !!String(q || '').trim());
   lucide.createIcons();
+}
+
+// Excel ตารางคัดกรอง: คอลัมน์เดียวกับหน้าจอ (ไม่มีรูป/จัดการ) + บอกว่าแก้ยอดที่ได้เอง + จำนวนรูป · ตามคำค้นที่ใส่อยู่
+async function audExportCommission() {
+  const q = document.getElementById('aud-search')?.value || '';
+  const rows = audCommissionRows(audFilterCommissionBills(window._auditPendingBills || [], q));
+  if (!rows.length) { Toast.show('ไม่มีรายการให้ส่งออก', 'warning'); return; }
+  try {
+    const ExcelJS = await erpExcelLoadLib();
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet('ค่าคอมรอตรวจ');
+    ws.addRow(audCommissionExcelHead());
+    rows.forEach(r => ws.addRow(audCommissionExcelRow(r)));
+    ws.getRow(1).font = { bold: true };
+    await erpExcelDownload(wb, `ค่าคอมรอตรวจ-${todayISO()}.xlsx`);
+  } catch (e) { Toast.show(e.message || String(e), 'error', 5000); }
+}
+function audCommissionExcelHead() {
+  return [...AUD_CM_COLS.slice(0, 13), 'แก้ยอดที่ได้เอง', ...AUD_CM_COLS.slice(13, 18), 'จำนวนรูป OPD'];
+}
+function audCommissionExcelRow(r) {
+  const n = v => v == null ? '' : v;
+  return [String(r.date || '').slice(0, 10), r.branch, r.staff, r.customer, r.booked, n(r.bookedPrice), n(r.fee), r.typeLabel, r.pay, r.item,
+    n(r.fullPrice), n(r.paid), n(r.base), r.baseManual ? 'ใช่' : '', n(r.pct), n(r.amount), r.channel, r.note, r.status, r.imageCount];
 }
 
 async function audQuickAction(billId, status, note) {
   try {
     await DB.auditBillSupabase(billId, status, currentUser.id, note || '');
-    const row = document.getElementById(`aud-row-${billId}`);
     const statusEl = document.getElementById(`aud-status-${billId}`);
     if (statusEl) statusEl.innerHTML = statusBadge(status);
-    if (row) { row.style.opacity = '0.5'; setTimeout(() => row.remove(), 400); }
+    // บิลเดียวมีได้หลายแถว (1 แถวต่อรายการขาย) — จางทุกแถวของบิลนี้ (คุณออม 14/11)
+    document.querySelectorAll(`[data-aud-bill="${billId}"]`).forEach(row => { row.style.opacity = '0.5'; setTimeout(() => row.remove(), 400); });
     Toast.show(`${status === 'อนุมัติแล้ว' ? '✅ อนุมัติ' : '❌ ตีกลับ'}บิลเรียบร้อย`, status === 'อนุมัติแล้ว' ? 'success' : 'error');
     closeModalDirect();
     audRender();
