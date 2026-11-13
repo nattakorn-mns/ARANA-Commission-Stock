@@ -283,6 +283,42 @@ const DB = {
   async markErpCancelledByHandSupabase(requestId) {
     return this._requireAffected(await this._positionRpc('mark_erp_cancelled_by_hand', { p_request_id: requestId }));
   },
+
+  // ── เทียบกับ ERP (คุณออม 14/11, SQL ไฟล์ 33) ──
+  // ยังไม่รันไฟล์ 33 → คืน null (หน้าเว็บขึ้น "ยังไม่เปิดใช้" แทน error)
+  _isMissingRpc(error) {
+    return !!error && (error.code === 'PGRST202' || error.code === '42883' || /Could not find the function|does not exist/i.test(error.message || ''));
+  },
+  async erpCompareDataSupabase(from, to, staffId) {
+    try { return await this._positionRpc('erp_compare_data', { p_from: from, p_to: to, p_staff: staffId || null }); }
+    catch (error) { if (this._isMissingRpc(error)) return null; throw error; }
+  },
+  async erpCompareMeWrongSupabase(payload) {
+    return await this._positionRpc('erp_compare_report_me_wrong', { p_payload: payload });
+  },
+  async erpCompareAckSupabase(reportId, note, undo) {
+    return await this._positionRpc('erp_compare_ack', { p_report_id: reportId, p_note: note || null, p_undo: !!undo });
+  },
+  // "ERP ผิด แจ้งหน้าร้านแก้" / ยกเลิกเรื่อง — ผ่าน Edge Function erp-pull (คีย์ ERP อยู่ที่นั่นเท่านั้น)
+  async _erpCompareCall(body) {
+    const token = this._sessionToken();
+    if (!token) throw new Error('SESSION_REQUIRED');
+    const r = await fetch(`${SUPABASE_URL}/functions/v1/erp-pull`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', apikey: SUPABASE_ANON_KEY },
+      body: JSON.stringify({ ...body, session_token: token })
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!j.ok) throw new Error(j.error || `ส่งไม่สำเร็จ (${r.status})`);
+    return j;
+  },
+  async erpCompareReportSupabase(payload) { return await this._erpCompareCall({ action: 'compare_report', payload }); },
+  // ยกเลิกเรื่อง: เรื่องที่ยังไม่ถึง ERP ยกเลิกในระบบนี้ได้เลย · ถึง ERP แล้วให้ Edge Function ยกเลิกที่ ERP ก่อน
+  async erpCompareCancelSupabase(reportId) {
+    const res = await this._positionRpc('erp_compare_report_cancel', { p_report_id: reportId });
+    if (res && res.needs_erp) return await this._erpCompareCall({ action: 'compare_cancel', report_id: reportId });
+    return res;
+  },
   // ยอดคงเหลือติดลบหลังอนุมัติ/ถอย (คุณออม 14/11, SQL ไฟล์ 30) — ไม่ห้าม แต่บอกผู้ตรวจ · คืน '' ถ้าไม่มี
   negativeStockText(res) {
     const list = (res && Array.isArray(res.negative)) ? res.negative : [];

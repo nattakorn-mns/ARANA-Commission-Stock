@@ -240,6 +240,8 @@ const ROUTES = {
   deposit: { label: 'มัดจำทางแชท', icon: 'message-circle', roles: ['Frontdesk', 'OnlineSales', 'Admin'], render: () => renderDeposits(getPage()) },
   // OnlineSales (แอดมินออนไลน์ + CRM) เปิดได้แล้ว (คุณออม 14/11) — ฐานข้อมูลส่งมาเฉพาะรายการของตัวเอง (arana_my_bills)
   history: { label: 'ผลงานของฉัน', icon: 'history', roles: ['Frontdesk', 'Audit', 'OnlineSales', 'Admin'], render: () => renderHistory(getPage()) },
+  // เทียบค่าคอมกับ ERP (คุณออม 14/11, SQL ไฟล์ 33): พนักงานเห็นของตัวเอง · ผู้ตรวจ/บัญชี/ผู้ดูแลระบบเห็นทุกคน (ฐานข้อมูลคัดให้)
+  erp_compare: { label: 'เทียบกับ ERP', icon: 'git-compare', roles: ['Frontdesk', 'OnlineSales', 'Audit', 'CommissionAudit', 'Admin'], render: () => renderErpCompare(getPage()) },
   'inventory-out': { label: 'เบิกใช้วัสดุ/อุปกรณ์', icon: 'package-minus', roles: ['Frontdesk', 'Audit', 'Admin'], color: 'orange', render: () => renderInventory(getPage(), 'out') },
   'inventory-in': { label: 'รับเข้าสต๊อก', icon: 'package-plus', roles: ['Frontdesk', 'Audit', 'Admin'], color: 'blue', render: () => renderInventory(getPage(), 'in') },
   'inventory-transfer': { label: 'เบิกโอนข้ามสาขา', icon: 'truck', roles: ['Frontdesk', 'Audit', 'Admin'], color: 'purple', render: () => renderInventory(getPage(), 'transfer') },
@@ -279,7 +281,7 @@ function defaultRoute() {
 // ทีมหลังบ้านที่อยากเบิกของ/ส่งงานเองจากมือถือ กดปุ่มล่างเมนูซ้ายเพื่อซ่อนเมนูหลังบ้านไว้ก่อน แล้วกดกลับได้
 // ซ่อนเฉพาะการแสดงผลในเมนู — สิทธิ์เข้าแต่ละหน้ายังตัดสินด้วย canAccess เหมือนเดิม ไม่ได้เพิ่มสิทธิ์ให้ใคร
 const NAV_BACK_ROUTES = ['audit_dashboard', 'audit', 'balance', 'settings', 'admin'];
-const NAV_STAFF_WORK_ROUTES = ['opd', 'deposit', 'history', 'inventory-out', 'inventory-in', 'inventory-transfer', 'inventory-receive', 'stockcard', 'weeklycount'];
+const NAV_STAFF_WORK_ROUTES = ['opd', 'deposit', 'history', 'erp_compare','inventory-out', 'inventory-in', 'inventory-transfer', 'inventory-receive', 'stockcard', 'weeklycount'];
 const staffModeMemory = {}; // จำในหน่วยความจำด้วย เผื่อเครื่องปิดการจำค่าของเบราว์เซอร์
 function staffModeKey() { return 'csui_staff_mode_' + (currentUser ? currentUser.id : ''); }
 // มีปุ่มสลับเฉพาะคนที่เห็นเมนูหลังบ้าน และมีงานฝั่งพนักงานให้ทำจริง
@@ -312,7 +314,7 @@ function toggleStaffMode() {
 function buildNav() {
   const nav = document.getElementById('sidebar-nav');
   const sections = [
-    { label: null, routes: ['home', 'opd', 'deposit', 'history', 'gallery'] },
+    { label: null, routes: ['home', 'opd', 'deposit', 'history', 'erp_compare', 'gallery'] }, // + เทียบกับ ERP (คุณออม 14/11)
     { label: 'คลังสินค้า', routes: ['inventory-out', 'inventory-in', 'inventory-transfer', 'inventory-receive', 'stockcard', 'weeklycount'] },
     { label: 'Audit Zone', back: true, routes: ['audit_dashboard', 'audit', 'balance', 'reports'] },
     { label: 'ผู้ดูแลระบบ', back: true, routes: ['settings', 'admin'] }, // คลังรูปภาพแทน Admin Dashboard (ข้อ 25) / System Logs เอาออก (ข้อ 27)
@@ -395,7 +397,7 @@ function navigate(route) {
   const headerCard = document.getElementById('apsx-page-header');
   if (headerCard) {
     let parentCategory = 'ระบบหลัก';
-    if (route === 'opd' || route === 'deposit' || route === 'history') parentCategory = 'OPD & การขาย';
+    if (route === 'opd' || route === 'deposit' || route === 'history' || route === 'erp_compare') parentCategory = 'OPD & การขาย';
     else if (route.startsWith('inventory-') || route === 'stockcard' || route === 'weeklycount' || route === 'balance') parentCategory = 'คลังสินค้า';
     else if (route === 'reports') parentCategory = 'รายงาน';
     else if (route === 'audit' || route === 'audit_dashboard') parentCategory = 'ห้องตรวจสอบ';

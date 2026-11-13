@@ -79,6 +79,8 @@ function renderHome(container) {
   const mainTiles = [];
   if (homeCan('opd')) mainTiles.push(homeTile('opd', { cls: 'big', icon: 'clipboard-plus', title: 'ส่งค่าคอมมิชชั่น ค่ามือ (แนบ OPD)', sub: 'รวมมัดจำปกติที่หน้าร้าน' }));
   if (homeCan('deposit')) mainTiles.push(homeTile('deposit', { cls: 'wide', icon: 'message-circle', title: 'มัดจำทางแชท', sub: 'เฉพาะปิดยอดได้ทางแชท' }));
+  // (คุณออม 14/11) เทียบยอดกับ ERP — แสดงเฉพาะคนที่เปิดเมนูนี้ได้
+  if (homeCan('erp_compare')) mainTiles.push(homeTile('erp_compare', { cls: 'wide', icon: 'git-compare', title: 'เทียบกับ ERP', sub: 'ยอดค่ามือ/ค่าคอมรอบเงินเดือนนี้' }));
 
   const stockTiles = [];
   if (homeCan('inventory-out')) stockTiles.push(homeTile('inventory-out', { icon: 'package-minus', tone: 'out', title: 'เบิกใช้', sub: 'ของใช้ในสาขา' }));

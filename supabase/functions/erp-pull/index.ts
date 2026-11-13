@@ -14,7 +14,9 @@ const ERP_WRITE_KEY = Deno.env.get("ERP_EXT_WRITE_KEY") || "";
 // ชุดที่ ERP ส่งมาทั้งหมดทุกครั้ง vs ชุดที่ดึงเฉพาะที่เปลี่ยน
 const FULL = new Set(["stock_balance", "open_purchase_orders"]);
 const DATASETS = ["employees", "stock_items", "stock_balance", "open_purchase_orders", "service_commissions", "deposits",
-  "dispense_items", "ext_write_status", "customers", "courses", "services"];
+  "dispense_items", "ext_write_status", "customers", "courses", "services",
+  // (คุณออม 14/11, SQL ไฟล์ 33) สถานะเรื่อง "ERP ผิด แจ้งหน้าร้านแก้" จากเมนูใหม่ใน ERP — ERP ยังไม่ขึ้น migration = บันทึกเป็น error ของชุดนี้เท่านั้น
+  "cs_commission_reports"];
 // ชุดใหม่ (SQL ไฟล์ 12) บันทึกด้วยฟังก์ชันแยก
 const EXT = new Set(["dispense_items", "ext_write_status", "customers"]);
 // คอร์ส/บริการ (SQL ไฟล์ 16) → โปรแกรมบริการแยกสาขา
@@ -120,6 +122,39 @@ async function push(sessionToken: string, requestId: string, op: string, note: s
   }
 }
 
+// "ERP ผิด แจ้งหน้าร้านแก้" (คุณออม 14/11): บันทึกเรื่องในระบบนี้ก่อน → ส่งเข้า ERP (ext_cs_report_mismatch) → บันทึกผล
+// ส่งซ้ำใช้เลขเรื่องเดิม ERP ไม่สร้างเรื่องซ้ำ
+async function compareReport(sessionToken: string, payload: Record<string, unknown>) {
+  const { data: prep, error } = await local.rpc("erp_compare_report_prepare", { p_session_token: sessionToken, p_payload: payload });
+  if (error) return json({ ok: false, error: error.hint || error.message });
+  try {
+    const res = await erpRpc("ext_cs_report_mismatch", { p_key: ERP_WRITE_KEY, p_cs_ref: prep.report_id, p_payload: prep.erp_payload });
+    await local.rpc("erp_compare_report_finish", { p_report_id: prep.report_id, p_ok: true, p_erp_report_id: res.erp_report_id || null, p_error: null });
+    return json({ ok: true, report_id: prep.report_id, erp_report_id: res.erp_report_id || null });
+  } catch (e) {
+    const msg = String((e as Error).message || e);
+    await local.rpc("erp_compare_report_finish", { p_report_id: prep.report_id, p_ok: false, p_erp_report_id: null, p_error: msg });
+    return json({ ok: false, error: "ส่งเข้า ERP ไม่สำเร็จ: " + msg, report_id: prep.report_id });
+  }
+}
+
+// ยกเลิกเรื่องที่ส่งเข้า ERP แล้ว: ERP ยกเลิกก่อน (ถ้าหน้าร้านแก้ไปแล้วจะยกเลิกไม่ได้) แล้วค่อยปิดเรื่องในระบบนี้
+async function compareCancel(sessionToken: string, reportId: string) {
+  if (!reportId) return json({ ok: false, error: "ข้อมูลไม่ครบ" }, 400);
+  const { data: chk, error } = await local.rpc("erp_compare_report_cancel", { p_session_token: sessionToken, p_report_id: reportId });
+  if (error) return json({ ok: false, error: error.hint || error.message });
+  if (!chk?.needs_erp) return json({ ok: true, status: chk?.status || "ยกเลิก" });
+  try {
+    const res = await erpRpc("ext_cs_report_cancel", { p_key: ERP_WRITE_KEY, p_cs_ref: reportId, p_reason: "พนักงานยกเลิกเรื่องจาก Commission & Stock" });
+    const erpStatus = res.missing ? null : (res.status ?? null);
+    await local.rpc("erp_compare_report_cancel_finish", { p_report_id: reportId, p_erp_status: erpStatus });
+    if (res.ok === false) return json({ ok: false, error: `หน้าร้านจัดการเรื่องนี้แล้ว (${res.status}) ยกเลิกไม่ได้` });
+    return json({ ok: true, status: "ยกเลิก" });
+  } catch (e) {
+    return json({ ok: false, error: "ยกเลิกที่ ERP ไม่สำเร็จ: " + String((e as Error).message || e) });
+  }
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   const body = await req.json().catch(() => ({})) as Record<string, unknown>;
@@ -138,6 +173,16 @@ Deno.serve(async (req) => {
     } catch (e) {
       return json({ ok: false, error: String((e as Error).message || e) });
     }
+  }
+
+  // เทียบกับ ERP (คุณออม 14/11, SQL ไฟล์ 33): ยืนยันตัวตนด้วย session ของผู้ใช้ (ตรวจในฐานข้อมูล)
+  if (body.action === "compare_report" || body.action === "compare_cancel") {
+    const token = String(body.session_token || "");
+    if (!token) return json({ ok: false, error: "ข้อมูลไม่ครบ" }, 400);
+    if (!ERP_ANON || !ERP_WRITE_KEY) return json({ ok: false, error: "ยังไม่ได้ตั้ง Secret ERP_EXT_WRITE_KEY" }, 500);
+    return body.action === "compare_report"
+      ? await compareReport(token, (body.payload || {}) as Record<string, unknown>)
+      : await compareCancel(token, String(body.report_id || ""));
   }
 
   // ปุ่มในห้องตรวจ: ยืนยันตัวตนด้วย session ของผู้ใช้ (ตรวจในฐานข้อมูล)

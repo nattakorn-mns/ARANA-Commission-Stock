@@ -1,0 +1,49 @@
+/* ============================================================
+   ARANA Staff — หน้า "เทียบกับ ERP" (คุณออม 14/11) ตามภาพตัวอย่าง s-cmp (มือถือ) และ s-pc3 (คอม)
+   ============================================================ */
+.cmp-wrap { display: flex; flex-direction: column; gap: 12px; max-width: 1200px; }
+.cmp-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.cmp-bar .form-select { width: auto; min-height: var(--ctl-h); }
+.cmp-note { font-size: 13px; color: var(--warn); background: var(--warn-soft); border-radius: 10px; padding: 8px 12px; }
+.cmp-off { padding: 22px; text-align: center; }
+.cmp-off h4 { margin: 6px 0; }
+.cmp-sum3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.cmp-sum3 button { border: 1px solid var(--line); background: var(--surface); border-radius: 12px; padding: 10px 6px; cursor: pointer; font: inherit; }
+.cmp-sum3 button b { display: block; font-size: 22px; font-family: var(--font-head); }
+.cmp-sum3 button small { color: var(--ink3, #6b7280); font-size: 13px; }
+.cmp-sum3 .a b { color: var(--ok); } .cmp-sum3 .b b { color: var(--bad); } .cmp-sum3 .c b { color: var(--warn); }
+.cmp-sum3 button.on { outline: 2px solid var(--brand); }
+.cmp-sec { font-weight: 700; font-size: 14px; margin-top: 4px; }
+.cmp-bill { border: 1px solid var(--line); background: var(--surface); border-radius: 12px; padding: 12px; }
+.cmp-bill .l1 { display: flex; justify-content: space-between; gap: 8px; font-weight: 600; font-size: 14px; }
+.cmp-bill .l2 { font-size: 13px; color: var(--ink3, #6b7280); margin-top: 2px; }
+.cmp-two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+.cmp-two > div { background: var(--brand-soft); border-radius: 10px; padding: 8px 10px; font-size: 13px; }
+.cmp-two > div.diff { background: var(--bad-soft); }
+.cmp-two small { display: block; color: var(--ink3, #6b7280); }
+.cmp-two .none { color: var(--ink3, #6b7280); }
+.cmp-btn2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+.cmp-btn2 .btn, .cmp-btn1 .btn { min-height: 42px; justify-content: center; white-space: normal; line-height: 1.25; }
+.cmp-btn1 { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+.cmp-btn1 .btn { flex: 1; }
+.cmp-st { display: inline-block; border-radius: 999px; padding: 2px 10px; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+.cmp-st.ok { background: var(--ok-soft); color: var(--ok); }
+.cmp-st.bad { background: var(--bad-soft); color: var(--bad); }
+.cmp-st.wait { background: var(--warn-soft); color: var(--warn); }
+.cmp-kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.cmp-kpis > div { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+.cmp-kpis small { display: block; color: var(--ink3, #6b7280); font-size: 12.5px; }
+.cmp-kpis b { font-size: 20px; font-family: var(--font-head); }
+.cmp-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.cmp-table th, .cmp-table td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+.cmp-table th { color: var(--ink3, #6b7280); font-weight: 600; white-space: nowrap; }
+.cmp-table .n { text-align: right; }
+.cmp-table tr.person { cursor: pointer; }
+.cmp-table tr.person.open { background: var(--brand-soft); }
+.cmp-table tr.sub td:first-child { padding-left: 28px; }
+.cmp-neg { color: var(--bad); }
+.cmp-matched summary { cursor: pointer; font-size: 13.5px; color: var(--ink3, #6b7280); }
+@media (max-width: 768px) {
+  .cmp-kpis { grid-template-columns: repeat(2, 1fr); }
+  .cmp-tablebox { overflow-x: auto; }
+}
