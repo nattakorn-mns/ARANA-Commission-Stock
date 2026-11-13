@@ -1,0 +1,320 @@
+/* ============================================================
+   ARANA Staff — ปรับหน้าตารอบ 13/11 (คุณออม 13/11)
+   rd-shell.css: โครงเว็บ (ฟอนต์ · สี · เมนูซ้าย · แถบเครื่องมือ) + หน้าแรก
+   โหลดต่อจาก staff-ui.css · ทับเฉพาะหน้าตา ไม่แก้การทำงาน
+   ลบไฟล์นี้ออกจาก index.html = หน้าตากลับเป็นแบบก่อน 13/11 (ยกเว้นหน้าแรกจะไม่มีการจัดวาง)
+   ============================================================ */
+
+/* ── 1) ฟอนต์: หัวข้อ Prompt · เนื้อหา IBM Plex Sans Thai ──
+   staff-ui.css บังคับทุกส่วนให้ใช้ var(--font) อยู่แล้ว จึงเปลี่ยนที่ตัวแปรตัวเดียว */
+:root {
+  --font: 'IBM Plex Sans Thai', 'Noto Sans Thai', -apple-system, 'Segoe UI', sans-serif;
+  --font-head: 'Prompt', 'IBM Plex Sans Thai', 'Noto Sans Thai', sans-serif;
+  --radius: 14px;          /* การ์ดมุมโค้ง 14px */
+  --ctl-h: 42px;           /* ความสูงเดียวกันของปุ่ม/ช่องเลือกในแถบเครื่องมือ */
+  /* สถานะ: ผ่าน = เขียว · ไม่ผ่าน = แดง (กติกาสีเดิมของคุณออม) */
+  --ok: #16a34a; --ok-soft: #e9f7ee;
+  --bad: #dc2626; --bad-soft: #fdecec;
+  --warn: #b45309; --warn-soft: #fdf3e1;
+  /* แบบร่าง: ใช้สีเดิมที่คุณออมเลือก 29/10 (เหลืองสด ตัวแดง) — ยังไม่เปลี่ยนจนกว่าคุณออมจะเลือกแบบใหม่ */
+  --draft-bg: #ffff00; --draft-ink: #dc2626;
+}
+h1, h2, h3, h4,
+.topbar-title, .section-title, .modal-title, .apsx-header-title, .stat-value,
+.logo-arana, .sidebar-logo-arana {
+  font-family: var(--font-head) !important;
+  font-weight: 600;
+}
+table td, table th, .stat-value, .num { font-variant-numeric: tabular-nums; }
+
+/* ── 2) สีแบรนด์: เบอร์กันดีพาสเทล ──
+   เปลี่ยนที่ตัวแปรสีอย่างเดียว · ชุด --burgundy-* (ที่หน้าเก่าใช้) ปรับเฉดให้เข้ากัน โดยคงความเข้ม-อ่อนเท่าเดิมทุกขั้น
+   ลบบล็อกข้อ 2 นี้ทั้งบล็อก = สีกลับเป็นชมพูเดิม */
+:root {
+  --brand: #c15c67;
+  --brand-ink: #842d3e;
+  --brand-soft: #ffe8e9;
+  --brand-soft-2: #fedadc;
+  --burgundy-900: #792b37;
+  --burgundy-800: #983a48;
+  --burgundy-700: #b24958;
+  --burgundy-600: #c9606d;
+  --burgundy-500: #d7737e;
+  --burgundy-400: #e3939a;
+  --burgundy-300: #edb2b6;
+  --burgundy-200: #f6cdd0;
+  --burgundy-100: #fce5e6;
+  --burgundy-50: #fdf1f1;
+}
+@supports (color: oklch(0.6 0.13 15)) {
+  :root {
+    --brand: oklch(0.6 0.13 15);
+    --brand-ink: oklch(0.43 0.12 12);
+    --brand-soft: oklch(0.95 0.025 15);
+    --brand-soft-2: oklch(0.92 0.04 15);
+  }
+}
+
+/* ── 3) การ์ด ── */
+@media (max-width: 768px) {
+  .card, .glass-card { border-radius: 14px !important; }
+}
+
+/* ── 4) เมนูซ้าย: หัวข้อแบ่งโซนเห็นชัด (แถบสีเล็กนำหน้า + เส้นบาง ๆ ด้านบน) ── */
+.nav-section-label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-family: var(--font-head) !important;
+  font-size: 14px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0 !important;
+  line-height: 1.4;
+  color: var(--brand-ink) !important;
+  margin: 12px 4px 4px !important;
+  padding: 12px 6px 2px !important;
+  border-top: 1px solid var(--line) !important;
+}
+.nav-section-label::before {
+  content: "";
+  width: 4px;
+  height: 14px;
+  border-radius: 2px;
+  background: var(--brand);
+  flex-shrink: 0;
+}
+/* ชื่อเมนูยาวขึ้นบรรทัดใหม่ได้ ไม่ถูกตัดท้าย */
+.sidebar-nav .nav-item { white-space: normal; }
+.sidebar-nav .nav-label { line-height: 1.3; }
+
+/* ปุ่มสลับโหมดพนักงาน / หลังบ้าน */
+.sidebar-item.sidebar-mode {
+  width: 100%;
+  justify-content: flex-start;
+  text-align: left;
+  cursor: pointer;
+  border: 1px solid var(--line) !important;
+  background: var(--surface);
+  color: var(--brand-ink) !important;
+  margin-bottom: 4px !important;
+}
+.sidebar-item.sidebar-mode:hover { border-color: var(--brand-soft-2) !important; }
+body.staff-mode .sidebar-item.sidebar-mode { background: var(--brand-soft); border-color: var(--brand-soft-2) !important; }
+.app-shell.sidebar-collapsed .sidebar-mode { justify-content: center; }
+.app-shell.sidebar-collapsed .sidebar-mode span { display: none; }
+
+/* ── 5) แถบเครื่องมือ: ปุ่มส่งออก · ช่องเลือก · ช่องวันที่ สูงเท่ากัน 42px (จอไอแพด/คอม)
+   มือถือใช้ 44px เท่ากันทุกตัวอยู่แล้วจาก staff-ui.css ── */
+.rd-toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+@media (min-width: 769px) {
+  .filter-bar .btn, .filter-actions .btn,
+  .filter-bar .filter-input, .filter-bar .filter-select, .filter-bar .form-input, .filter-bar .form-select,
+  .wc-toolbar .btn, .wc-toolbar .form-input, .wc-toolbar .form-select,
+  .inv-head-actions .btn,
+  .section-header .btn:not(.btn-icon), .section-header select, .section-header input[type="date"],
+  .summary-period, .summary-branch,
+  .rd-toolbar > .btn, .rd-toolbar > select, .rd-toolbar > input, .rd-toolbar > .rd-ctl {
+    height: var(--ctl-h);
+    min-height: var(--ctl-h);
+    box-sizing: border-box;
+  }
+  .filter-bar .btn, .filter-actions .btn, .wc-toolbar .btn, .inv-head-actions .btn,
+  .section-header .btn:not(.btn-icon), .rd-toolbar > .btn {
+    padding-top: 0;
+    padding-bottom: 0;
+    white-space: nowrap;
+  }
+}
+
+/* ── 6) หน้าแรก ── */
+/* หน้าแรกมีคำทักทายของตัวเองแล้ว ไม่ต้องมีการ์ดหัวหน้า */
+body[data-route="home"] #apsx-page-header { display: none !important; }
+
+.rd-home { max-width: 1120px; margin: 0 auto; container-type: inline-size; container-name: rdhome; }
+.rd-home [hidden] { display: none !important; }
+.rd-hello { margin: 2px 2px 14px; }
+.rd-hello h1 { margin: 0; font-size: 1.25rem; line-height: 1.4; color: var(--ink); }
+.rd-hello p { margin: 2px 0 0; font-size: 0.86rem; color: var(--ink-3); }
+
+.rd-home-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; }
+.rd-card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 14px; }
+.rd-sec { font-size: 14px; font-weight: 500; color: var(--ink-3); margin: 18px 2px 8px; }
+
+/* แถบบอกว่าอยู่ในโหมดพนักงาน + ปุ่มกลับโหมดหลังบ้าน (คุณออม 13/11 แก้หลังตรวจ) */
+.rd-mode-bar {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px;
+  margin: 0 0 14px; padding: 8px 8px 8px 12px;
+  background: var(--brand-soft); border: 1px solid var(--brand-soft-2); border-radius: 12px;
+  color: var(--brand-ink); font-size: 14px; font-weight: 500; line-height: 1.4;
+}
+.rd-mode-bar svg { width: 18px; height: 18px; flex-shrink: 0; }
+.rd-mode-tx { flex: 1 1 180px; min-width: 0; }
+.rd-mode-back {
+  min-height: 44px; padding: 8px 14px; margin-left: auto;
+  border: 1px solid var(--brand); border-radius: 10px; background: var(--surface);
+  color: var(--brand-ink); font: inherit; font-size: 14px; font-weight: 600; white-space: nowrap; cursor: pointer;
+}
+.rd-mode-back:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: 2px; }
+
+/* ผลงานวันนี้: 3 กล่องเท่ากัน */
+.rd-earn-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+.rd-earn-head h2 { margin: 0; font-size: 1rem; line-height: 1.4; color: var(--ink); }
+.rd-link {
+  display: inline-flex; align-items: center; gap: 2px;
+  border: 0; background: none; padding: 0 2px; cursor: pointer;
+  font: inherit; font-size: 14px; font-weight: 500;
+  color: var(--brand-ink); text-decoration: underline; text-underline-offset: 3px;
+}
+.rd-link svg { width: 15px; height: 15px; }
+.rd-earn-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.rd-earn-3 > div { min-width: 0; padding: 10px; border-radius: 10px; background: var(--canvas); }
+.rd-earn-3 small { display: block; font-size: 13.5px; line-height: 1.4; color: var(--ink-3); white-space: nowrap; }
+.rd-earn-3 b {
+  display: block;
+  font-family: var(--font-head);
+  font-weight: 600;
+  font-size: clamp(17px, 5.2vw, 21px);
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;   /* ตัวเลขไม่ขึ้นบรรทัดใหม่ — ถ้ากล่องแคบ home.js จะย่อตัวเลขทั้ง 3 กล่องให้พอดี */
+  overflow: hidden;
+  color: var(--ink);
+}
+.rd-earn-3 .money { background: var(--brand-soft); }
+.rd-earn-3 .money b { color: var(--brand-ink); }
+.rd-earn.is-loading .rd-earn-3 b { color: var(--ink-3); opacity: 0.55; }
+.rd-earn-note {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+  margin: 8px 2px 0; min-height: 20px; font-size: 13.5px; line-height: 1.5; color: var(--ink-3);
+}
+.rd-earn-note:empty { display: none; }
+.rd-earn-warn { display: inline-flex; align-items: center; gap: 6px; color: var(--bad); font-weight: 500; }
+.rd-earn-warn svg { width: 15px; height: 15px; flex-shrink: 0; }
+
+/* ปุ่มทางลัด */
+.rd-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.rd-tile {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 8px;
+  width: 100%; min-height: 92px; padding: 14px 12px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 14px;
+  color: var(--ink); font: inherit; text-align: left; cursor: pointer;
+  transition: border-color 0.12s ease, background 0.12s ease;
+}
+/* สีตอนชี้เมาส์: เฉพาะเครื่องที่มีเมาส์ (มือถือแตะแล้วสีไม่ค้าง) */
+@media (hover: hover) {
+  .rd-tile:hover { border-color: var(--brand-soft-2); background: var(--brand-soft); }
+  .rd-tile.big:hover { background: var(--brand); border-color: var(--brand); filter: brightness(0.95); }
+  .rd-row:hover .rd-row-tx { color: var(--brand-ink); }
+}
+.rd-tile:focus-visible, .rd-row:focus-visible, .rd-link:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: 2px; }
+.rd-tile b { font-size: 15px; font-weight: 600; line-height: 1.4; }
+.rd-tile small { font-size: 13.5px; line-height: 1.35; color: var(--ink-3); }
+.rd-tile-top { display: flex; align-items: center; gap: 8px; width: 100%; }
+.rd-tile-tx { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.rd-tile-ic {
+  display: grid; place-items: center; flex-shrink: 0;
+  width: 38px; height: 38px; border-radius: 11px;
+  background: var(--brand-soft); color: var(--brand-ink);
+}
+.rd-tile-ic svg { width: 19px; height: 19px; }
+/* สีแยกประเภทคลังสินค้า: เบิกใช้ = ส้ม · รับเข้า = ฟ้า · โอน = ม่วง */
+.rd-tile-ic.out { background: #f7e9de; color: #7d460b; }
+.rd-tile-ic.in { background: #deedf3; color: #005574; }
+.rd-tile-ic.trf { background: #ebe7f4; color: #563e7b; }
+.rd-tile-badge {
+  margin-left: auto; padding: 1px 8px; border-radius: 999px;
+  background: var(--bad); color: #fff; font-size: 12.5px; font-weight: 600; line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+}
+.rd-tile.big, .rd-tile.wide { grid-column: 1 / -1; flex-direction: row; align-items: center; gap: 12px; min-height: 74px; }
+.rd-tile.wide { min-height: 66px; }
+.rd-tile.big { background: var(--brand); border-color: var(--brand); color: #fff; }
+.rd-tile.big b { font-size: 16px; }
+.rd-tile.big .rd-tile-ic { background: rgba(255, 255, 255, 0.2); color: #fff; }
+.rd-tile.big small { color: rgba(255, 255, 255, 0.92); }
+
+/* รายการ "อื่น ๆ" */
+.rd-list { padding: 4px 14px; }
+.rd-row {
+  display: flex; align-items: center; gap: 10px;
+  width: 100%; min-height: 48px; padding: 10px 0;
+  border: 0; border-bottom: 1px solid var(--line); background: none;
+  color: var(--ink); font: inherit; text-align: left; cursor: pointer;
+}
+.rd-row:last-child { border-bottom: 0; }
+.rd-row svg { width: 19px; height: 19px; flex-shrink: 0; color: var(--ink-2); }
+.rd-row svg.rd-row-go { color: var(--ink-3); }
+.rd-row-tx { flex: 1; min-width: 0; font-size: 15px; font-weight: 500; }
+.rd-draft-pill {
+  display: inline-flex; align-items: center; padding: 2px 10px; border-radius: 999px;
+  background: var(--draft-bg); color: var(--draft-ink); border: 1px solid var(--draft-ink);
+  font-size: 12.5px; font-weight: 700; white-space: nowrap;
+}
+
+/* ไอแพด / คอม: การ์ดผลงานกับปุ่มทางลัดอยู่ 2 คอลัมน์
+   ดูจาก "ความกว้างของเนื้อหาจริง" (หักเมนูซ้ายแล้ว) — เปิด/พับเมนูซ้ายก็จัดให้พอดีเอง
+   เนื้อหากว้าง 640px ขึ้นไป = 2 คอลัมน์ · แคบกว่านั้น (เช่น ไอแพดแนวตั้งที่เปิดเมนูซ้ายอยู่) = คอลัมน์เดียว
+   (คุณออม 13/11 แก้หลังตรวจ: เดิม 500px ทำให้กล่องผลงานวันนี้แคบจนตัวเลขถูกย่อเล็กกว่า 14px) */
+@media (min-width: 769px) {
+  .rd-hello { margin-bottom: 16px; }
+  .rd-hello h1 { font-size: 1.4rem; }
+}
+@container rdhome (min-width: 640px) {
+  .rd-home-grid { gap: 16px 20px; align-items: start; }
+  .rd-home-grid.has-tiles {
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    grid-template-areas: "earn tiles" "more tiles";
+  }
+  .rd-home-grid.has-tiles.no-earn {
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+    grid-template-rows: auto;
+    grid-template-areas: "tiles more";
+  }
+  .rd-home-grid.has-tiles > .rd-home-earn { grid-area: earn; }
+  .rd-home-grid.has-tiles > .rd-home-tiles { grid-area: tiles; }
+  .rd-home-grid.has-tiles > .rd-home-more { grid-area: more; }
+  .rd-home-grid.solo { max-width: 560px; }
+  .rd-home-tiles > .rd-sec:first-child, .rd-home-more > .rd-sec:first-child { margin-top: 0; }
+  .rd-earn-3 b { font-size: 20px; }
+}
+@container rdhome (min-width: 700px) {
+  .rd-card { padding: 16px; }
+  .rd-list { padding: 4px 16px; }
+  .rd-earn-3 { gap: 10px; }
+  .rd-earn-3 > div { padding: 12px; }
+  .rd-earn-3 b { font-size: 22px; }
+}
+@container rdhome (min-width: 900px) {
+  .rd-home-grid.has-tiles { grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); }
+  .rd-home-grid.has-tiles.no-earn { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); }
+  .rd-earn-3 b { font-size: 24px; }
+}
+@container rdhome (min-width: 1000px) {
+  .rd-tiles-stock { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+/* เบราว์เซอร์รุ่นเก่าที่ยังวัดความกว้างเนื้อหาไม่ได้: ใช้ความกว้างจอแทน */
+@supports not (container-type: inline-size) {
+  @media (min-width: 1000px) {
+    .rd-home-grid { gap: 16px 20px; align-items: start; }
+    .rd-home-grid.has-tiles {
+      grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+      grid-template-rows: auto 1fr;
+      grid-template-areas: "earn tiles" "more tiles";
+    }
+    .rd-home-grid.has-tiles.no-earn {
+      grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+      grid-template-rows: auto;
+      grid-template-areas: "tiles more";
+    }
+    .rd-home-grid.has-tiles > .rd-home-earn { grid-area: earn; }
+    .rd-home-grid.has-tiles > .rd-home-tiles { grid-area: tiles; }
+    .rd-home-grid.has-tiles > .rd-home-more { grid-area: more; }
+    .rd-home-grid.solo { max-width: 560px; }
+    .rd-home-tiles > .rd-sec:first-child, .rd-home-more > .rd-sec:first-child { margin-top: 0; }
+    .rd-earn-3 b { font-size: 20px; }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rd-tile { transition: none; }
+}

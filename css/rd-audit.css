@@ -1,0 +1,156 @@
+/* ============================================================
+   ARANA Staff — ปรับหน้าตารอบ 13/11 (คุณออม 13/11)
+   rd-audit.css: เมนูห้องตรวจแบบจัดกลุ่ม (ปุ่มกลุ่ม 3 ช่อง + แถวปุ่มย่อยทรงแคปซูล)
+   โหลดต่อจาก staff-ui.css · ทับเฉพาะหน้าตาของแถบเมนูในห้องตรวจ ไม่แตะเนื้อหาแต่ละแท็บ
+   โครง: .aud-nav > .aud-groups (ปุ่มกลุ่ม) + .aud-sub (แถวปุ่มย่อย กลุ่มละแถว แสดงทีละแถว)
+   ============================================================ */
+
+.aud-nav { margin: 0 0 14px; min-width: 0; }
+/* staff-ui ตั้ง display ให้หลายอย่างแบบ !important จึงต้องย้ำว่าซ่อนคือซ่อน */
+.aud-groups[hidden], .aud-sub[hidden], .aud-group-count[hidden] { display: none !important; }
+
+/* ── 1) ปุ่มกลุ่ม: แถบเลือก 3 ช่อง ── */
+.aud-groups {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  max-width: 600px;
+  background: #f1eaee;
+  border-radius: 12px;
+}
+.aud-group-btn {
+  flex: 1 1 0;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  margin: 0;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--ink-2, #5c4a54);
+  font-size: 14.5px;
+  font-weight: 500;
+  line-height: 1.3;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.aud-group-btn.on {
+  background: #fff;
+  color: var(--brand-ink, #842d3e);
+  font-weight: 600;
+  box-shadow: 0 1px 3px rgba(47, 34, 40, 0.1);
+}
+.aud-group-btn:focus-visible, .aud-sub .aud-pill:focus-visible {
+  outline: 2px solid var(--brand-ink, #842d3e);
+  outline-offset: 2px;
+}
+
+/* ตัวเลขรอตรวจ: วงแดง ตัวขาว (ทั้งบนปุ่มกลุ่มและปุ่มย่อย) */
+.aud-group-count,
+.aud-pill .aud-pill-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  min-width: 20px;
+  margin: 0;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--bad, #dc2626);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 20px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── 2) ปุ่มย่อยของกลุ่มที่เลือก: ทรงแคปซูล ── */
+.aud-sub {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 10px 2px 2px;
+  min-width: 0;
+}
+.aud-sub .tab-btn.aud-pill {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  margin: 0;
+  padding: 7px 14px !important;
+  border: 1px solid var(--line, #ece4e9) !important;
+  border-radius: 999px !important;
+  background: var(--surface, #fff) !important;
+  color: var(--ink-2, #5c4a54) !important;
+  font-size: 0.88rem !important;
+  font-weight: 500;
+  line-height: 1.3;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.aud-sub .aud-pill svg { width: 16px; height: 16px; flex-shrink: 0; }
+@media (hover: hover) {
+  .aud-group-btn:hover { color: var(--brand-ink, #842d3e); }
+  .aud-sub .tab-btn.aud-pill:hover {
+    background: var(--brand-soft, #ffe8e9) !important;
+    border-color: var(--brand-soft-2, #fedadc) !important;
+    color: var(--brand-ink, #842d3e) !important;
+  }
+}
+.aud-sub .tab-btn.aud-pill.active {
+  background: var(--brand-soft, #ffe8e9) !important;
+  border-color: var(--brand, #c15c67) !important;
+  color: var(--brand-ink, #842d3e) !important;
+  font-weight: 600;
+}
+/* สีประจำงานสต๊อกเดิม (ส้ม = เบิกใช้ · ฟ้า = รับเข้า · ม่วง = โอน): พื้นและตัวหนังสือมาจาก staff-ui อยู่แล้ว
+   ที่นี่เปลี่ยนเส้นใต้เดิมเป็นขอบแคปซูลสีเดียวกัน */
+#aud-tab-stock-out.aud-pill.active { border-color: var(--t-out) !important; box-shadow: none; }
+#aud-tab-stock-in.aud-pill.active { border-color: var(--t-in) !important; box-shadow: none; }
+#aud-tab-stock-transfer.aud-pill.active { border-color: var(--t-tr) !important; box-shadow: none; }
+
+/* ── 3) จอคอม (เมาส์): ปุ่มย่อยเตี้ยลงเล็กน้อย ── */
+@media (min-width: 1025px) and (hover: hover) and (pointer: fine) {
+  .aud-sub .tab-btn.aud-pill { min-height: 40px; }
+}
+
+/* ── 4) มือถือ: ปุ่มย่อยแถวเดียว เลื่อนซ้าย-ขวา ไม่ขึ้นบรรทัดใหม่ ── */
+@media (max-width: 768px) {
+  .aud-groups { max-width: none; }
+  .aud-sub {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overflow-y: hidden;
+    /* ชิดขอบจอทั้งสองข้าง ให้เห็นว่ามีปุ่มต่อและเลื่อนได้ (ขอบหน้าจอของหน้าคือ 12px) */
+    margin: 0 -12px;
+    padding: 10px 12px 4px;
+    scroll-padding: 0 12px;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-x: contain;
+  }
+  .aud-sub::-webkit-scrollbar { display: none; }
+}
+@media (max-width: 480px) {
+  /* จอแคบ: ช่องกว้างตามความยาวชื่อ (ชื่อสั้นเสียสละที่ให้ชื่อยาว) ทุกชื่ออยู่บรรทัดเดียว ไม่ตัดกลางคำ */
+  .aud-group-btn {
+    flex: 1 1 auto;
+    gap: 4px;
+    padding: 6px;
+    font-size: 13.5px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .aud-group-btn { transition: none; }
+}
+@media print {
+  .aud-nav { display: none !important; }
+}

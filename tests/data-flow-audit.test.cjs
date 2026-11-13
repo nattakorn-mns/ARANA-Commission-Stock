@@ -52,7 +52,7 @@ async function inventory(e) {
   });
   await check('Summary KPI follows selected branch',()=>{
     const e=env(['js/modules/history.js','js/modules/summary-layout.js']);summary(e);
-    e.run("summaryLayoutBranch='แม่สอด'; sumRender()");assert.equal(e.el('sum-fee').textContent,'฿0.00');
+    e.run("summaryLayoutBranch='แม่สอด'; sumRender()");assert.equal(e.el('sum-fee').innerHTML.replace(/<[^>]*>/g,''),'฿0.00');
   });
   await check('Revision tab includes status รอแก้ไข',()=>{
     const e=env(['js/modules/history.js','js/modules/summary-layout.js']);summary(e);

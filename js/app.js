@@ -226,16 +226,19 @@ async function showApp() {
   if (typeof Drafts !== 'undefined') Drafts.refresh(); // บันทึกร่างค้าง (SQL ไฟล์ 25)
 
   // Default route (ลิงก์คลังรูปที่คัดลอกไปวางใน LINE → เปิดหน้าคลังรูป)
-  navigate(window._galleryLink && canAccess('gallery') ? 'gallery' : 'opd');
+  // เข้าระบบ/รีเฟรชแล้วเริ่มที่ "หน้าแรก" (คุณออม 13/11)
+  navigate(window._galleryLink && canAccess('gallery') ? 'gallery' : defaultRoute());
 
   lucide.createIcons();
 }
 
 // ── NAVIGATION ────────────────────────────────────────────────
+// หน้าแรก + ชื่อเมนูใหม่ (คุณออม 13/11): เปลี่ยนเฉพาะชื่อที่แสดง รหัสเมนู (opd / deposit / history) คงเดิม
 const ROUTES = {
-  opd: { label: 'บันทึก OPD', icon: 'clipboard-plus', roles: ['Frontdesk', 'Audit', 'OnlineSales', 'Admin'], render: () => renderOPD(getPage()) },
-  deposit: { label: 'บันทึกยอดมัดจำ', icon: 'wallet-cards', roles: ['Frontdesk', 'OnlineSales', 'Admin'], render: () => renderDeposits(getPage()) },
-  history: { label: 'สรุปยอดของฉัน', icon: 'history', roles: ['Frontdesk', 'Audit', 'Admin'], render: () => renderHistory(getPage()) },
+  home: { label: 'หน้าแรก', icon: 'home', roles: ['Frontdesk', 'Audit', 'OnlineSales', 'CommissionAudit', 'StockAudit', 'Admin'], render: () => renderHome(getPage()) },
+  opd: { label: 'ส่งค่าคอม ค่ามือ (OPD)', icon: 'clipboard-plus', roles: ['Frontdesk', 'Audit', 'OnlineSales', 'Admin'], render: () => renderOPD(getPage()) },
+  deposit: { label: 'มัดจำทางแชท', icon: 'message-circle', roles: ['Frontdesk', 'OnlineSales', 'Admin'], render: () => renderDeposits(getPage()) },
+  history: { label: 'ผลงานของฉัน', icon: 'history', roles: ['Frontdesk', 'Audit', 'Admin'], render: () => renderHistory(getPage()) },
   'inventory-out': { label: 'เบิกใช้วัสดุ/อุปกรณ์', icon: 'package-minus', roles: ['Frontdesk', 'Audit', 'Admin'], color: 'orange', render: () => renderInventory(getPage(), 'out') },
   'inventory-in': { label: 'รับเข้าสต๊อก', icon: 'package-plus', roles: ['Frontdesk', 'Audit', 'Admin'], color: 'blue', render: () => renderInventory(getPage(), 'in') },
   'inventory-transfer': { label: 'เบิกโอนข้ามสาขา', icon: 'truck', roles: ['Frontdesk', 'Audit', 'Admin'], color: 'purple', render: () => renderInventory(getPage(), 'transfer') },
@@ -265,17 +268,59 @@ function canAccess(route) {
   return !!perm.can_view; // ตั้งค่าไว้แล้ว -> ให้ระบบตำแหน่งใหม่เป็นตัวตัดสินการมองเห็น
 }
 
+// หน้าที่เปิดหลังเข้าระบบ: หน้าแรก ถ้าเปิดไม่ได้ให้ไปเมนูแรกที่มีสิทธิ์ (คุณออม 13/11)
+function defaultRoute() {
+  if (canAccess('home')) return 'home';
+  return Object.keys(ROUTES).find(r => canAccess(r)) || 'home';
+}
+
+// ── โหมดพนักงาน (คุณออม 13/11) ────────────────────────────────
+// ทีมหลังบ้านที่อยากเบิกของ/ส่งงานเองจากมือถือ กดปุ่มล่างเมนูซ้ายเพื่อซ่อนเมนูหลังบ้านไว้ก่อน แล้วกดกลับได้
+// ซ่อนเฉพาะการแสดงผลในเมนู — สิทธิ์เข้าแต่ละหน้ายังตัดสินด้วย canAccess เหมือนเดิม ไม่ได้เพิ่มสิทธิ์ให้ใคร
+const NAV_BACK_ROUTES = ['audit_dashboard', 'audit', 'balance', 'settings', 'admin'];
+const NAV_STAFF_WORK_ROUTES = ['opd', 'deposit', 'history', 'inventory-out', 'inventory-in', 'inventory-transfer', 'inventory-receive', 'stockcard', 'weeklycount'];
+const staffModeMemory = {}; // จำในหน่วยความจำด้วย เผื่อเครื่องปิดการจำค่าของเบราว์เซอร์
+function staffModeKey() { return 'csui_staff_mode_' + (currentUser ? currentUser.id : ''); }
+// มีปุ่มสลับเฉพาะคนที่เห็นเมนูหลังบ้าน และมีงานฝั่งพนักงานให้ทำจริง
+function canSwitchStaffMode() {
+  return !!currentUser && NAV_BACK_ROUTES.some(r => canAccess(r)) && NAV_STAFF_WORK_ROUTES.some(r => canAccess(r));
+}
+function isStaffMode() {
+  if (!canSwitchStaffMode()) return false;
+  const key = staffModeKey();
+  if (!(key in staffModeMemory)) {
+    let saved = null;
+    try { saved = localStorage.getItem(key); } catch (e) { /* ignore */ }
+    staffModeMemory[key] = saved === '1';
+  }
+  return staffModeMemory[key];
+}
+function toggleStaffMode() {
+  if (!canSwitchStaffMode()) return;
+  const next = !isStaffMode();
+  const key = staffModeKey();
+  staffModeMemory[key] = next;
+  try { if (next) localStorage.setItem(key, '1'); else localStorage.removeItem(key); } catch (e) { /* ignore */ }
+  buildNav();
+  if (typeof Drafts !== 'undefined') Drafts.paint(); // ป้าย "ร่าง N" ข้างชื่อเมนูหายตอนสร้างเมนูใหม่ → วาดกลับ
+  // หน้าที่เปิดอยู่ถูกซ่อนจากเมนู หรืออยู่หน้าแรก → ไปหน้าแรก · หน้าอื่นอยู่ที่เดิม (กันข้อมูลที่กำลังกรอกหาย)
+  if (!currentRoute || currentRoute === 'home' || !document.getElementById('nav-' + currentRoute)) navigate(defaultRoute());
+  Toast.show(next ? 'โหมดพนักงาน: ซ่อนเมนูหลังบ้านไว้ก่อน' : 'กลับโหมดหลังบ้านแล้ว', 'info');
+}
+
 function buildNav() {
   const nav = document.getElementById('sidebar-nav');
   const sections = [
-    { label: null, routes: ['opd', 'deposit', 'history', 'gallery'] },
+    { label: null, routes: ['home', 'opd', 'deposit', 'history', 'gallery'] },
     { label: 'คลังสินค้า', routes: ['inventory-out', 'inventory-in', 'inventory-transfer', 'inventory-receive', 'stockcard', 'weeklycount'] },
-    { label: 'Audit Zone', routes: ['audit_dashboard', 'audit', 'balance', 'reports'] },
-    { label: 'ผู้ดูแลระบบ', routes: ['settings', 'admin'] }, // คลังรูปภาพแทน Admin Dashboard (ข้อ 25) / System Logs เอาออก (ข้อ 27)
+    { label: 'Audit Zone', back: true, routes: ['audit_dashboard', 'audit', 'balance', 'reports'] },
+    { label: 'ผู้ดูแลระบบ', back: true, routes: ['settings', 'admin'] }, // คลังรูปภาพแทน Admin Dashboard (ข้อ 25) / System Logs เอาออก (ข้อ 27)
   ];
+  const staffMode = isStaffMode(); // โหมดพนักงาน: ไม่แสดงโซนหลังบ้าน (back)
 
   let html = '';
   sections.forEach(sec => {
+    if (staffMode && sec.back) return;
     const accessible = sec.routes.filter(r => canAccess(r));
     if (!accessible.length) return;
 
@@ -305,6 +350,21 @@ function buildNav() {
   }
 
   nav.innerHTML = html;
+
+  // สร้างเมนูใหม่ระหว่างใช้งาน (สลับโหมด) → คงแถบสีของเมนูที่เปิดอยู่
+  const activeNav = currentRoute ? document.getElementById('nav-' + currentRoute) : null;
+  if (activeNav) activeNav.classList.add('active');
+
+  // ปุ่มสลับโหมดพนักงาน / หลังบ้าน ล่างเมนูซ้าย (คุณออม 13/11)
+  const modeBtn = document.getElementById('sidebar-mode-btn');
+  if (modeBtn) {
+    modeBtn.style.display = canSwitchStaffMode() ? '' : 'none';
+    modeBtn.innerHTML = staffMode
+      ? '<i data-lucide="monitor"></i><span>กลับโหมดหลังบ้าน</span>'
+      : '<i data-lucide="smartphone"></i><span>สลับเป็นโหมดพนักงาน</span>';
+  }
+  if (document.body) document.body.classList.toggle('staff-mode', staffMode);
+
   lucide.createIcons();
 }
 
@@ -356,10 +416,13 @@ function navigate(route) {
   }
 
   currentRoute = route;
+  // (คุณออม 13/11) บอกหน้าแรกว่าเพิ่งไปหน้าไหน — ใช้ตัดสินว่ากลับมาแล้วต้องโหลดยอดวันนี้ใหม่ไหม (ไม่ได้โหลดอะไรตรงนี้)
+  if (typeof homeMarkLeft === 'function') homeMarkLeft(route);
   // เปลี่ยนหน้าแล้วเริ่มที่ด้านบนเสมอ (มือถือเคยค้างตำแหน่งเลื่อนของหน้าก่อน)
   try { document.querySelector('.page-content')?.scrollTo(0, 0); window.scrollTo(0, 0); } catch (e) { /* ignore */ }
   const readOnly = !canEditRoute(route);
   document.body.classList.toggle('readonly-mode', readOnly);
+  document.body.setAttribute('data-route', route); // ให้ CSS รู้ว่าอยู่หน้าไหน เช่น หน้าแรกไม่ต้องมีการ์ดหัวหน้า (คุณออม 13/11)
   const headerActions = document.getElementById('apsx-header-actions');
   if (headerActions && readOnly) headerActions.innerHTML = '<span class="readonly-pill"><i data-lucide="eye" style="width:14px;height:14px;"></i> ดูอย่างเดียว</span>';
 

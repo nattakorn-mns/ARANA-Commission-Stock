@@ -36,10 +36,60 @@ function sumRows() {
 }
 // "รอแก้ไข" tab covers both the old and the new name for sent-back items.
 const SUM_REVISION = ['ตีกลับ', 'รอแก้ไข'];
+// ---------- ผลงานของฉัน: จัดหน้าใหม่ (คุณออม 13/11) ----------
+// เพิ่มช่วง "เมื่อวาน" + เลือกช่วงวันที่เอง · สรุป 3 กล่อง + ตารางแยกประเภท · มือถือแสดงเป็นการ์ดแยกตามวัน
+// วิธีคิดยอดแต่ละแถว (sumRows) ไม่ได้แก้ — แก้เฉพาะการแสดงผล
+let summaryLayoutFrom = '', summaryLayoutTo = '';
+const sumShiftDay = (iso, n) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+const sumDayLabel = v => { const d = new Date(String(v || '').slice(0, 10) + 'T00:00:00Z'); return isNaN(d) ? 'ไม่ระบุวันที่' : d.toLocaleDateString('th-TH', { weekday:'short', day:'numeric', month:'short', year:'2-digit', timeZone:'UTC' }); };
+const sumShortDate = v => { const d = new Date(String(v || '').slice(0, 10) + 'T00:00:00Z'); return isNaN(d) ? '-' : d.toLocaleDateString('th-TH', { day:'2-digit', month:'2-digit', year:'2-digit', timeZone:'UTC' }); };
+// สีป้ายสถานะ: ใช้กลุ่มเดิม (sumStatusClass) + แยกสี "ฉบับร่าง" ให้เด่น และ "ยกเลิก" เป็นสีเทา
+const sumStatusCls = s => sumStatusClass(s) + (s === 'ฉบับร่าง' ? ' draft' : s === 'ยกเลิก' ? ' cancelled' : '');
+// การ์ด 1 ใบ = 1 แถวของตาราง (มือถือ/ไอแพดแนวตั้ง) — ไม่แสดง HN
+function sumCard(x, act) {
+  const isFee = x.source === 'ค่ามือ', isDeposit = x.kind === 'deposit';
+  const got = Number(x.fee || 0) + Number(x.earned || 0);
+  const pct = x.pct == null ? '' : ' ' + sumEsc(x.pct + '%');
+  let amount = '', calc;
+  if (isFee) calc = 'ค่ามือ ' + (x.fee ? sumFmt(x.fee) : '—');
+  else if (isDeposit) { amount = 'ยอดมัดจำ ' + sumFmt(x.base); calc = `ค่าคอม${pct} = ${sumFmt(x.earned)}`; }
+  else { amount = 'ยอดเต็ม ' + sumFmt(x.full) + (x.base !== x.full ? ' · ฐานคิดค่าคอม ' + sumFmt(x.base) : ''); calc = `ค่าคอม${pct} = ${sumFmt(x.earned)}`; }
+  return `<div class="rd-mw-bill">
+    <div class="l1"><strong>${sumEsc(x.customer)}</strong><span class="got">${isFee && !x.fee ? '—' : 'ได้ ' + sumFmt(got)}</span></div>
+    <div class="l2"><span class="summary-type">${sumEsc(x.source)}</span><span>${sumEsc(x.program)}</span></div>
+    ${amount ? `<div class="l3">${amount}</div>` : ''}
+    <div class="l3">${calc}</div>
+    <div class="ft"><span class="summary-status ${sumStatusCls(x.status)}">${sumEsc(x.status)}</span><span class="br">${sumEsc(x.branch)}</span><span class="act">${act || ''}</span></div>
+  </div>`;
+}
+// (คุณออม 13/11 แก้หลังตรวจ) ตัวเลขเงินในการ์ดสรุป เช่น ฿1,250.50 — มีแต่ตัวเลขจากการคำนวณ ไม่มีข้อความจากผู้ใช้
+function sumMoneyHtml(v) {
+  const s = Number(v || 0).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const whole = s.slice(-3) === '.00';
+  return '<span class="cur">฿</span>' + (whole ? s.slice(0, -3) + '<span class="dec0">.00</span>' : s);
+}
+// มือถือ: ตัวเลข 3 กล่องบนสุดอยู่บรรทัดเดียว ถ้ายาวเกินกล่องให้ย่อลงเท่ากันทั้ง 3 กล่อง (เล็กสุด 14px) — จอใหญ่ไม่ล้นจึงไม่ถูกแตะ
+function sumFitHero() {
+  const els = ['sum-fee', 'sum-total-comm', 'sum-grand'].map(id => document.getElementById(id)).filter(Boolean);
+  if (!els.length || typeof getComputedStyle !== 'function') return;
+  els.forEach(e => { e.style.fontSize = ''; });
+  let size = parseFloat(getComputedStyle(els[0]).fontSize) || 18, guard = 0;
+  while (size > 14 && guard++ < 12 && els.some(e => e.scrollWidth > e.clientWidth + 0.5)) {
+    size -= 1;
+    els.forEach(e => { e.style.fontSize = size + 'px'; });
+  }
+}
+if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('resize', () => { if (document.getElementById('sum-grand')) sumFitHero(); });
 function sumRender() {
   const el = document.getElementById('sum-layout-table'); if (!el) return;
   let rows = sumRows(), today = todayISO();
   if (summaryLayoutPeriod === 'today') rows = rows.filter(x => x.date === today);
+  if (summaryLayoutPeriod === 'yesterday') { const y = sumShiftDay(today, -1); rows = rows.filter(x => x.date === y); }
+  if (summaryLayoutPeriod === 'custom') {
+    let a = summaryLayoutFrom, b = summaryLayoutTo;
+    if (a && b && a > b) { const t = a; a = b; b = t; }
+    rows = rows.filter(x => { const d = String(x.date || '').slice(0, 10); return (!a || d >= a) && (!b || d <= b); });
+  }
   if (summaryLayoutPeriod === 'week') { const d = new Date(today + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate()-6); rows = rows.filter(x => x.date >= d.toISOString().slice(0,10) && x.date <= today); }
   if (summaryLayoutPeriod === 'month') rows = rows.filter(x => String(x.date || '').slice(0,7) === today.slice(0,7));
   if (summaryLayoutPeriod === 'year') rows = rows.filter(x => String(x.date || '').slice(0,4) === today.slice(0,4));
@@ -49,14 +99,40 @@ function sumRender() {
   // Totals follow the filters on screen and include items still waiting for audit (status column tells them apart).
   const total = (key, filter, list) => (list || rows).filter(filter || (() => true)).reduce((n,x) => n + Number(x[key] || 0), 0);
   const approved = rows.filter(x => x.status === 'อนุมัติแล้ว');
-  const set = (id,v) => { const e = document.getElementById(id); if (e) e.textContent = sumFmt(v); };
+  // (คุณออม 13/11 แก้หลังตรวจ) ตัวเลขในการ์ดสรุป: แยก "฿" กับ ".00" ไว้ให้ CSS ซ่อนบนมือถือ ตัวเลขหลักจะได้ใหญ่พอ — ยอดเท่าเดิมทุกบาท
+  const set = (id,v) => { const e = document.getElementById(id); if (e) e.innerHTML = sumMoneyHtml(v); };
+  const sumBox = document.querySelector('.rd-mw-sum'); if (sumBox) sumBox.classList.remove('is-loading');
   const setOk = (id,v) => { const e = document.getElementById(id); if (e) e.textContent = 'อนุมัติแล้ว ' + sumFmt(v); };
   const bySource = s => x => x.source === s;
   set('sum-fee',total('fee')); setOk('sum-fee-ok',total('fee',null,approved));
   [['sum-upsell','อัพเซลส์'],['sum-cross','ขายเพิ่ม'],['sum-product','ขายสินค้า'],['sum-deposit','มัดจำทางแชท']].forEach(([id,s]) => { set(id,total('earned',bySource(s))); setOk(id+'-ok',total('earned',bySource(s),approved)); });
   set('sum-total-fee',total('fee')); set('sum-total-comm',total('earned')); set('sum-perf-upsell',total('full',bySource('อัพเซลส์'))); set('sum-perf-cross',total('full',bySource('ขายเพิ่ม'))); set('sum-perf-product',total('full',bySource('ขายสินค้า'))); set('sum-perf-total',total('full'));
+  // (คุณออม 13/11) กล่อง ค่าคอม / รวมได้ + จำนวนรายการแต่ละประเภท — ตามตัวกรองบนจอเหมือนยอดอื่น
+  const put = (id,t) => { const e = document.getElementById(id); if (e) e.textContent = t; };
+  const feeAll = total('fee'), commAll = total('earned'), feeOk = total('fee',null,approved), commOk = total('earned',null,approved);
+  setOk('sum-comm-ok',commOk); set('sum-grand',feeAll + commAll); setOk('sum-grand-ok',feeOk + commOk); setOk('sum-bk-fee-ok',feeOk); set('sum-bk-total',feeAll + commAll);
+  [['sum-n-upsell','อัพเซลส์'],['sum-n-cross','ขายเพิ่ม'],['sum-n-product','ขายสินค้า'],['sum-n-deposit','มัดจำทางแชท']].forEach(([id,s]) => put(id, rows.filter(bySource(s)).length.toLocaleString('th-TH')));
+  put('sum-n-fee', rows.filter(bySource('ค่ามือ')).length.toLocaleString('th-TH') + ' เคส');
+  sumFitHero();
+  if (!rows.length) {
+    el.innerHTML = `<div class="empty-state"><i data-lucide="inbox"></i><h4>ยังไม่มีรายการในตัวกรองนี้</h4><p>ลองเปลี่ยนช่วงเวลา สาขา หรือสถานะ</p></div>`;
+    lucide.createIcons();
+    return;
+  }
+  // ปุ่มจัดการสร้างครั้งเดียวต่อแถว แล้วใช้ซ้ำทั้งในตาราง (จอใหญ่) และการ์ด (มือถือ)
   const seenBills = new Set();
-  el.innerHTML = rows.length ? `<div class="summary-table-scroll"><table><thead><tr><th>วันที่</th><th>สาขา</th><th>ชื่อลูกค้า</th><th>ชื่อโปรแกรม</th><th>ค่ามือ</th><th>คอมมิชชั่น</th><th>คิด %</th><th>ยอดที่ได้</th><th>%ค่าคอมที่ได้</th><th>สถานะ</th><th>จัดการ</th></tr></thead><tbody>${rows.map(x => `<tr><td data-label="วันที่">${sumDate(x.date)}</td><td data-label="สาขา">${sumEsc(x.branch)}</td><td data-label="ชื่อลูกค้า"><strong>${sumEsc(x.customer)}</strong></td><td data-label="ชื่อโปรแกรม"><small>${sumEsc(x.program)}</small></td><td data-label="ค่ามือ" class="num">${x.fee ? sumFmt(x.fee) : '—'}</td><td data-label="คอมมิชชั่น"><span class="summary-type">${sumEsc(x.source)}</span></td><td data-label="คิด %" class="num">${x.pct == null ? '—' : sumEsc(x.pct + '%')}</td><td data-label="ยอดที่ได้" class="num">${x.source === 'ค่ามือ' ? '—' : sumFmt(x.base)}</td><td data-label="%ค่าคอมที่ได้" class="num emphasis">${x.source === 'ค่ามือ' ? '—' : sumFmt(x.earned)}</td><td data-label="สถานะ"><span class="summary-status ${sumStatusClass(x.status)}">${sumEsc(x.status)}</span></td><td>${x.kind === 'deposit' ? (typeof mineDepositActions === 'function' ? mineDepositActions(x.id) : '') : sumBillMenu(x, seenBills)}</td></tr>`).join('')}</tbody></table></div>` : `<div class="empty-state"><i data-lucide="inbox"></i><h4>ยังไม่มีรายการในตัวกรองนี้</h4><p>ลองเปลี่ยนช่วงเวลา สาขา หรือสถานะ</p></div>`;
+  const acts = rows.map(x => x.kind === 'deposit' ? (typeof mineDepositActions === 'function' ? mineDepositActions(x.id) : '') : sumBillMenu(x, seenBills));
+  // จอใหญ่: ตารางคอลัมน์เดิมครบ ลำดับเดิม
+  const table = `<div class="summary-table-scroll rd-mw-desk"><table><thead><tr><th>วันที่</th><th>สาขา</th><th>ชื่อลูกค้า</th><th>ชื่อโปรแกรม</th><th class="num">ค่ามือ</th><th>คอมมิชชั่น</th><th class="num">คิด %</th><th class="num">ยอดที่ได้</th><th class="num">%ค่าคอมที่ได้</th><th>สถานะ</th><th>จัดการ</th></tr></thead><tbody>${rows.map((x, i) => `<tr><td data-label="วันที่">${sumDate(x.date)}</td><td data-label="สาขา">${sumEsc(x.branch)}</td><td data-label="ชื่อลูกค้า"><strong>${sumEsc(x.customer)}</strong></td><td data-label="ชื่อโปรแกรม"><small>${sumEsc(x.program)}</small></td><td data-label="ค่ามือ" class="num">${x.fee ? sumFmt(x.fee) : '—'}</td><td data-label="คอมมิชชั่น"><span class="summary-type">${sumEsc(x.source)}</span></td><td data-label="คิด %" class="num">${x.pct == null ? '—' : sumEsc(x.pct + '%')}</td><td data-label="ยอดที่ได้" class="num">${x.source === 'ค่ามือ' ? '—' : sumFmt(x.base)}</td><td data-label="%ค่าคอมที่ได้" class="num emphasis">${x.source === 'ค่ามือ' ? '—' : sumFmt(x.earned)}</td><td data-label="สถานะ"><span class="summary-status ${sumStatusCls(x.status)}">${sumEsc(x.status)}</span></td><td>${acts[i]}</td></tr>`).join('')}</tbody></table></div>`;
+  // มือถือ: การ์ดแยกตามวัน (วันล่าสุดอยู่บน) พร้อมยอดรวมของวันนั้น
+  const days = [], byDay = {};
+  rows.forEach((x, i) => { const k = String(x.date || '').slice(0, 10); if (!byDay[k]) { byDay[k] = []; days.push(k); } byDay[k].push(i); });
+  days.sort((a, b) => b.localeCompare(a));
+  const cards = `<div class="rd-mw-cards">${days.map(k => {
+    const list = byDay[k], sub = list.reduce((n, i) => n + Number(rows[i].fee || 0) + Number(rows[i].earned || 0), 0);
+    return `<div class="rd-mw-day"><h3><span>${sumEsc(sumDayLabel(k))}</span><span>${list.length} รายการ · ${sumFmt(sub)}</span></h3>${list.map(i => sumCard(rows[i], acts[i])).join('')}</div>`;
+  }).join('')}</div>`;
+  el.innerHTML = table + cards;
   lucide.createIcons();
 }
 // ขอแก้ไขค่ามือ/ค่าคอมจากเมนูนี้ได้เลย (คุณออม 29/10) — ปุ่มเดียวต่อบิล บนแถวแรกของบิลนั้น
@@ -71,12 +147,94 @@ function sumBillMenu(x, seen) {
     : `<button class="btn btn-ghost btn-icon btn-sm" onclick="histViewBill('${x.id}')"><i data-lucide="eye"></i></button>`;
   return (first && pending ? '<span class="badge badge-pending" title="แก้ไขแล้ว รอคุณออมอนุมัติ" style="margin-right:4px;">รออนุมัติแก้ไข</span>' : '') + menu;
 }
-function sumPeriod(v) { summaryLayoutPeriod = v; sumRender(); if (typeof mineSumStockRender === 'function') mineSumStockRender(); }
+// ปุ่มช่วงเวลา: กดช่วงสำเร็จรูป = ล้างช่วงวันที่ที่เลือกเองและปิดแถวปฏิทิน (คุณออม 13/11)
+function sumPeriod(v) {
+  summaryLayoutPeriod = v; summaryLayoutFrom = ''; summaryLayoutTo = '';
+  ['sum-from', 'sum-to'].forEach(id => { const e = document.getElementById(id); if (e) e.value = ''; });
+  sumRangeShow(false);
+  sumPeriodPaint();
+  sumRender();
+  if (typeof mineSumStockRender === 'function') mineSumStockRender();
+}
+function sumRangeShow(open) {
+  const row = document.getElementById('sum-range'), btn = document.getElementById('sum-range-btn');
+  if (row) row.classList.toggle('open', !!open);
+  if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+}
+function sumRangeToggle() {
+  const row = document.getElementById('sum-range');
+  sumRangeShow(!(row && row.classList.contains('open')));
+}
+// เลือกวันเองจากปฏิทิน: ใส่วันเดียวก็ได้ (ตั้งแต่… / ถึง…) · ลบวันออกหมด = กลับไป "ทั้งหมด"
+function sumRange() {
+  summaryLayoutFrom = (document.getElementById('sum-from') || {}).value || '';
+  summaryLayoutTo = (document.getElementById('sum-to') || {}).value || '';
+  summaryLayoutPeriod = summaryLayoutFrom || summaryLayoutTo ? 'custom' : 'all';
+  sumPeriodPaint();
+  sumRender();
+  if (typeof mineSumStockRender === 'function') mineSumStockRender();
+}
+function sumPeriodPaint() {
+  const custom = summaryLayoutPeriod === 'custom';
+  document.querySelectorAll('#sum-period-seg button').forEach(b => b.classList.toggle('on', b.dataset.period === summaryLayoutPeriod));
+  const btn = document.getElementById('sum-range-btn'), label = document.getElementById('sum-range-label');
+  if (btn) btn.classList.toggle('on', custom);
+  if (label) {
+    let a = summaryLayoutFrom, b = summaryLayoutTo;
+    if (a && b && a > b) { const t = a; a = b; b = t; }
+    label.textContent = !custom ? 'เลือกวันที่' : a && b ? (a === b ? sumShortDate(a) : sumShortDate(a).slice(0, 5) + ' – ' + sumShortDate(b)) : a ? 'ตั้งแต่ ' + sumShortDate(a) : 'ถึง ' + sumShortDate(b);
+  }
+  // แท็บคลังสินค้า (stock-mine.js) ยังรู้จักแค่ช่วงเดิม — บอกพนักงานตรง ๆ เมื่อเลือกช่วงที่แท็บนั้นกรองไม่ได้
+  const note = document.getElementById('sum-stock-note');
+  if (note) note.classList.toggle('on', custom || summaryLayoutPeriod === 'yesterday');
+}
 function sumBranch(v) { summaryLayoutBranch = v; sumRender(); }
 function sumTab(v,b) { summaryLayoutStatus = v; document.querySelectorAll('#sum-layout-tabs button').forEach(x => x.classList.remove('active')); b.classList.add('active'); sumRender(); }
 renderHistory = function(container) {
-  container.innerHTML = `<div class="summary-preview"><div class="summary-welcome"><div><span class="eyebrow">ภาพรวมรายได้ของคุณ</span><h1>สรุปยอดของฉัน</h1><p>ยอดที่ส่งเข้าระบบจะแสดงทันที พร้อมสถานะการตรวจสอบของแต่ละรายการ</p></div><div class="summary-period"><i data-lucide="calendar-days"></i><select onchange="sumPeriod(this.value)"><option value="all">ทั้งหมด</option><option value="today">วันนี้</option><option value="week">สัปดาห์นี้</option><option value="month">เดือนนี้</option><option value="year">ปีนี้</option></select></div></div><div id="hist-db-status" style="display:none;margin:0 0 14px;padding:9px 14px;font-size:.82rem;border-radius:8px;background:var(--gray-100);"></div><div class="summary-kpis"><div class="summary-kpi kpi-service"><span>ค่ามือ</span><strong id="sum-fee">฿0</strong><small id="sum-fee-ok">รวมรอตรวจ</small></div><div class="summary-kpi kpi-upsell"><span>ค่าคอม อัพเซลส์</span><strong id="sum-upsell">฿0</strong><small id="sum-upsell-ok">รวมรอตรวจ</small></div><div class="summary-kpi kpi-cross"><span>ค่าคอม ขายเพิ่ม</span><strong id="sum-cross">฿0</strong><small id="sum-cross-ok">รวมรอตรวจ</small></div><div class="summary-kpi kpi-product"><span>ค่าคอม ขายสินค้า</span><strong id="sum-product">฿0</strong><small id="sum-product-ok">รวมรอตรวจ</small></div><div class="summary-kpi kpi-admin"><span>ค่าคอม มัดจำทางแชท</span><strong id="sum-deposit">฿0</strong><small id="sum-deposit-ok">รวมรอตรวจ</small></div><div class="summary-kpi kpi-total"><span>รวมทั้งหมด</span><div class="summary-total-lines"><div>ค่ามือ <strong id="sum-total-fee">฿0</strong></div><div>ค่าคอมมิชชั่น <strong id="sum-total-comm">฿0</strong></div></div></div></div><div class="summary-performance"><div><span>ยอดอัพเซลส์</span><strong id="sum-perf-upsell">฿0</strong></div><div><span>ยอดขายเพิ่ม</span><strong id="sum-perf-cross">฿0</strong></div><div><span>ยอดขายสินค้า</span><strong id="sum-perf-product">฿0</strong></div><div><span>รวมยอดทั้งหมด</span><strong id="sum-perf-total">฿0</strong></div></div><div class="summary-toolbar"><div class="summary-tabs" id="sum-layout-tabs"><button class="active" data-status="all" onclick="sumTab(this.dataset.status,this)">ทั้งหมด</button><button data-status="รอตรวจสอบ" onclick="sumTab(this.dataset.status,this)">รอตรวจสอบ</button><button data-status="อนุมัติแล้ว" onclick="sumTab(this.dataset.status,this)">อนุมัติแล้ว</button><button data-status="ตีกลับ" onclick="sumTab(this.dataset.status,this)">รอแก้ไข</button></div><label class="summary-branch"><i data-lucide="map-pin"></i><select onchange="sumBranch(this.value)"><option value="">ทุกสาขา</option><option>พิษณุโลก</option><option>กำแพงเพชร</option><option>แม่สอด</option><option>นครสวรรค์</option></select></label></div><div id="sum-layout-table" class="summary-table-wrap"></div></div>`;
+  // (คุณออม 13/11) หน้า "ผลงานของฉัน": หัวหน้า + ช่วงเวลา → สรุป 3 กล่อง + ตารางแยกประเภท → ตัวกรองสถานะ/สาขา → รายการ
+  // ทุกบล็อกต้องเป็นลูกตรงของ .summary-preview (แท็บคลังสินค้าใน stock-mine.js ซ่อนตามนั้น) และ id เดิมของตัวเลขคงไว้ทั้งหมด
+  const periods = [['today','วันนี้'],['yesterday','เมื่อวาน'],['week','สัปดาห์นี้'],['month','เดือนนี้'],['year','ปีนี้'],['all','ทั้งหมด']];
+  const bkRow = (label, countId, fullCell, moneyId, okId) => `<div class="r" role="row"><span class="c" role="rowheader">${label}</span><span class="c" role="cell" id="${countId}">–</span><span class="c" role="cell">${fullCell}</span><span class="c" role="cell"><b id="${moneyId}">–</b><small id="${okId}">อนุมัติแล้ว –</small></span></div>`;
+  container.innerHTML = `<div class="summary-preview rd-mw">
+    <div class="summary-welcome">
+      <div class="rd-mw-head"><h1>ผลงานของฉัน</h1><p>ค่ามือ ค่าคอม และสถานะการตรวจของแต่ละรายการ</p></div>
+      <div class="rd-mw-period">
+        <div class="rd-mw-seg" id="sum-period-seg" role="group" aria-label="ช่วงเวลา">${periods.map(([v, t]) => `<button type="button" data-period="${v}"${v === 'all' ? ' class="on"' : ''} onclick="sumPeriod(this.dataset.period)">${t}</button>`).join('')}</div>
+        <button type="button" class="rd-mw-datebtn" id="sum-range-btn" aria-expanded="false" aria-controls="sum-range" title="เลือกช่วงวันที่เอง" onclick="sumRangeToggle()"><i data-lucide="calendar-days"></i><span id="sum-range-label">เลือกวันที่</span></button>
+      </div>
+      <div class="rd-mw-range" id="sum-range">
+        <label>ตั้งแต่<input type="date" id="sum-from" onchange="sumRange()"></label>
+        <label>ถึง<input type="date" id="sum-to" onchange="sumRange()"></label>
+        <button type="button" class="rd-mw-clear" onclick="sumPeriod('all')">ล้างวันที่</button>
+      </div>
+      <div class="rd-mw-stocknote" id="sum-stock-note">แท็บคลังสินค้ายังกรองตามช่วงนี้ไม่ได้ — แสดงย้อนหลัง 7 วัน</div>
+    </div>
+    <div id="hist-db-status" style="display:none;margin:0 0 14px;padding:9px 14px;font-size:.82rem;border-radius:8px;background:var(--gray-100);"></div>
+    <div class="rd-mw-sum is-loading">
+      <div class="rd-mw-hero">
+        <div><span class="lb">ค่ามือ</span><b id="sum-fee">–</b><small id="sum-fee-ok">อนุมัติแล้ว –</small></div>
+        <div><span class="lb">ค่าคอม</span><b id="sum-total-comm">–</b><small id="sum-comm-ok">อนุมัติแล้ว –</small></div>
+        <div class="money"><span class="lb">รวมได้</span><b id="sum-grand">–</b><small id="sum-grand-ok">อนุมัติแล้ว –</small></div>
+      </div>
+      <div class="rd-mw-bk" role="table" aria-label="แยกตามประเภท">
+        <div class="r hd" role="row"><span class="c" role="columnheader">ประเภท</span><span class="c" role="columnheader">รายการ</span><span class="c" role="columnheader">ยอดเต็ม</span><span class="c" role="columnheader">ได้เงิน</span></div>
+        ${bkRow('อัพเซลส์', 'sum-n-upsell', '<span id="sum-perf-upsell">–</span>', 'sum-upsell', 'sum-upsell-ok')}
+        ${bkRow('ขายเพิ่ม', 'sum-n-cross', '<span id="sum-perf-cross">–</span>', 'sum-cross', 'sum-cross-ok')}
+        ${bkRow('ขายสินค้า', 'sum-n-product', '<span id="sum-perf-product">–</span>', 'sum-product', 'sum-product-ok')}
+        ${bkRow('มัดจำทางแชท', 'sum-n-deposit', '—', 'sum-deposit', 'sum-deposit-ok')}
+        ${bkRow('ค่ามือ', 'sum-n-fee', '—', 'sum-total-fee', 'sum-bk-fee-ok')}
+        <div class="r tot" role="row"><span class="c" role="rowheader">รวม</span><span class="c" role="cell"></span><span class="c" role="cell" id="sum-perf-total">–</span><span class="c" role="cell"><b id="sum-bk-total">–</b></span></div>
+      </div>
+      <p class="rd-mw-hint"><span class="rd-mw-unit">หน่วย: บาท · </span>ยอดนี้รวมรายการที่รอผู้ตรวจด้วย · ยอดเต็มไม่นับมัดจำทางแชท</p>
+    </div>
+    <div class="summary-toolbar">
+      <div class="summary-tabs" id="sum-layout-tabs"><button class="active" data-status="all" onclick="sumTab(this.dataset.status,this)">ทั้งหมด</button><button data-status="รอตรวจสอบ" onclick="sumTab(this.dataset.status,this)">รอตรวจสอบ</button><button data-status="อนุมัติแล้ว" onclick="sumTab(this.dataset.status,this)">อนุมัติแล้ว</button><button data-status="ตีกลับ" onclick="sumTab(this.dataset.status,this)">รอแก้ไข</button></div>
+      <label class="summary-branch"><i data-lucide="map-pin"></i><select aria-label="สาขา" onchange="sumBranch(this.value)"><option value="">ทุกสาขา</option><option>พิษณุโลก</option><option>กำแพงเพชร</option><option>แม่สอด</option><option>นครสวรรค์</option></select></label>
+    </div>
+    <div id="sum-layout-table" class="summary-table-wrap"></div>
+  </div>`;
   summaryLayoutPeriod = 'all'; summaryLayoutStatus = 'all'; summaryLayoutBranch = ''; summaryDeposits = [];
+  summaryLayoutFrom = ''; summaryLayoutTo = '';
   histLoadRemote();
   DB.getMyDepositsSupabase().then(d => { summaryDeposits = d; if (historyRemote) sumRender(); });
   lucide.createIcons();

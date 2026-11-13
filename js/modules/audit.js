@@ -3,21 +3,60 @@ let auditPage = 1;
 function audCanAccessCommission() { return ['Admin', 'CommissionAudit'].includes(currentUser.role); }
 function audCanAccessDeposits() { return ['Admin', 'Audit', 'CommissionAudit'].includes(currentUser.role); }
 function audCanAccessStock() { return ['Admin', 'Audit', 'StockAudit'].includes(currentUser.role); }
-function renderAudit(container) {
+// ── เมนูห้องตรวจแบบจัดกลุ่ม (คุณออม 13/11) ──────────────────────
+// แท็บเดิมทั้ง 13 อันยังอยู่ครบ สิทธิ์เดิมทุกข้อ แค่จัดเป็น 3 กลุ่ม: กดกลุ่ม → เห็นปุ่มย่อยของกลุ่มนั้น
+// ย้ายแท็บไปกลุ่มอื่น = แก้ลำดับใน tabs ตรงนี้ที่เดียว · แท็บที่ไม่อยู่ในกลุ่มไหนเลยจะไปต่อท้ายกลุ่มสุดท้ายเอง
+const AUD_GROUPS = [
+  { key: 'money', label: 'ค่าคอม · มัดจำ', tabs: ['commission', 'deposits', 'chat', 'edits'] },
+  { key: 'stock', label: 'สต๊อก', tabs: ['stock-opd', 'stock-out', 'stock-in', 'stock-transfer', 'compare'] },
+  { key: 'tools', label: 'ประวัติ · เครื่องมือ', tabs: ['log', 'shares', 'drafts', 'resync'] }
+];
+let audStickyTab = null;   // แท็บที่เปิดอยู่ ใช้ตอนหน้านี้ถูกวาดใหม่ (เช่น เปลี่ยนสาขา) · ออกจากหน้านี้แล้วล้างทิ้ง
+let audStickyUser = null;  // แท็บที่จำไว้เป็นของผู้ใช้คนไหน (กันสลับผู้ใช้ในเครื่องเดียวกัน)
+let audGroupLast = {};     // ปุ่มย่อยล่าสุดของแต่ละกลุ่ม: กดกลับมากลุ่มเดิมแล้วอยู่ที่เดิม
+let audLeaveWatch = null;
+// ปุ่มย่อยที่ผู้ใช้คนนี้เปิดได้ (เงื่อนไขสิทธิ์ชุดเดิมทุกข้อ) · ค่า false = ไม่มีสิทธิ์ ไม่วาดปุ่ม
+function audNavTabs() {
   const canCommission = audCanAccessCommission(), canDeposits = audCanAccessDeposits(), canStock = audCanAccessStock();
+  const canCompareLog = ['Admin', 'Audit'].includes(currentUser.role);
+  const tabs = {
+    commission: canCommission && { icon: 'badge-dollar-sign', label: 'อนุมัติค่ามือ/คอมมิชชั่น' },
+    deposits: canDeposits && { icon: 'wallet-cards', label: 'ตรวจยอดมัดจำ' },
+    chat: canDeposits && { icon: 'message-circle', label: 'ลูกค้าจากแชท' },
+    edits: audCanAccessEditRequests() && { icon: 'file-pen-line', label: 'คำขอแก้ไขบิล' },
+    compare: canCompareLog && { icon: 'git-compare', label: 'เทียบเบิกระบบ ARANA' },
+    log: canCompareLog && { icon: 'clock', label: 'ประวัติการอนุมัติ' },
+    shares: canStock && { icon: 'send', label: 'การแชร์เข้ากลุ่ม' },
+    drafts: { icon: 'file-clock', label: 'แบบร่างค้าง' },
+    resync: canStock && { icon: 'refresh-ccw', label: 'ตั้งยอดตาม ERP' }
+  };
+  if (canStock) AUD_STOCK_TABS.forEach(t => { tabs[t.tab] = { icon: t.icon, label: t.label, kind: t.kind }; });
+  return tabs;
+}
+// กลุ่มที่มีปุ่มย่อยอย่างน้อย 1 ปุ่ม (กลุ่มที่ไม่มีสิทธิ์เลยไม่แสดง)
+function audNavGroups(tabs) {
+  const groups = AUD_GROUPS.map(g => ({ key: g.key, label: g.label, tabs: g.tabs.filter(k => tabs[k]) }));
+  const placed = groups.flatMap(g => g.tabs);
+  groups[groups.length - 1].tabs.push(...Object.keys(tabs).filter(k => tabs[k] && !placed.includes(k)));
+  return groups.filter(g => g.tabs.length);
+}
+function renderAudit(container) {
+  const canCommission = audCanAccessCommission(), canStock = audCanAccessStock();
+  const tabs = audNavTabs(), groups = audNavGroups(tabs);
   auditTab = canCommission ? 'commission' : 'stock-opd'; auditPage = 1;
-  container.innerHTML = `<div><div class="tab-bar">
-    ${canCommission ? `<button class="tab-btn ${auditTab==='commission'?'active':''}" id="aud-tab-commission" onclick="audSwitch('commission')"><i data-lucide="badge-dollar-sign"></i>อนุมัติค่ามือ/คอมมิชชั่น</button>` : ''}
-    ${canDeposits ? `<button class="tab-btn" id="aud-tab-deposits" onclick="audSwitch('deposits')"><i data-lucide="wallet-cards"></i>ตรวจยอดมัดจำ</button>` : ''}
-    ${canDeposits ? `<button class="tab-btn" id="aud-tab-chat" onclick="audSwitch('chat')"><i data-lucide="message-circle"></i>ลูกค้าจากแชท</button>` : ''}
-    ${canStock ? AUD_STOCK_TABS.map(t => `<button class="tab-btn ${auditTab===t.tab?'active':''}" id="aud-tab-${t.tab}" onclick="audSwitch('${t.tab}')"><i data-lucide="${t.icon}"></i>${t.label}<span class="badge badge-pending" id="aud-count-${t.kind}" style="display:none;margin-left:6px;padding:1px 8px;"></span></button>`).join('') : ''}
-    ${audCanAccessEditRequests() ? `<button class="tab-btn" id="aud-tab-edits" onclick="audSwitch('edits')"><i data-lucide="file-pen-line"></i>คำขอแก้ไขบิล</button>` : ''}
-    ${['Admin','Audit'].includes(currentUser.role) ? `<button class="tab-btn" id="aud-tab-compare" onclick="audSwitch('compare')"><i data-lucide="git-compare"></i>เทียบเบิกระบบ ARANA</button><button class="tab-btn" id="aud-tab-log" onclick="audSwitch('log')"><i data-lucide="clock"></i>ประวัติการอนุมัติ</button>` : ''}
-    ${canStock ? `<button class="tab-btn" id="aud-tab-shares" onclick="audSwitch('shares')"><i data-lucide="send"></i>การแชร์เข้ากลุ่ม</button>` : ''}
-    <button class="tab-btn" id="aud-tab-drafts" onclick="audSwitch('drafts')"><i data-lucide="file-clock"></i>แบบร่างค้าง</button>
-    ${canStock ? `<button class="tab-btn" id="aud-tab-resync" onclick="audSwitch('resync')"><i data-lucide="refresh-ccw"></i>ตั้งยอดตาม ERP</button>` : ''}
+  // หน้าเดิมถูกวาดใหม่ทั้งที่ยังอยู่ในห้องตรวจ → กลับมาที่แท็บเดิม · เข้าห้องตรวจใหม่ → เริ่มที่แท็บตั้งต้นเหมือนเดิม
+  if (audStickyTab && audStickyUser === currentUser.id && tabs[audStickyTab]) auditTab = audStickyTab; else audGroupLast = {};
+  const shown = (groups.find(g => g.tabs.includes(auditTab)) || groups[0] || {}).key;
+  const pill = k => `<button type="button" class="tab-btn aud-pill ${auditTab===k?'active':''}" id="aud-tab-${k}" onclick="audSwitch('${k}')"><i data-lucide="${tabs[k].icon}"></i>${tabs[k].label}${tabs[k].kind ? `<span class="badge badge-pending aud-pill-count" id="aud-count-${tabs[k].kind}" title="รอตรวจ" style="display:none;"></span>` : ''}</button>`;
+  container.innerHTML = `<div class="aud-room"><div class="aud-nav">
+    <div class="aud-groups" id="aud-groups" role="group" aria-label="กลุ่มงานตรวจ"${groups.length < 2 ? ' hidden' : ''}>
+      ${groups.map(g => `<button type="button" class="aud-group-btn${g.key===shown?' on':''}" id="aud-group-${g.key}" data-aud-group="${g.key}" aria-pressed="${g.key===shown}" onclick="audSwitchGroup('${g.key}')"><span>${g.label}</span><span class="aud-group-count" id="aud-group-count-${g.key}" title="รอตรวจ" hidden></span></button>`).join('')}
+    </div>
+    ${groups.map(g => `<div class="aud-sub" id="aud-sub-${g.key}" data-aud-group="${g.key}"${g.key===shown?'':' hidden'}>${g.tabs.map(pill).join('')}</div>`).join('')}
   </div><div id="aud-body"></div></div>`;
+  audStickyTab = tabs[auditTab] ? auditTab : null; audStickyUser = currentUser.id;
   audRender(); lucide.createIcons();
+  audSyncNav(); audWatchLeave(container);
   if (canStock) audRefreshStockCounts();
 }
 function audSwitch(tab) {
@@ -29,7 +68,59 @@ function audSwitch(tab) {
   if ((tab === 'resync' || tab === 'shares') && !audCanAccessStock()) return;
   auditTab = tab; auditPage = 1;
   document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
-  const el = document.getElementById(`aud-tab-${tab}`); if (el) el.classList.add('active'); audRender();
+  const el = document.getElementById(`aud-tab-${tab}`); if (el) { el.classList.add('active'); audStickyTab = tab; }
+  audSyncNav(); audRender();
+}
+// กดปุ่มกลุ่ม → เปิดปุ่มย่อยล่าสุดของกลุ่มนั้น (ครั้งแรก = ปุ่มแรก) ผ่าน audSwitch จึงตรวจสิทธิ์ชุดเดิม
+function audSwitchGroup(key) {
+  const row = document.getElementById('aud-sub-' + key); if (!row) return;
+  if (!row.hidden) return;   // กลุ่มนี้เปิดอยู่แล้ว ไม่ต้องโหลดซ้ำ
+  const last = audGroupLast[key];
+  const btn = (last && row.querySelector('#aud-tab-' + last)) || row.querySelector('.tab-btn');
+  if (btn) audSwitch(btn.id.slice(8));
+}
+// ให้ปุ่มกลุ่ม + แถวปุ่มย่อย ตรงกับแท็บที่เปิดอยู่เสมอ (audSwitch ถูกเรียกจากหน้าไหนก็เปิดกลุ่มถูก)
+function audSyncNav() {
+  const cur = document.getElementById('aud-tab-' + auditTab);
+  const row = cur && cur.closest('.aud-sub');
+  if (!row) return;   // แท็บที่ไม่มีปุ่ม: คงกลุ่มที่เปิดอยู่ไว้
+  const key = row.dataset.audGroup;
+  document.querySelectorAll('.aud-sub').forEach(r => { r.hidden = r !== row; });
+  document.querySelectorAll('.aud-group-btn').forEach(b => {
+    const on = b.dataset.audGroup === key;
+    b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+  audGroupLast[key] = auditTab;
+  audRevealActive();
+}
+// มือถือ: เลื่อนแถวปุ่มย่อยให้เห็นปุ่มที่เลือก (เลื่อนเฉพาะแนวนอนในแถว ไม่ขยับหน้าจอ)
+function audRevealActive() {
+  const cur = document.getElementById('aud-tab-' + auditTab);
+  const row = cur && cur.closest('.aud-sub');
+  if (!row) return;
+  const a = cur.getBoundingClientRect(), b = row.getBoundingClientRect();
+  if (a.left < b.left || a.right > b.right) row.scrollLeft += (a.left - b.left) - (b.width - a.width) / 2;
+}
+// ตัวเลขแดงบนปุ่มกลุ่ม = ผลรวมตัวเลขรอตรวจของปุ่มย่อยในกลุ่ม (เรียกทุกครั้งที่ตัวเลขปุ่มย่อยเปลี่ยน)
+function audPaintGroupCounts() {
+  document.querySelectorAll('.aud-sub').forEach(row => {
+    let sum = 0;
+    row.querySelectorAll('[id^="aud-count-"]').forEach(c => { if (c.style.display !== 'none') sum += parseInt(c.textContent, 10) || 0; });
+    const el = document.getElementById('aud-group-count-' + row.dataset.audGroup);
+    if (el) { el.textContent = sum > 99 ? '99+' : sum; el.hidden = !sum; }
+  });
+  audRevealActive();   // ตัวเลขทำให้ปุ่มกว้างขึ้น ปุ่มที่เลือกอาจหลุดขอบจอ
+}
+// ออกจากห้องตรวจไปหน้าอื่น → ลืมแท็บล่าสุด (กลับเข้ามาใหม่เริ่มที่แท็บตั้งต้นเหมือนเดิม)
+function audWatchLeave(container) {
+  if (audLeaveWatch) audLeaveWatch.disconnect();
+  audLeaveWatch = null;
+  if (typeof MutationObserver !== 'function' || !container) return;
+  const watch = audLeaveWatch = new MutationObserver(() => {
+    if (document.getElementById('aud-body')) return;   // ยังอยู่ในห้องตรวจ
+    audStickyTab = null; audGroupLast = {}; watch.disconnect();
+  });
+  watch.observe(container, { childList: true });
 }
 function audRender() {
   const body = document.getElementById('aud-body'); if (!body) return;
@@ -526,6 +617,7 @@ function audSetStockCounts(p) {
     const el = document.getElementById('aud-count-' + k);
     if (el) { el.textContent = n; el.style.display = n ? '' : 'none'; }
   });
+  audPaintGroupCounts();   // รวมยอดขึ้นปุ่มกลุ่ม (คุณออม 13/11)
 }
 async function audRefreshStockCounts() {
   try { audSetStockCounts(await audLoadPendingStock()); } catch (e) { console.error(e); }

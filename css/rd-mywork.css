@@ -1,0 +1,169 @@
+/* ============================================================
+   ARANA Staff — หน้า "ผลงานของฉัน" จัดหน้าใหม่ (คุณออม 13/11)
+   ใช้คู่กับ js/modules/summary-layout.js · ต้องโหลดหลัง staff-ui.css
+   แก้เฉพาะหน้าตา: หัวหน้า + ปุ่มช่วงเวลา · สรุป 3 กล่อง + ตารางแยกประเภท
+   · ตารางรายการ (จอใหญ่) · การ์ดแยกตามวัน (มือถือ/ไอแพดแนวตั้ง ≤768px)
+   ทุกกฎขึ้นต้นด้วย .rd-mw จึงไม่กระทบหน้าอื่น
+   ตัวหนังสือเล็กสุด ~13.5px ตามที่คุณออมกำหนด 29/10
+   ============================================================ */
+
+.rd-mw { max-width: 1220px; }
+.rd-mw button:focus-visible, .rd-mw input:focus-visible, .rd-mw select:focus-visible { outline: 2px solid var(--brand, #b83e6b); outline-offset: 2px; }
+
+/* ── 1) หัวหน้า + ช่วงเวลา ── */
+.rd-mw .summary-welcome { display: flex; flex-direction: row; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 10px 16px; margin-bottom: 14px; }
+.rd-mw .rd-mw-head { flex: 1 1 200px; min-width: 0; }
+.rd-mw .rd-mw-head h1 { font-family: 'Prompt', var(--font), sans-serif !important; font-weight: 600; font-size: clamp(1.25rem, 2.4vw, 1.6rem); line-height: 1.3; color: var(--ink, #2f2228); margin: 0; }
+.rd-mw .rd-mw-head p { margin: 2px 0 0; font-size: .9rem; color: var(--ink-3, #6b5863); }
+
+.rd-mw .rd-mw-period { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; max-width: 100%; min-width: 0; }
+.rd-mw .rd-mw-seg { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px; background: #f1eaee; border-radius: 12px; min-width: 0; }
+.rd-mw .rd-mw-seg button { border: 0; background: transparent; border-radius: 9px; padding: 8px 12px; min-height: 40px; font-size: .9rem; line-height: 1.3; color: var(--ink-2, #5c4a54); white-space: nowrap; cursor: pointer; }
+.rd-mw .rd-mw-seg button:hover { color: var(--brand-ink, #9d2f57); }
+.rd-mw .rd-mw-seg button.on { background: #fff; color: var(--brand-ink, #9d2f57); font-weight: 600; box-shadow: 0 1px 3px rgba(47, 34, 40, .1); }
+.rd-mw .rd-mw-datebtn { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 8px 12px; border: 1px solid var(--line, #ece4e9); border-radius: 11px; background: #fff; font-size: .9rem; line-height: 1.3; color: var(--ink-2, #5c4a54); white-space: nowrap; cursor: pointer; }
+.rd-mw .rd-mw-datebtn svg { width: 18px; height: 18px; flex-shrink: 0; color: var(--brand-ink, #9d2f57); }
+.rd-mw .rd-mw-datebtn span { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.rd-mw .rd-mw-datebtn.on, .rd-mw .rd-mw-datebtn[aria-expanded="true"] { border-color: var(--brand, #b83e6b); background: var(--brand-soft, #fdf0f6); color: var(--brand-ink, #9d2f57); }
+.rd-mw .rd-mw-datebtn.on { font-weight: 600; }
+
+/* แถวเลือกวันที่เอง — ซ่อนไว้จนกดปุ่มปฏิทิน */
+.rd-mw .rd-mw-range { display: none; flex: 1 1 100%; flex-wrap: wrap; align-items: flex-end; gap: 10px; padding: 12px 14px; background: #fff; border: 1px solid var(--line, #ece4e9); border-radius: 14px; }
+.rd-mw .rd-mw-range.open { display: flex; }
+.rd-mw .rd-mw-range label { display: flex; flex-direction: column; gap: 4px; flex: 1 1 140px; min-width: 0; font-size: .86rem; font-weight: 500; color: var(--ink-2, #5c4a54); }
+.rd-mw .rd-mw-range input[type="date"] { width: 100%; min-height: 44px; padding: 8px 12px; border: 1px solid var(--line, #ece4e9); border-radius: 11px; background: #fff; font-size: 16px; color: var(--ink, #2f2228); font-variant-numeric: tabular-nums; }
+.rd-mw .rd-mw-clear { min-height: 44px; padding: 8px 14px; border: 1px solid var(--line, #ece4e9); border-radius: 11px; background: #fff; font-size: .9rem; color: var(--ink-2, #5c4a54); white-space: nowrap; cursor: pointer; }
+.rd-mw .rd-mw-clear:hover { background: var(--brand-soft, #fdf0f6); }
+
+/* หมายเหตุสำหรับแท็บคลังสินค้า — เห็นเฉพาะตอนอยู่แท็บนั้นและเลือกช่วงที่แท็บนั้นกรองไม่ได้ */
+.rd-mw .rd-mw-stocknote { display: none; flex: 1 1 100%; padding: 8px 12px; border-radius: 10px; background: #fdf3e1; color: #b45309; font-size: .86rem; }
+.rd-mw.show-stock .rd-mw-stocknote.on { display: block; }
+
+/* ── 2) สรุป 3 กล่อง + ตารางแยกประเภท ── */
+.rd-mw .rd-mw-sum { background: var(--surface, #fff); border: 1px solid var(--line, #ece4e9); border-radius: 14px; padding: 16px; margin-bottom: 16px; }
+.rd-mw .rd-mw-hero { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.rd-mw .rd-mw-hero > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 12px 14px; border-radius: 12px; background: var(--canvas, #faf7f9); }
+.rd-mw .rd-mw-hero .money { background: var(--brand-soft, #fdf0f6); }
+.rd-mw .rd-mw-hero .lb { font-size: .9rem; font-weight: 500; color: var(--ink-2, #5c4a54); }
+.rd-mw .rd-mw-hero b { font-family: 'Prompt', var(--font), sans-serif; font-weight: 600; font-size: clamp(1.25rem, 2.2vw, 1.7rem); line-height: 1.25; color: var(--ink, #2f2228); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.rd-mw .rd-mw-hero .money b { color: var(--brand-ink, #9d2f57); }
+.rd-mw .rd-mw-hero small { font-size: max(.8rem, 13.5px); line-height: 1.35; color: var(--ink-3, #6b5863); font-variant-numeric: tabular-nums; }
+
+/* ตารางแยกประเภท: ใช้ div แบบ display:table เพื่อให้กว้างตามเนื้อหา และไม่โดนกฎตารางรวมของเว็บ (จัดกลาง/แปลงเป็นการ์ด) */
+.rd-mw .rd-mw-bk { display: table; width: 100%; border-collapse: collapse; margin-top: 14px; font-size: .92rem; }
+.rd-mw .rd-mw-bk .r { display: table-row; }
+.rd-mw .rd-mw-bk .c { display: table-cell; padding: 9px 0 9px 14px; text-align: right; vertical-align: top; border-bottom: 1px solid var(--line, #ece4e9); color: var(--ink, #2f2228); font-variant-numeric: tabular-nums; }
+.rd-mw .rd-mw-bk .c:first-child { padding-left: 0; text-align: left; }
+.rd-mw .rd-mw-bk .hd .c { padding-top: 2px; padding-bottom: 7px; font-size: max(.8rem, 13.5px); font-weight: 500; color: var(--ink-3, #6b5863); }
+.rd-mw .rd-mw-bk .c b { display: block; font-weight: 600; }
+.rd-mw .rd-mw-bk .c small { display: block; font-size: max(.8rem, 13.5px); line-height: 1.35; color: var(--ink-3, #6b5863); }
+.rd-mw .rd-mw-bk .tot .c { border-bottom: 0; padding-bottom: 2px; font-weight: 600; }
+.rd-mw .rd-mw-bk .tot .c b { color: var(--brand-ink, #9d2f57); }
+.rd-mw .rd-mw-hint { margin: 10px 0 0; font-size: max(.8rem, 13.5px); color: var(--ink-3, #6b5863); }
+.rd-mw .rd-mw-unit { display: none; } /* "หน่วย: บาท" แสดงเฉพาะมือถือ ที่ซ่อนเครื่องหมาย ฿ */
+/* (คุณออม 13/11 แก้หลังตรวจ) ยังโหลดไม่เสร็จ/โหลดไม่สำเร็จ = แสดงขีด "–" สีจาง ไม่แสดง ฿0.00 ให้เข้าใจผิดว่าไม่มียอด */
+.rd-mw .rd-mw-sum.is-loading b, .rd-mw .rd-mw-sum.is-loading small, .rd-mw .rd-mw-sum.is-loading .rd-mw-bk .r:not(.hd) .c:not(:first-child) { color: var(--ink-3, #6b5863); opacity: .6; }
+
+/* ── 3) ตัวกรองสถานะ / สาขา ── */
+/* (คุณออม 13/11 แก้หลังตรวจ) ที่แคบ (ไอแพดแนวตั้ง) ให้ช่องสาขาตกลงบรรทัดใหม่ ไม่บีบปุ่มสถานะจนโดนตัด */
+.rd-mw .summary-toolbar { flex-wrap: wrap; gap: 10px 12px; margin-bottom: 10px; }
+.rd-mw .summary-tabs { gap: 6px; padding-bottom: 2px; }
+.rd-mw .summary-tabs button { min-height: 40px; padding: 7px 14px; border: 1px solid var(--line, #ece4e9); border-radius: 999px; background: #fff; font-size: .9rem; color: var(--ink-2, #5c4a54); }
+.rd-mw .summary-tabs button.active { background: var(--brand-soft, #fdf0f6); border-color: var(--brand, #b83e6b); color: var(--brand-ink, #9d2f57); font-weight: 600; }
+.rd-mw .summary-branch { min-height: 44px; padding: 0 12px; border: 1px solid var(--line, #ece4e9); border-radius: 11px; background: #fff; font-size: .9rem; color: var(--ink-2, #5c4a54); }
+.rd-mw .summary-branch svg { width: 16px; height: 16px; color: var(--brand-ink, #9d2f57); }
+.rd-mw .summary-branch select { min-height: 40px; color: var(--ink, #2f2228); cursor: pointer; }
+
+/* ── 4) ป้ายประเภท / สถานะ (ผ่าน = เขียว #16a34a · ไม่ผ่าน = แดง #dc2626 · ร่าง = เหลืองเด่น ตามกฎเดิม) ── */
+.rd-mw .summary-type { padding: 2px 10px; background: var(--brand-soft, #fdf0f6); color: var(--brand-ink, #9d2f57); font-size: max(.8rem, 13.5px); font-weight: 600; white-space: nowrap; }
+.rd-mw .summary-status { padding: 3px 10px; font-size: max(.8rem, 13.5px); font-weight: 600; }
+.rd-mw .summary-status.approved { background: #e9f7ee; color: #16a34a; }
+.rd-mw .summary-status.revision { background: #fdecec; color: #dc2626; }
+.rd-mw .summary-status.pending { background: #fdf3e1; color: #b45309; }
+.rd-mw .summary-status.draft { background: #ffff00; color: #dc2626; border: 1px solid #dc2626; }
+.rd-mw .summary-status.cancelled { background: #f1eaee; color: var(--ink-3, #6b5863); }
+
+/* ── 5) จอใหญ่: ตารางรายการ (คอลัมน์เดิมครบ) — ตัวเลขชิดขวาทั้งหัวและข้อมูล ── */
+.rd-mw .summary-table-wrap { border: 1px solid var(--line, #ece4e9); border-radius: 14px; background: #fff; }
+.rd-mw .summary-table-wrap table thead th { background: #fcfafb !important; color: var(--ink-3, #6b5863) !important; font-weight: 500; border-bottom: 1px solid var(--line, #ece4e9); }
+.rd-mw .summary-table-wrap table tbody td { border-bottom: 1px solid var(--line, #ece4e9); color: var(--ink, #2f2228); }
+.rd-mw .summary-table-wrap table tbody tr:last-child td { border-bottom: 0; }
+.rd-mw .summary-table-wrap table thead th.num, .rd-mw .summary-table-wrap table tbody td.num { text-align: right !important; font-variant-numeric: tabular-nums; }
+/* ชื่อลูกค้า (ช่องที่ 3) กับชื่อโปรแกรม (ช่องที่ 4) ไม่ให้บีบจนตัดหลายบรรทัด — ลำดับคอลัมน์กำหนดใน sumRender */
+.rd-mw .summary-table-wrap table tbody td:nth-child(3) { min-width: 110px; }
+.rd-mw .summary-table-wrap table tbody td:nth-child(4) { min-width: 100px; }
+/* (คุณออม 13/11 แก้หลังตรวจ) คอลัมน์ "จัดการ" (ช่องสุดท้าย) ติดขอบขวาเสมอ — จอแคบจนตารางต้องเลื่อนข้าง ปุ่ม ⋯ ก็ยังเห็น */
+.rd-mw .rd-mw-desk table thead th:last-child, .rd-mw .rd-mw-desk table tbody td:last-child { position: sticky; right: 0; z-index: 1; box-shadow: -1px 0 0 var(--line, #ece4e9); }
+.rd-mw .rd-mw-desk table tbody td:last-child { background: #fff; }
+/* จอโน้ตบุ๊ก/ไอแพดแนวนอน (ต่ำกว่า 1440px): ลดช่องว่างข้างเซลล์ และให้ป้ายประเภทตัดบรรทัดได้ ตารางจะได้พอดีจอ */
+@media (min-width: 769px) and (max-width: 1439px) {
+  .rd-mw .rd-mw-desk table { min-width: 0; }
+  .rd-mw .rd-mw-desk table thead th, .rd-mw .rd-mw-desk table tbody td { padding-left: 8px; padding-right: 8px; }
+  .rd-mw .rd-mw-desk .summary-type { white-space: normal; padding: 2px 8px; }
+  .rd-mw .rd-mw-desk .summary-status { padding: 3px 8px; }
+}
+/* ไอแพดแนวตั้ง–แนวนอน: ปุ่มสถานะแคบลงเล็กน้อยให้อยู่แถวเดียวกับช่องสาขาได้ */
+@media (min-width: 769px) and (max-width: 1100px) {
+  .rd-mw .summary-tabs button { padding-left: 10px; padding-right: 10px; }
+}
+.rd-mw .summary-table-wrap table tbody td strong { font-weight: 600; color: var(--ink, #2f2228); }
+.rd-mw .summary-table-wrap table tbody td small { color: var(--ink-2, #5c4a54); }
+.rd-mw .summary-table-wrap .emphasis { color: var(--brand-ink, #9d2f57); font-weight: 600; }
+
+/* ── 6) การ์ดแยกตามวัน (แสดงเฉพาะ ≤768px) ── */
+.rd-mw .rd-mw-cards { display: none; }
+.rd-mw .rd-mw-day h3 { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin: 18px 2px 8px; font-family: 'Prompt', var(--font), sans-serif !important; font-weight: 600; font-size: .95rem; color: var(--ink-2, #5c4a54); }
+.rd-mw .rd-mw-day:first-child h3 { margin-top: 4px; }
+.rd-mw .rd-mw-day h3 span:last-child { font-family: var(--font); font-weight: 500; font-size: .86rem; color: var(--ink-3, #6b5863); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.rd-mw .rd-mw-bill { background: var(--surface, #fff); border: 1px solid var(--line, #ece4e9); border-radius: 12px; padding: 12px 14px; margin-bottom: 8px; }
+.rd-mw .rd-mw-bill .l1 { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.rd-mw .rd-mw-bill .l1 strong { min-width: 0; font-weight: 600; color: var(--ink, #2f2228); overflow-wrap: anywhere; }
+.rd-mw .rd-mw-bill .got { flex-shrink: 0; font-weight: 600; color: var(--brand-ink, #9d2f57); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.rd-mw .rd-mw-bill .l2 { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 5px; font-size: .9rem; color: var(--ink-2, #5c4a54); overflow-wrap: anywhere; }
+.rd-mw .rd-mw-bill .l3 { margin-top: 3px; font-size: .88rem; color: var(--ink-2, #5c4a54); font-variant-numeric: tabular-nums; }
+.rd-mw .rd-mw-bill .ft { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-top: 8px; min-height: 44px; }
+.rd-mw .rd-mw-bill .br { font-size: max(.8rem, 13.5px); color: var(--ink-3, #6b5863); }
+.rd-mw .rd-mw-bill .act { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; }
+.rd-mw .rd-mw-bill .act:empty { display: none; }
+.rd-mw .rd-mw-bill .row-menu-btn { width: 44px; height: 44px; border-radius: 10px; }
+
+/* ── 7) มือถือ + ไอแพดแนวตั้ง ── */
+@media (max-width: 768px) {
+  .rd-mw .rd-mw-head { flex: 1 1 100%; }
+  .rd-mw .rd-mw-head h1 { font-size: 1.2rem; }
+  .rd-mw .rd-mw-head p { display: none; }
+  /* ปุ่มช่วงเวลา 6 ปุ่ม + ปุ่มปฏิทิน รวมเป็นกล่องเดียว 4 ช่องต่อแถว เห็นครบไม่ต้องเลื่อน */
+  .rd-mw .rd-mw-period { flex: 1 1 100%; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; padding: 4px; background: #f1eaee; border-radius: 12px; }
+  .rd-mw .rd-mw-seg { display: contents; }
+  .rd-mw .rd-mw-seg button { min-height: 44px; padding: 8px 2px; font-size: .88rem; }
+  .rd-mw .rd-mw-datebtn { grid-column: span 2; justify-content: center; min-width: 0; padding: 8px 6px; border-radius: 9px; font-size: .88rem; }
+  .rd-mw .rd-mw-range { padding: 10px 12px; }
+  .rd-mw .rd-mw-clear { flex: 1 1 100%; }
+
+  .rd-mw .rd-mw-sum { padding: 12px; }
+  .rd-mw .rd-mw-hero { gap: 6px; }
+  .rd-mw .rd-mw-hero > div { padding: 10px 8px; }
+  .rd-mw .rd-mw-hero .lb { font-size: .86rem; }
+  /* (คุณออม 13/11 แก้หลังตรวจ) มือถือ: ตัวเลขหลัก 18–21px ไม่มี ฿ และ .00 (มี "หน่วย: บาท" บอกไว้ด้านล่าง) · อยู่บรรทัดเดียว
+     ถ้ายาวเกินกล่อง summary-layout.js (sumFitHero) จะย่อทั้ง 3 กล่องลงเท่ากัน */
+  .rd-mw .rd-mw-hero > div { padding: 10px 6px 10px 8px; }
+  .rd-mw .rd-mw-hero b { font-size: clamp(18px, 5.4vw, 21px); white-space: nowrap; overflow: hidden; overflow-wrap: normal; }
+  .rd-mw .rd-mw-sum .cur, .rd-mw .rd-mw-hero .dec0 { display: none; }
+  .rd-mw .rd-mw-unit { display: inline; }
+  /* ตารางแยกประเภท: แถวละบรรทัดเดียว — ซ่อนบรรทัด "อนุมัติแล้ว" ในแถว (ยอดอนุมัติแล้วดูได้ที่ 3 กล่องบน) · ชื่อประเภทไม่ตัดกลางคำ */
+  .rd-mw .rd-mw-bk { font-size: .86rem; margin-top: 10px; }
+  .rd-mw .rd-mw-bk .c { padding: 6px 0 6px 6px; white-space: nowrap; }
+  .rd-mw .rd-mw-bk .c small { display: none; }
+  .rd-mw .rd-mw-bk .c:nth-child(3) .dec0 { display: none; } /* ยอดเต็มหลักล้านจะได้ไม่ล้นการ์ด */
+  .rd-mw .rd-mw-hint { margin-top: 8px; }
+
+  .rd-mw .summary-toolbar { flex-direction: column; align-items: stretch; }
+  /* ป้ายสถานะ 4 ปุ่มอยู่แถวเดียวเต็มความกว้าง (จอแคบมากยังเลื่อนข้างได้) */
+  .rd-mw .summary-tabs button { flex: 1 1 auto; min-height: 44px; padding: 7px 6px; font-size: .86rem; }
+  .rd-mw .summary-branch { justify-content: center; }
+
+  /* รายการ: ซ่อนตาราง แสดงการ์ดแทน */
+  .rd-mw .summary-table-wrap { border: 0; border-radius: 0; background: transparent; overflow: visible; }
+  .rd-mw .rd-mw-desk { display: none; }
+  .rd-mw .rd-mw-cards { display: block; }
+}
