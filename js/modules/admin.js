@@ -1182,6 +1182,7 @@ function ntfTopicsHtml() {
     <input type="date" class="filter-input" id="ntf-build-date" value="${todayISO()}">
     <button class="btn btn-ghost btn-sm" data-write onclick="admNotifyBuild('stock_daily')">สรุปสต็อก</button>
     <button class="btn btn-ghost btn-sm" data-write onclick="admNotifyBuild('day_end')">สรุปสิ้นวัน (ยังไม่ยืนยันยอด)</button>
+    <button class="btn btn-ghost btn-sm" data-write title="ข้อความสั้นแจ้งสต๊อก: ใบใหม่ตั้งแต่รอบก่อน (SQL ไฟล์ 31) — ไม่ใช้วันที่ด้านซ้าย" onclick="admNotifyBuild('stock_short')">แจ้งสต๊อกสั้นตอนนี้</button>
     <span style="font-size:.78rem;color:var(--gray-500);">สรุปวันเดียวกันสร้างซ้ำไม่ได้ (กันส่งซ้ำ)</span>
   </div>`;
 }

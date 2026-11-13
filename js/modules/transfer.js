@@ -71,24 +71,57 @@ function trfOpenCount(requestId) {
         </div>
       </div>
     </div>
+    ${''/* วันที่รับของจริง เลือกย้อนหลังได้ (ไม่ก่อนวันที่โอน) — ผู้ตรวจเห็นป้าย "ย้อนหลัง N วัน" (คุณออม 14/11, SQL ไฟล์ 31) */}
+    <div class="opd-section">
+      <div class="opd-section-head always-open"><h3><i data-lucide="calendar"></i>วันที่รับของจริง <span class="required">*</span></h3></div>
+      <div class="opd-section-body">
+        <input id="trf-date" type="date" class="form-input" style="max-width:220px;" value="${todayISO()}" max="${todayISO()}"${t.log_date ? ` min="${trfEsc(t.log_date)}"` : ''} onchange="trfDateHint()" />
+        <div id="trf-date-late" class="rds-late" hidden></div>
+      </div>
+    </div>
     <div class="opd-section">
       <div class="opd-section-head always-open"><h3><i data-lucide="camera"></i>รูปของที่รับ <span class="required">*</span></h3><span class="opd-section-count" id="trf-photo-count">0</span></div>
       <div class="opd-section-body">
-        <div class="photo-upload-area" id="trf-photo-area" onclick="document.getElementById('trf-photo-input').click()"><i data-lucide="camera"></i><p>ถ่ายหรือแนบรูปของที่ได้รับ<br><span style="font-size:.75rem;">อย่างน้อย 1 รูป · รูปที่แนบต้องมีวันที่กำกับ</span></p></div>
-        <input id="trf-photo-input" type="file" accept="image/*" multiple style="display:none;" onchange="trfHandlePhotos(event)" />
+        ${''/* ถ่ายจากกล้องในระบบเท่านั้น ระบบพิมพ์วันที่/เวลา/ชื่อ/สาขาลงรูป (คุณออม 14/11) */}
+        <div class="photo-upload-area" id="trf-photo-area" role="button" tabindex="0" onclick="trfOpenCamera()" onkeydown="if(event.key==='Enter')trfOpenCamera()"><i data-lucide="camera"></i><p>เปิดกล้องถ่ายรูปของที่ได้รับ<br><span style="font-size:.75rem;">อย่างน้อย 1 รูป ถ่ายได้หลายรูป · ระบบใส่วันที่ เวลา ชื่อ สาขา บนรูปให้เอง · เลือกรูปเก่าจากเครื่องไม่ได้</span></p></div>
         <div class="photo-thumbnails" id="trf-thumbs"></div>
+        <div id="trf-autosave" class="rds-autosave" hidden></div>
         <div class="form-group" style="margin-top:12px;"><label class="form-label">หมายเหตุ (ถ้ามี)</label><textarea id="trf-note" class="form-input" rows="2" placeholder="เช่น กล่องบุบ 1 กล่อง"></textarea></div>
       </div>
     </div>
     <div style="display:flex;justify-content:flex-end;gap:8px;padding-bottom:20px;">
       <button class="btn btn-primary" id="trf-save" onclick="trfSubmit()"><i data-lucide="save"></i> บันทึกการรับโอน</button>
     </div>`;
+  // บันทึกร่างอัตโนมัติเมื่อพิมพ์/เลือก (คุณออม 14/11)
+  body.oninput = trfAutoSave; body.onchange = trfAutoSave;
   lucide.createIcons();
 }
 
 function trfSetCount(code, val) {
   const raw = String(val ?? '').trim(), n = Number(raw);
   if (raw !== '' && Number.isFinite(n) && n >= 0) trfCounts[code] = Math.round(n * 1000) / 1000; else delete trfCounts[code];
+}
+// ── วันที่ย้อนหลัง / กล้อง / บันทึกร่างอัตโนมัติ (คุณออม 14/11) ──
+function trfDateHint() {
+  const el = document.getElementById('trf-date-late');
+  if (!el) return;
+  const d = document.getElementById('trf-date')?.value;
+  const n = typeof StockCam !== 'undefined' && d ? StockCam.backdateDays(d, new Date()) : 0;
+  el.hidden = !n;
+  el.textContent = n ? `บันทึกย้อนหลัง ${n} วัน — ผู้ตรวจจะเห็นป้าย "ย้อนหลัง ${n} วัน"` : '';
+}
+function trfOpenCamera() {
+  if (typeof StockCam === 'undefined') { Toast.show('เปิดกล้องไม่ได้ กรุณารีเฟรชหน้า', 'error'); return; }
+  StockCam.open({ kind: 'receive', branch: currentBranch, photos: () => trfPhotos,
+    onAdd: p => { trfPhotos.push(p); trfRenderPhotos(); trfAutoSave(); },
+    onRemove: id => trfRemovePhoto(id) });
+}
+function trfRemovePhoto(id) { trfPhotos = trfPhotos.filter(x => x.id !== id); trfRenderPhotos(); trfAutoSave(); }
+let trfAutoTimer = null;
+function trfAutoSave() {
+  if (typeof trfSaveDraft !== 'function' || typeof Drafts === 'undefined' || Drafts.disabled || !trfOpen) return;
+  clearTimeout(trfAutoTimer);
+  trfAutoTimer = setTimeout(() => trfSaveDraft(true), 3000);
 }
 async function trfHandlePhotos(e) {
   for (const f of Array.from(e.target.files || [])) trfPhotos.push({ id: 'tp_' + Date.now() + Math.random(), data: await fileToBase64(f) });
@@ -99,6 +132,7 @@ function trfRenderPhotos() {
   const wrap = document.getElementById('trf-thumbs');
   document.getElementById('trf-photo-area')?.classList.toggle('has-files', trfPhotos.length > 0);
   const c = document.getElementById('trf-photo-count'); if (c) c.textContent = trfPhotos.length;
+  if (wrap && typeof StockCam !== 'undefined') { wrap.innerHTML = StockCam.thumbsHtml(trfPhotos, 'trfRemovePhoto'); return; }
   if (wrap) wrap.innerHTML = trfPhotos.map(p => `<div class="photo-thumb-wrap"><img src="${p.data}" class="photo-thumb" style="width:80px;height:80px;object-fit:cover;border-radius:var(--radius-md);border:2px solid var(--gray-200);" /><button class="photo-thumb-del" onclick="trfPhotos=trfPhotos.filter(x=>x.id!=='${p.id}');trfRenderPhotos()">×</button></div>`).join('');
 }
 async function trfSubmit() {
@@ -106,10 +140,15 @@ async function trfSubmit() {
   const missing = t.items.filter(i => trfCounts[i.product_code] === undefined);
   if (missing.length) { Toast.show(`กรุณากรอกจำนวนที่นับได้ให้ครบ (ยังขาด ${missing.length} รายการ — ไม่ได้รับใส่ 0)`, 'error', 5000); return; }
   if (!trfPhotos.length) { Toast.show('กรุณาถ่ายรูปของที่รับอย่างน้อย 1 รูป', 'error'); return; }
+  const receiveDate = document.getElementById('trf-date')?.value || todayISO();
+  if (receiveDate > todayISO()) { Toast.show('วันที่รับต้องไม่เกินวันนี้', 'error'); return; }
+  if (t.log_date && receiveDate < t.log_date) { Toast.show('วันที่รับต้องไม่ก่อนวันที่โอน', 'error'); return; }
   const btn = document.getElementById('trf-save'); if (btn) btn.disabled = true;
+  clearTimeout(trfAutoTimer);
   try {
     await DB.receiveTransferSupabase(t.request_id, t.items.map(i => ({ product_code: i.product_code, qty: trfCounts[i.product_code] })),
-      trfPhotos.map(p => p.data), document.getElementById('trf-note')?.value || '');
+      trfPhotos.map(p => p.data), document.getElementById('trf-note')?.value || '',
+      { receiveDate, photoHashes: trfPhotos.map(p => p.hash || null) }); // (คุณออม 14/11, SQL ไฟล์ 31)
   } catch (e) {
     if (btn) btn.disabled = false;
     Toast.show('บันทึกไม่สำเร็จ: ' + trfErr(e), 'error', 6000); return;
@@ -117,7 +156,7 @@ async function trfSubmit() {
   Toast.show('บันทึกการรับโอนแล้ว ✓ รอบัญชีตรวจ', 'success', 4000);
   await renderTransferReceive(getPage());
   // แชร์เข้ากลุ่ม LINE รับเข้า/รับโอน ของสาขา
-  if (typeof stockShareOffer === 'function') stockShareOffer({ kind: 'receive', count: t.items.length, date: todayISO(), branch: currentBranch,
+  if (typeof stockShareOffer === 'function' && (typeof stockNoticeModeB !== 'function' || stockNoticeModeB())) stockShareOffer({ kind: 'receive', count: t.items.length, date: receiveDate, branch: currentBranch,
     fromBranch: t.from_branch, markers: (typeof Photos !== 'undefined' && Photos.lastStored) || [], requestId: t.request_id });
 }
 
@@ -188,13 +227,16 @@ async function audLoadReceipts() {
       <span class="badge badge-pending">${audReceipts.length} ใบ</span>
       <span style="font-size:.8rem;color:var(--gray-500);flex-basis:100%;">เทียบจำนวนที่ส่งกับที่ปลายทางนับได้ · ตรงกัน = อนุมัติแล้วเพิ่มสต็อกปลายทาง · ไม่ตรง = เลือก ต้นทางแก้ / ให้นับใหม่ / ของหายจริง</span>
     </div>
-    ${audReceipts.length ? `<div class="table-wrap"><table><thead><tr><th>วันที่โอน</th><th>สาขา</th><th>ผู้ส่ง → ผู้รับ</th><th>รายการ</th><th>ผลเทียบ</th><th></th></tr></thead><tbody>
-      ${audReceipts.map(r => `<tr><td class="nowrap">${formatDate(r.log_date)}</td><td>${trfEsc(r.from_branch)} → ${trfEsc(r.to_branch)}</td>
+    ${audReceipts.length ? `<div class="table-wrap"><table><thead><tr><th>วันที่โอน</th><th>สาขา</th><th>ผู้ส่ง → ผู้รับ</th><th>รายการ</th><th>ผลเทียบ</th><th>ป้าย</th><th>รูป</th><th></th></tr></thead><tbody>
+      ${audReceipts.map(r => `<tr><td class="nowrap">${formatDate(r.log_date)}${r.receive_date && r.receive_date !== r.log_date ? `<br><small>รับ ${formatDate(r.receive_date)}</small>` : ''}</td><td>${trfEsc(r.from_branch)} → ${trfEsc(r.to_branch)}</td>
         <td>${trfEsc(r.sent_by || '-')} → ${trfEsc(r.received_by || '-')}</td><td>${r.lines.length} รายการ${r.fixed_from ? '<br><small>ต้นทางแก้แล้ว</small>' : ''}</td>
         <td>${diff(r) ? '<span class="badge badge-rejected">ไม่ตรง</span>' : '<span class="badge badge-approved">ตรงกัน</span>'}</td>
+        ${typeof rdsFlagCell === 'function' ? rdsFlagCell(r.request_id, r.receive_date, r.received_at) + rdsEyeCell('receipt', r.request_id, (r.images || []).length) : '<td></td><td></td>'}
         <td class="nowrap"><button class="btn btn-primary btn-sm" onclick="audShowReceipt('${r.request_id}')"><i data-lucide="git-compare"></i> เทียบและตัดสิน</button></td></tr>`).join('')}
     </tbody></table></div>` : '<div style="font-size:.85rem;color:var(--gray-400);padding:6px 0;">ไม่มีใบรับโอนรอตรวจ</div>'}</div>`;
   lucide.createIcons();
+  // ป้าย "รูปซ้ำใบก่อน" (คุณออม 14/11, SQL ไฟล์ 31)
+  if (audReceipts.length && typeof rdsLoadFlags === 'function') rdsLoadFlags(audReceipts.map(r => r.request_id), 'receive');
 }
 function audShowReceipt(requestId) {
   const r = audReceipts.find(x => x.request_id === requestId);

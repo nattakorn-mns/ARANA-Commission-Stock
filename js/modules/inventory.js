@@ -62,6 +62,8 @@ function invRender() {
   };
   const info = tabInfo[invTab];
   const branches = ['พิษณุโลก','กำแพงเพชร','แม่สอด','นครสวรรค์'].filter(b => b !== currentBranch);
+  // วาดใหม่ (เช่น เลือก PO) ไม่ให้วันที่/สาขาปลายทางที่เลือกไว้หาย (คุณออม 14/11)
+  const keep = { date: document.getElementById('inv-date')?.value, to: document.getElementById('inv-to-branch')?.value };
 
   body.innerHTML = `
   <div class="glass-card bg-pastel-${info.color}" style="margin-bottom:16px;border-top:3px solid var(--${info.color}-500); padding:20px;">
@@ -75,8 +77,9 @@ function invRender() {
 
     <div class="form-row" style="margin-bottom:16px;">
       <div class="form-group">
-        <label class="form-label">วันที่ <span class="required">*</span></label>
-        <input id="inv-date" type="date" class="form-input" value="${todayISO()}" max="${todayISO()}"${invMinDate() ? ` min="${invMinDate()}"` : ''} />
+        <label class="form-label">วันที่${invTab === 'in' ? 'รับของจริง' : invTab === 'transfer' ? 'โอน' : 'เบิก'} <span class="required">*</span></label>
+        <input id="inv-date" type="date" class="form-input" value="${todayISO()}" max="${todayISO()}"${invMinDate() ? ` min="${invMinDate()}"` : ''} onchange="invDateHint()" />
+        <div id="inv-date-late" class="rds-late" hidden></div>
       </div>
       <div class="form-group">
         <label class="form-label">สาขาที่เบิก</label>
@@ -95,17 +98,7 @@ function invRender() {
 
     ${invTab === 'in' ? invPoSectionHtml() : ''}
 
-    ${invTab === 'out' ? `
-    <div class="form-group" style="margin-bottom:16px;">
-      <label class="form-label">เบิกใช้ในส่วนไหน <span class="required">*</span></label>
-      <select id="inv-source" class="form-select">
-        <option value="">-- เลือกแหล่งที่มา --</option>
-        <option value="ห้องตรวจ">ห้องตรวจ (ผู้ช่วยแพทย์)</option>
-        <option value="ห้องทรีทเมนท์">ห้องทรีทเมนท์</option>
-        <option value="ทั่วไป">ของใช้ทั่วไป/สำนักงาน</option>
-      </select>
-      <p style="font-size:0.75rem;color:var(--gray-400);margin-top:4px;">เลือกให้ตรงนะคะ ข้อมูลนี้จะช่วยให้บัญชีเทียบยอดกับ OPD ได้ง่ายขึ้น</p>
-    </div>` : ''}
+    ${''/* ช่อง "เบิกใช้ในส่วนไหน" เอาออกจากฟอร์มพนักงาน (คุณออม 14/11) — คอลัมน์ source ในฐานข้อมูลยังอยู่ ส่งค่าว่าง */}
 
     ${invTab === 'in' ? `<div id="inv-po-rows"></div><div id="inv-others"></div>` : `
     <div class="section-header" style="margin-bottom:10px;">
@@ -121,12 +114,13 @@ function invRender() {
     <div class="section-header" style="margin-bottom:10px;">
       <span class="section-title">ภาพถ่ายประกอบ <span class="required">*</span></span>
     </div>
-    <div class="photo-upload-area" id="inv-photo-area" onclick="document.getElementById('inv-photo-input').click()">
+    ${''/* ถ่ายจากกล้องในระบบเท่านั้น หลายรูปได้ ระบบพิมพ์วันที่/เวลา/ชื่อ/สาขา/ประเภทลงรูป (คุณออม 14/11) */}
+    <div class="photo-upload-area" id="inv-photo-area" role="button" tabindex="0" onclick="invOpenCamera()" onkeydown="if(event.key==='Enter')invOpenCamera()">
       <i data-lucide="camera"></i>
-      <p>ถ่ายหรือแนบรูปภาพใบเบิก / ใบส่งสินค้า<br><span style="font-size:0.75rem;">อย่างน้อย 1 ภาพ (บังคับ) · รูปที่แนบต้องมีวันที่กำกับ</span></p>
+      <p>เปิดกล้องถ่ายรูป${invTab === 'in' ? 'ของที่รับ / ใบส่งของ' : invTab === 'transfer' ? 'ของที่โอน' : 'ของที่เบิก'}<br><span style="font-size:0.75rem;">อย่างน้อย 1 รูป (บังคับ) ถ่ายได้หลายรูป · ระบบใส่วันที่ เวลา ชื่อ สาขา บนรูปให้เอง · เลือกรูปเก่าจากเครื่องไม่ได้</span></p>
     </div>
-    <input id="inv-photo-input" type="file" multiple accept="image/*" style="display:none;" onchange="invHandlePhotos(event)" />
     <div class="photo-thumbnails" id="inv-thumbs" style="margin-top:10px;"></div>
+    <div id="inv-autosave" class="rds-autosave" hidden></div>
 
     <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:20px;padding-top:16px;border-top:1px solid var(--gray-100);">
       <button class="btn btn-ghost" onclick="invReset()"><i data-lucide="rotate-ccw"></i> ล้างฟอร์ม</button>
@@ -137,8 +131,39 @@ function invRender() {
   </div>`;
 
   if (invTab === 'in') { invRenderPoRows(); invRenderOthers(); } else invRenderRows();
+  const dEl = document.getElementById('inv-date');
+  if (dEl && keep.date) dEl.value = keep.date;
+  const tEl = document.getElementById('inv-to-branch');
+  if (tEl && keep.to) tEl.value = keep.to;
+  invRenderPhotos();
+  invDateHint();
+  // บันทึกร่างอัตโนมัติเมื่อพิมพ์/เลือก (คุณออม 14/11)
+  body.oninput = invAutoSave; body.onchange = invAutoSave;
   lucide.createIcons();
 }
+
+// ── วันที่ย้อนหลัง / กล้อง / บันทึกร่างอัตโนมัติ (คุณออม 14/11, SQL ไฟล์ 31) ──
+function invDateHint() {
+  const el = document.getElementById('inv-date-late');
+  if (!el) return;
+  const d = document.getElementById('inv-date')?.value;
+  const n = typeof StockCam !== 'undefined' && d ? StockCam.backdateDays(d, new Date()) : 0;
+  el.hidden = !n;
+  el.textContent = n ? `บันทึกย้อนหลัง ${n} วัน — ผู้ตรวจจะเห็นป้าย "ย้อนหลัง ${n} วัน"` : '';
+}
+function invOpenCamera() {
+  if (typeof StockCam === 'undefined') { Toast.show('เปิดกล้องไม่ได้ กรุณารีเฟรชหน้า', 'error'); return; }
+  StockCam.open({ kind: invTab, branch: currentBranch, photos: () => invPhotos,
+    onAdd: p => { invPhotos.push(p); invRenderPhotos(); invAutoSave(); },
+    onRemove: id => invRemovePhoto(id) });
+}
+let invAutoTimer = null;
+function invAutoSave() {
+  if (typeof invSaveDraft !== 'function' || typeof Drafts === 'undefined' || Drafts.disabled) return;
+  clearTimeout(invAutoTimer);
+  invAutoTimer = setTimeout(() => invSaveDraft(true), 3000);
+}
+function invAutoStop() { clearTimeout(invAutoTimer); invAutoTimer = null; }
 
 // ── รับของเข้าตาม PO (คุณออม 18/10) ─────────────────────────────
 // พนักงานเห็นแค่ชื่อสินค้าใน PO แล้วนับเอง (ไม่เห็นจำนวนที่สั่ง) — บัญชีเห็นจำนวนค้างรับตอนตรวจ
@@ -169,6 +194,7 @@ function invSelectPo(poNo) {
   invPoRows = (po.items || []).map(i => ({ sku: i.sku, name: i.name, unit: i.unit, expiry: !!i.expiry_controlled, qty: '', expireDate: '', note: '' }));
   invRequestId = null;
   invRender();
+  invAutoSave();
 }
 
 // PO นี้มีใบรับของในระบบรอตรวจ/รอส่ง ERP อยู่แล้ว (คุณออม 14/11, SQL ไฟล์ 30) — บอกพนักงานโดยไม่บอกจำนวน (นับแบบไม่เห็นยอด)
@@ -295,12 +321,14 @@ function invRowProduct(id, code) {
   r.productName = p ? p.name : '';
   r.unit = p ? p.unit : '';
   invRenderRows();
+  invAutoSave();
 }
 function invRowField(id, key, val) { const r = invRows.find(x => x.id === id); if (r) r[key] = String(val || '').trim(); }
 function invRowQty(id, val) { const r = invRows.find(x => x.id === id); if (r) r.qty = parseQty(val) ?? r.qty; }
 function invRowNote(id, val) { const r = invRows.find(x => x.id === id); if (r) r.note = val; }
-function invRemoveRow(id) { if (invRows.length <= 1) return; invRows = invRows.filter(x => x.id !== id); invRenderRows(); }
+function invRemoveRow(id) { if (invRows.length <= 1) return; invRows = invRows.filter(x => x.id !== id); invRenderRows(); invAutoSave(); }
 
+// (เก็บไว้เผื่อเรียกจากที่อื่น — ฟอร์มใหม่ใช้กล้องในระบบแทน คุณออม 14/11)
 async function invHandlePhotos(e) {
   for (const f of Array.from(e.target.files)) {
     const b64 = await fileToBase64(f);
@@ -315,6 +343,7 @@ function invRenderPhotos() {
   const area = document.getElementById('inv-photo-area');
   if (area) area.className = 'photo-upload-area' + (invPhotos.length ? ' has-files' : '');
   if (!thumbs) return;
+  if (typeof StockCam !== 'undefined') { thumbs.innerHTML = StockCam.thumbsHtml(invPhotos, 'invRemovePhoto'); return; }
   thumbs.innerHTML = invPhotos.map(p => `
     <div class="photo-thumb-wrap">
       <img src="${p.data}" class="photo-thumb" style="width:80px;height:80px;object-fit:cover;border-radius:var(--radius-md);border:2px solid var(--gray-200);" onerror="this.style.display='none'" />
@@ -322,7 +351,7 @@ function invRenderPhotos() {
     </div>`).join('');
 }
 
-function invRemovePhoto(id) { invPhotos = invPhotos.filter(p => p.id !== id); invRenderPhotos(); }
+function invRemovePhoto(id) { invPhotos = invPhotos.filter(p => p.id !== id); invRenderPhotos(); invAutoSave(); }
 
 // เตือนบันทึกซ้ำ (คุณออม 14/11): หาใบของฉันที่ ประเภท + สาขา + วันที่ + ชุดสินค้า เหมือนกัน และยังไม่ยกเลิก/ไม่ถูกตีกลับ
 // rows = ผลจาก list_my_stock_requests · codes = รหัสสินค้า (รับเข้า: รวมชื่อของใช้อื่นๆ) · excludeIds = ใบที่ไม่นับ (ใบนี้เอง / ใบเดิมที่กำลังแก้)
@@ -361,11 +390,8 @@ async function invSubmit(skipDupCheck) {
     if (!toBranch) { Toast.show('กรุณาเลือกสาขาปลายทาง', 'error'); return; }
   }
 
-  let source = null;
-  if (invTab === 'out') {
-    source = document.getElementById('inv-source')?.value;
-    if (!source) { Toast.show('กรุณาเลือกว่าเบิกใช้ในส่วนไหน (ห้องตรวจ/ทรีทเมนท์/ทั่วไป)', 'error'); return; }
-  }
+  // ไม่ถาม "เบิกใช้ในส่วนไหน" แล้ว — ส่งค่าว่าง (คุณออม 14/11)
+  const source = null;
 
   const typeByTab = { out: 'OUT', in: 'IN', transfer: 'TRANSFER' };
   const defaultNoteByTab = { out: 'เบิกใช้', in: 'รับเข้าสต๊อก', transfer: `โอนไปสาขา ${toBranch}` };
@@ -393,6 +419,7 @@ async function invSubmit(skipDupCheck) {
 
   const submitBtn = document.querySelector(`.btn-${{out:'orange',in:'blue',transfer:'purple'}[invTab]}`);
   if (submitBtn) submitBtn.disabled = true;
+  invAutoStop();
 
   if (!invRequestId) invRequestId = invNewRequestId();
   try {
@@ -408,6 +435,8 @@ async function invSubmit(skipDupCheck) {
       lines: invTab === 'in' ? receiving.lines : validRows.map(r => ({ product_code: r.productCode, qty: r.qty, note: r.note || defaultNoteByTab[invTab] })),
       others: invTab === 'in' ? receiving.others : [],
       images: invPhotos.map(p => p.data),
+      // ลายนิ้วมือรูป ไว้เทียบรูปซ้ำกับใบก่อน (คุณออม 14/11, SQL ไฟล์ 31)
+      photoHashes: invPhotos.map(p => p.hash || null),
       replaceRequest
     });
     const count = invTab === 'in' ? receiving.lines.filter(l => l.qty > 0).length + receiving.others.length : validRows.length;
@@ -415,7 +444,8 @@ async function invSubmit(skipDupCheck) {
       ? 'ใบนี้บันทึกเข้าระบบไปแล้วก่อนหน้านี้ ✓ ไม่ได้บันทึกซ้ำ'
       : `บันทึกสำเร็จ — ${count} รายการ ⏳ รอบัญชีอนุมัติ${invTab === 'in' ? ' (สต็อกจะเพิ่มเมื่ออนุมัติ)' : ' (สต็อกจะถูกตัดเมื่ออนุมัติ)'}`, 'success', 5000);
     // แชร์เข้ากลุ่ม LINE ของสาขา (เบิกใช้ / โอนออก / รับเข้า)
-    const share = res && !res.duplicate && typeof stockShareOffer === 'function'
+    // ปุ่มแชร์ทีละใบ = แบบ B (ปิดได้ในตั้งค่า) (คุณออม 14/11)
+    const share = res && !res.duplicate && typeof stockShareOffer === 'function' && (typeof stockNoticeModeB !== 'function' || stockNoticeModeB())
       ? { kind: invTab, count, date, branch: currentBranch, toBranch, poNo: invTab === 'in' ? invPoNo : null, markers: (typeof Photos !== 'undefined' && Photos.lastStored) || [], requestId: invRequestId } : null;
     if (invTab === 'in') { invPoNo = ''; invPoRows = []; invOthers = []; await invLoadPos(); }
     invReset();
@@ -429,6 +459,10 @@ async function invSubmit(skipDupCheck) {
 }
 
 function invReset() {
+  invAutoStop();
+  // ล้างฟอร์มแล้ววันที่กลับเป็นวันนี้ (ไม่ใช้วันที่เดิมที่ invRender จำไว้)
+  const dEl = document.getElementById('inv-date'); if (dEl) dEl.value = '';
+  const tEl = document.getElementById('inv-to-branch'); if (tEl) tEl.value = '';
   invRequestId = null;
   invPoNo = ''; invPoRows = []; invOthers = [];
   invRows = [{ id: 'r_' + Date.now(), productCode: '', productName: '', qty: 1, unit: '', note: '' }];

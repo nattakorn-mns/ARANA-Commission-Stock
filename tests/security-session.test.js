@@ -74,7 +74,9 @@ const DB = context.__DB;
     'list_photos', 'create_chat_appointment', 'list_chat_visits', 'decide_chat_visit', 'list_my_chat_commissions',
     'list_incoming_transfers', 'receive_transfer', 'list_transfer_receipts', 'decide_transfer_receipt', 'list_transfers_to_fix', 'fix_transfer_dispatch',
     // SQL ไฟล์ 30 (14/11): ทั้งสองตัวเรียก private.require_app_session ก่อนทำงาน
-    'mark_erp_cancelled_by_hand', 'replace_my_stock_request'
+    'mark_erp_cancelled_by_hand', 'replace_my_stock_request',
+    // SQL ไฟล์ 31 (14/11): เรียก private.require_app_session + require_role (ผู้ตรวจ) ก่อนทำงาน
+    'list_slip_photo_flags'
   ]);
   const positionRpcNames = [...source.matchAll(/_positionRpc\('([^']+)'/g)].map(match => match[1]);
   assert.ok(positionRpcNames.length > 0);

@@ -1,0 +1,92 @@
+/* ============================================================
+   ARANA Staff — ฟอร์มคลัง: กล้องในระบบ / วันที่ย้อนหลัง / บันทึกร่างอัตโนมัติ / ผู้ตรวจดูรูปข้างรายการ (คุณออม 14/11)
+   rd-stock.css โหลดต่อจาก rd-audit.css · หน้าตาอ้างอิง preview-commission-stock.html (s-stock + card viewer)
+   ============================================================ */
+
+/* สีแถว/การ์ดแบบร่าง — เปลี่ยนสีได้ที่ตัวแปร 2 ตัวนี้ (ค่าเดิม เหลืองสด + ตัวแดง คุณออม 29/10) */
+:root { --draft-bg: #ffff00; --draft-ink: #dc2626; --draft-line: #e5e500; }
+.draft-pill { background: var(--draft-bg); border-color: var(--draft-ink); color: var(--draft-ink); }
+.draft-pill-late { background: var(--draft-bg); }
+.draft-card { border-color: var(--draft-ink) !important; background: var(--draft-bg) !important; }
+.draft-card-head { background: var(--draft-bg); color: var(--draft-ink); }
+tr.draft-row, tr.draft-row td { background: var(--draft-bg) !important; color: var(--draft-ink) !important; }
+tr.draft-row td { border-bottom: 1px solid var(--draft-line); }
+.draft-tag { background: var(--draft-ink); color: var(--draft-bg); }
+.btn.draft-btn { border-color: var(--draft-ink) !important; color: var(--draft-ink) !important; background: var(--draft-bg) !important; }
+.draft-nav-badge { background: var(--draft-bg); color: var(--draft-ink); border-color: var(--draft-ink); }
+/* รูปย่อในรายการร่าง */
+.rds-draft-thumbs { display: inline-flex; gap: 4px; vertical-align: middle; margin-right: 6px; }
+.rds-draft-thumbs img { width: 34px; height: 34px; object-fit: cover; border-radius: 6px; border: 1px solid var(--draft-ink); background: #fff; }
+
+/* ── ฟอร์ม: ป้ายย้อนหลัง + ข้อความบันทึกร่างอัตโนมัติ ── */
+.rds-late[hidden], .rds-autosave[hidden], .scam-warn[hidden] { display: none !important; }
+.rds-late { margin-top: 6px; padding: 6px 10px; border-radius: 10px; background: #fdf3e1; color: #b45309; font-size: 13.5px; font-weight: 600; }
+.rds-autosave { margin-top: 8px; font-size: 13px; color: #16a34a; }
+.rds-autosave-bad { color: #dc2626; }
+
+/* รูปย่อในฟอร์ม: เลขลำดับ + ป้าย "ซ้ำ" */
+.rds-thumb { position: relative; }
+.rds-thumb .photo-thumb { width: 84px; height: 84px; object-fit: cover; border-radius: 10px; border: 2px solid var(--gray-200, #e5e7eb); }
+.rds-thumb-no { position: absolute; left: 4px; top: 4px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 999px; background: rgba(0,0,0,.6); color: #fff; font-size: 12px; line-height: 20px; text-align: center; }
+.rds-thumb-dup { position: absolute; left: 4px; bottom: 4px; padding: 0 6px; border-radius: 999px; background: #dc2626; color: #fff; font-size: 12px; line-height: 18px; font-weight: 700; }
+
+/* ── หน้ากล้องเต็มจอ ── */
+.scam { position: fixed; inset: 0; z-index: 10050; background: #000; color: #fff; display: flex; flex-direction: column; }
+.scam-top { display: flex; align-items: center; gap: 10px; padding: 10px 14px; padding-top: max(10px, env(safe-area-inset-top)); background: rgba(0,0,0,.6); }
+.scam-top b { font-size: 16px; }
+.scam-count { font-size: 13px; opacity: .85; }
+.scam-done { margin-left: auto; min-height: 44px; padding: 0 18px; border: 0; border-radius: 999px; background: #fff; color: #2f2228; font: inherit; font-weight: 700; cursor: pointer; }
+.scam-stage { flex: 1 1 auto; min-height: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.scam-stage video { width: 100%; height: 100%; object-fit: contain; background: #000; }
+.scam-warn { margin: 6px 12px; padding: 8px 12px; border-radius: 10px; background: #fdecec; color: #b91c1c; font-size: 14px; font-weight: 600; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.scam-warn button { margin-left: auto; min-height: 40px; padding: 0 14px; border: 0; border-radius: 999px; background: #dc2626; color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+.scam-strip { display: flex; gap: 6px; overflow-x: auto; padding: 6px 12px; min-height: 64px; }
+.scam-strip img { width: 52px; height: 52px; object-fit: cover; border-radius: 8px; border: 2px solid rgba(255,255,255,.7); flex-shrink: 0; }
+.scam-bar { display: flex; justify-content: center; padding: 10px 0 18px; padding-bottom: max(18px, env(safe-area-inset-bottom)); }
+.scam-shot { width: 74px; height: 74px; border-radius: 50%; border: 5px solid #fff; background: oklch(0.6 0.13 15); cursor: pointer; box-shadow: 0 0 0 3px rgba(0,0,0,.4); }
+.scam-shot:active { transform: scale(.94); }
+.scam-shot:disabled { opacity: .4; cursor: not-allowed; }
+
+/* ── ตารางผู้ตรวจ: ป้าย + รูปตา (เหมือน .eye ใน mockup) ── */
+.rds-flag-cell { white-space: nowrap; }
+.rds-flag { display: inline-block; margin: 0 4px 3px 0; padding: 2px 9px; border-radius: 999px; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+.rds-flag-late { background: #fdf3e1; color: #b45309; }
+.rds-flag-dup { background: #fdecec; color: #dc2626; }
+.rds-flag-none { color: var(--gray-400, #9ca3af); }
+.rds-eye { display: inline-grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; border: 1px solid #ece4e9; background: #fff; color: oklch(0.43 0.12 12); cursor: pointer; position: relative; padding: 0; }
+.rds-eye svg { width: 18px; height: 18px; }
+.rds-eye em { position: absolute; top: -6px; right: -6px; background: oklch(0.6 0.13 15); color: #fff; border-radius: 999px; font-size: 11px; font-style: normal; padding: 0 5px; line-height: 16px; min-width: 16px; text-align: center; }
+.rds-eye:hover { background: oklch(0.95 0.025 15); }
+
+/* ── แผงดูรูปด้านข้าง (รูปซ้าย รายการขวา) ── */
+.rds-viewer-wrap { position: fixed; inset: 0; z-index: 10040; background: rgba(30,20,25,.45); display: flex; justify-content: flex-end; }
+.rds-viewer { width: min(1080px, 100%); height: 100%; background: #fff; display: flex; flex-direction: column; box-shadow: -10px 0 30px rgba(0,0,0,.18); }
+.rds-viewer-head { display: flex; align-items: flex-start; gap: 10px; padding: 14px 16px; border-bottom: 1px solid #ece4e9; }
+.rds-viewer-head > div { flex: 1; min-width: 0; font-size: 15px; }
+.rds-viewer-sub { font-size: 13px; color: #8a7682; margin-top: 2px; }
+.rds-viewer-body { flex: 1 1 auto; min-height: 0; overflow: auto; display: grid; grid-template-columns: 1.2fr 1fr; gap: 14px; padding: 14px 16px; }
+.rds-viewer-photos { min-width: 0; }
+.rds-viewer-main { background: #1d1418; border-radius: 12px; min-height: 280px; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.rds-viewer-main img { max-width: 100%; max-height: 70vh; object-fit: contain; display: block; }
+.rds-viewer-empty { color: #fff; opacity: .7; padding: 40px; }
+.rds-viewer-strip { display: flex; gap: 6px; overflow-x: auto; margin-top: 8px; }
+.rds-viewer-strip button { padding: 0; border: 2px solid transparent; border-radius: 9px; background: none; cursor: pointer; flex-shrink: 0; }
+.rds-viewer-strip button.on { border-color: oklch(0.6 0.13 15); }
+.rds-viewer-strip img { width: 64px; height: 64px; object-fit: cover; border-radius: 7px; display: block; }
+.rds-viewer-count { font-size: 12.5px; color: #8a7682; margin-top: 4px; }
+.rds-viewer-info { min-width: 0; }
+.rds-viewer-flags { margin-bottom: 8px; }
+.rds-dup-list { margin-bottom: 10px; padding: 8px 10px; border-radius: 10px; background: #fdecec; color: #b91c1c; font-size: 13px; }
+.rds-viewer-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; margin-top: 12px; }
+
+/* ตั้งค่า: สวิตช์แจ้งสต๊อก + ตัวอย่างข้อความ */
+.rds-set-toggle { display: flex; align-items: flex-start; gap: 10px; margin: 8px 0; cursor: pointer; }
+.rds-set-toggle input { width: 20px; height: 20px; margin-top: 2px; flex-shrink: 0; }
+.rds-set-toggle small { color: var(--gray-500, #6b7280); }
+.rds-notice-sample { white-space: pre-wrap; font-family: inherit; font-size: 13.5px; background: #faf7f9; border: 1px solid #ece4e9; border-radius: 10px; padding: 10px 12px; margin: 0; max-width: 420px; }
+
+@media (max-width: 760px) {
+  .rds-viewer-body { grid-template-columns: 1fr; }
+  .rds-viewer-main { min-height: 220px; }
+  .rds-viewer-main img { max-height: 55vh; }
+}

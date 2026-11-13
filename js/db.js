@@ -451,13 +451,15 @@ const DB = {
 
   // One request = all lines + photos in one database transaction (all saved or none).
   // replaceRequest (คุณออม 14/11, SQL ไฟล์ 30) = แก้ใบเดิมที่ยังไม่ตรวจ: ยกเลิกใบเดิม + บันทึกใบนี้ ในครั้งเดียวที่ฐานข้อมูล
-  async saveStockRequestSupabase({ requestId, branch, toBranch, moveType, source, date, lines, images, poNo, supplier, others, replaceRequest }) {
+  async saveStockRequestSupabase({ requestId, branch, toBranch, moveType, source, date, lines, images, poNo, supplier, others, replaceRequest, photoHashes }) {
     const payload = {
       p_request_id: requestId, p_branch_name: branch, p_to_branch_name: toBranch || null,
       p_move_type: moveType, p_source: source || null, p_log_date: date,
       p_po_no: poNo || null, p_supplier_name: supplier || null,
       p_lines: lines, p_images: images, p_others: others || []
     };
+    // ลายนิ้วมือรูป (เรียงตามรูป) ไว้เทียบรูปซ้ำ — SQL ไฟล์ 31; ก่อนรันไฟล์ 31 ฐานข้อมูลไม่สนใจช่องนี้ (คุณออม 14/11)
+    if (Array.isArray(photoHashes) && photoHashes.some(Boolean)) payload.p_photo_hashes = photoHashes.map(h => h || null);
     if (replaceRequest) {
       try {
         return await this._positionRpc('replace_my_stock_request', { p_old_request_id: replaceRequest, p_payload: payload });
@@ -774,8 +776,28 @@ const DB = {
   async listIncomingTransfersSupabase(branch) {
     return (await this._positionRpc('list_incoming_transfers', { p_branch_name: branch })) || [];
   },
-  async receiveTransferSupabase(requestId, lines, images, note) {
-    return await this._positionRpc('receive_transfer', { p_request_id: requestId, p_lines: lines, p_images: images, p_note: note || null });
+  // opts = { receiveDate, photoHashes } (คุณออม 14/11, SQL ไฟล์ 31) — ก่อนรันไฟล์ 31 ส่งแบบเดิม
+  async receiveTransferSupabase(requestId, lines, images, note, opts) {
+    const base = { p_request_id: requestId, p_lines: lines, p_images: images, p_note: note || null };
+    const o = opts || {};
+    const extra = {};
+    if (o.receiveDate) extra.p_receive_date = o.receiveDate;
+    if (Array.isArray(o.photoHashes) && o.photoHashes.some(Boolean)) extra.p_photo_hashes = o.photoHashes.map(h => h || null);
+    if (Object.keys(extra).length) {
+      try { return await this._positionRpc('receive_transfer', { ...base, ...extra }); }
+      catch (error) {
+        if (!(error && (error.code === 'PGRST202' || /Could not find the function/i.test(error.message || '')))) throw error;
+      }
+    }
+    return await this._positionRpc('receive_transfer', base);
+  },
+  // ผู้ตรวจ: จำนวนรูป + ป้าย "รูปซ้ำใบก่อน" ของหลายใบ (SQL ไฟล์ 31) — ยังไม่รันไฟล์ 31 → null
+  async listSlipPhotoFlagsSupabase(requestIds, kind) {
+    try { return await this._positionRpc('list_slip_photo_flags', { p_request_ids: requestIds, p_kind: kind === 'receive' ? 'receive' : 'slip' }); }
+    catch (error) {
+      if (error && (error.code === 'PGRST202' || /Could not find the function/i.test(error.message || ''))) return null;
+      throw error;
+    }
   },
   async listTransferReceiptsSupabase(status) {
     return (await this._positionRpc('list_transfer_receipts', { p_status: status === undefined ? 'รอตรวจรับ' : status })) || [];

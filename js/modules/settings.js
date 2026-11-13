@@ -10,8 +10,18 @@ const APP_SETTINGS_DEFAULT = {
   chat_commission: { tiers: [{ max: 500, amount: 199 }, { max: 999.99, amount: 499 }, { max: null, amount: 1000 }], surgery_amount: 1999,
     admin_pct: 3, admin_live_pct: 1, admin_appt_pct: 1, store_deposit_pct: 1, store_rest_pct: 1, store_appt_pct: 0.5 },
   notify_admin_tag: '',
-  notify_templates: {} // รูปแบบข้อความที่ตั้งเอง (SQL ไฟล์ 23) — ว่าง = ใช้ค่าเดิม
+  notify_templates: {}, // รูปแบบข้อความที่ตั้งเอง (SQL ไฟล์ 23) — ว่าง = ใช้ค่าเดิม
+  // แจ้งสต๊อกเข้ากลุ่ม LINE (คุณออม 14/11, SQL ไฟล์ 31)
+  //   mode_a = ระบบส่งเอง: ข้อความสั้นตามเวลาที่ตั้ง (เฉพาะใบใหม่ตั้งแต่รอบก่อน) + สรุปรายละเอียด 23:30
+  //   mode_b = พนักงานกดแชร์ทีละใบหลังบันทึก (แบบเดิม)
+  //   one_message = รวมทุกสาขาเป็นข้อความเดียวต่อกลุ่ม (ประหยัดโควต้า LINE)
+  stock_line_notice: { mode_a: true, times: ['12:00', '17:00'], mode_b: true, one_message: false }
 };
+// แบบ B (ปุ่มแชร์ทีละใบ) เปิดอยู่ไหม — ฟอร์มสต๊อกเรียกก่อนเปิดปุ่มแชร์
+function stockNoticeModeB() {
+  const s = (typeof appSettings !== 'undefined' && appSettings && appSettings.stock_line_notice) || APP_SETTINGS_DEFAULT.stock_line_notice;
+  return s.mode_b !== false;
+}
 let appSettings = JSON.parse(JSON.stringify(APP_SETTINGS_DEFAULT));
 
 async function loadAppSettings() {
@@ -25,6 +35,10 @@ async function loadAppSettings() {
     if (s.chat_commission && typeof s.chat_commission === 'object') appSettings.chat_commission = { ...appSettings.chat_commission, ...s.chat_commission };
     if (typeof s.notify_admin_tag === 'string') appSettings.notify_admin_tag = s.notify_admin_tag;
     if (s.notify_templates && typeof s.notify_templates === 'object' && !Array.isArray(s.notify_templates)) appSettings.notify_templates = s.notify_templates;
+    if (s.stock_line_notice && typeof s.stock_line_notice === 'object' && !Array.isArray(s.stock_line_notice)) {
+      appSettings.stock_line_notice = { ...appSettings.stock_line_notice, ...s.stock_line_notice };
+      if (!Array.isArray(appSettings.stock_line_notice.times)) appSettings.stock_line_notice.times = [];
+    }
   }
 }
 
@@ -185,8 +199,41 @@ function setChatHtml() {
       <p style="font-size:.8rem;color:var(--gray-500);margin:0 0 10px;">ใส่ชื่อผู้ใช้ Telegram (ขึ้นต้นด้วย @) — ข้อความ "[ขอแก้ไขรายการ]" จะแท็กชื่อนี้</p>
       <div class="set-add-row"><input type="text" class="form-input" id="set-tag" value="${setEsc(setDraft.notify_admin_tag || '')}" placeholder="@username" oninput="setDraft.notify_admin_tag=this.value.trim()" />
         <button class="btn btn-primary btn-sm" onclick="setSave('notify_admin_tag')">บันทึก</button></div>
+    </div>
+    ${setStockNoticeHtml()}`;
+}
+
+// ── แจ้งสต๊อกเข้ากลุ่ม LINE (คุณออม 14/11, SQL ไฟล์ 31) ──
+function setStockNoticeHtml() {
+  const s = setDraft.stock_line_notice || (setDraft.stock_line_notice = JSON.parse(JSON.stringify(APP_SETTINGS_DEFAULT.stock_line_notice)));
+  const tog = (key, label, hint) => `<label class="rds-set-toggle"><input type="checkbox" ${s[key] ? 'checked' : ''} onchange="setDraft.stock_line_notice.${key}=this.checked;setRender()" />
+      <span><b>${label}</b><br><small>${hint}</small></span></label>`;
+  const sample = typeof stockShortNoticeText === 'function' ? stockShortNoticeText(STOCK_SHORT_SAMPLE) : '';
+  return `<div class="glass-card" style="margin-top:14px;">
+      <div class="section-title" style="margin-bottom:4px;">แจ้งสต๊อกเข้ากลุ่ม LINE</div>
+      <p style="font-size:.8rem;color:var(--gray-500);margin:0 0 10px;">เลือกได้ทั้ง 2 แบบพร้อมกัน · กลุ่มเบิก (เบิกใช้ + โอนออก) และกลุ่มรับเข้า (รับเข้า + รับโอน) ใช้กลุ่มเดียวกับสรุปสต๊อก 23:30</p>
+      ${tog('mode_a', 'แบบ A — ระบบส่งเอง', 'ข้อความสั้นตามเวลาด้านล่าง (บอกเฉพาะใบใหม่ตั้งแต่รอบก่อน แยกสาขา) + สรุปรายละเอียดทุกคืน 23:30')}
+      <div style="margin:4px 0 12px 28px;${s.mode_a ? '' : 'opacity:.5;'}">
+        <div style="font-size:.8rem;color:var(--gray-600);margin-bottom:6px;">เวลาส่งข้อความสั้น (เวลาไทย)</div>
+        ${setChips(s.times || [], 'setStockTimeRemove')}
+        <div class="set-add-row"><input type="time" class="form-input" id="set-stock-time" style="max-width:140px;" />
+          <button class="btn btn-ghost btn-sm" onclick="setStockTimeAdd()"><i data-lucide="plus"></i> เพิ่มเวลา</button></div>
+        ${tog('one_message', 'รวมทุกสาขาเป็นข้อความเดียว', 'ประหยัดโควต้า LINE (ฟรีเดือนละประมาณ 200 ข้อความต่อกลุ่ม) — ใกล้หมดโควต้า ระบบงดข้อความสั้นก่อน สรุป 23:30 ยังส่ง')}
+      </div>
+      ${tog('mode_b', 'แบบ B — พนักงานกดแชร์ทีละใบ', 'หลังบันทึกเบิก/รับ/โอน/รับโอน ขึ้นปุ่มแชร์เข้ากลุ่ม LINE ของสาขา (แบบเดิม)')}
+      ${sample ? `<div style="font-size:.8rem;color:var(--gray-600);margin:12px 0 4px;">ตัวอย่างข้อความสั้น</div><pre class="rds-notice-sample">${setEsc(sample)}</pre>` : ''}
+      <div class="set-save-row"><button class="btn btn-primary" id="set-save-btn-stock" onclick="setSave('stock_line_notice')"><i data-lucide="save"></i> บันทึกการแจ้งสต๊อก</button></div>
     </div>`;
 }
+function setStockTimeAdd() {
+  const v = (document.getElementById('set-stock-time')?.value || '').slice(0, 5);
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(v)) { Toast.show('กรุณาเลือกเวลา', 'error'); return; }
+  const list = setDraft.stock_line_notice.times;
+  if (!list.includes(v)) list.push(v);
+  list.sort();
+  setRender();
+}
+function setStockTimeRemove(i) { setDraft.stock_line_notice.times.splice(i, 1); setRender(); }
 
 async function setSave(key) {
   const value = setDraft[key];
@@ -195,14 +242,21 @@ async function setSave(key) {
   if (key === 'commission_pcts' && !value.product_pcts.includes(Number(value.product_pct))) value.product_pct = value.product_pcts[0];
   if (key === 'chat_commission' && value.tiers.some(t => !(Number(t.amount) > 0))) { Toast.show('มัดจำตามกติกาแต่ละช่วงต้องมากกว่า 0', 'error'); return; }
   if (key === 'notify_admin_tag' && value && !String(value).startsWith('@')) { Toast.show('ชื่อผู้ใช้ Telegram ต้องขึ้นต้นด้วย @', 'error'); return; }
-  const btn = document.getElementById('set-save-btn');
+  if (key === 'stock_line_notice') {
+    value.times = [...new Set((value.times || []).filter(t => /^([01]\d|2[0-3]):[0-5]\d$/.test(t)))].sort();
+    if (value.mode_a && !value.times.length) { Toast.show('แบบ A ต้องมีเวลาส่งอย่างน้อย 1 เวลา', 'error'); return; }
+    if (value.times.length > 6) { Toast.show('ตั้งเวลาได้ไม่เกิน 6 เวลา (โควต้า LINE จำกัด)', 'error'); return; }
+    if (value.times.some(t => t >= '23:00')) { Toast.show('เวลาข้อความสั้นต้องก่อน 23:00 (23:30 เป็นสรุปทั้งวัน)', 'error'); return; }
+  }
+  const btn = document.getElementById(key === 'stock_line_notice' ? 'set-save-btn-stock' : 'set-save-btn');
   if (btn) btn.disabled = true;
   try {
     await DB.saveAppSettingSupabase(key, value);
     appSettings[key] = JSON.parse(JSON.stringify(value));
     Toast.show('บันทึกแล้ว ✓ ฟอร์มจะใช้ค่าใหม่ทันที', 'success');
   } catch (e) {
-    Toast.show('บันทึกไม่สำเร็จ: ' + (/Could not find the function|PGRST202/.test(e.message || '') ? 'ยังไม่ได้ติดตั้งฐานข้อมูลรอบ 2 (SQL ไฟล์ 18)' : (e.hint || e.message || e)), 'error', 6000);
+    Toast.show('บันทึกไม่สำเร็จ: ' + (/Could not find the function|PGRST202/.test(e.message || '') ? 'ยังไม่ได้ติดตั้งฐานข้อมูลรอบ 2 (SQL ไฟล์ 18)'
+      : key === 'stock_line_notice' && /UNKNOWN_SETTING/.test((e.message || '') + (e.hint || '')) ? 'ต้องรัน SQL ไฟล์ 31 ก่อน' : (e.hint || e.message || e)), 'error', 6000);
   } finally {
     if (btn) btn.disabled = false;
   }

@@ -85,7 +85,7 @@ const Drafts = {
     return rows.map(d => `<tr class="draft-row">
       <td><span class="draft-tag">แบบร่าง</span> ${this.esc((DRAFT_KINDS[d.kind] || {}).label || d.kind)}</td>
       ${opts.staff ? `<td>${this.esc(d.staff || '-')}</td><td>${this.esc(d.branch || '-')}</td>` : ''}
-      <td>${this.esc(d.title || '-')}${d.photo_count ? ` · รูป ${d.photo_count}` : ''}</td>
+      <td>${opts.staff ? '' : this.thumbsHtml(d)}${this.esc(d.title || '-')}${d.photo_count ? ` · รูป ${d.photo_count}` : ''}</td>
       <td class="nowrap">${this.when(d.updated_at)}</td>
       ${opts.staff ? '' : `<td class="nowrap"><button class="btn btn-primary btn-sm" onclick="Drafts.open('${d.id}')"><i data-lucide="pencil"></i> ทำต่อ</button>
         <button class="btn btn-ghost btn-sm" onclick="Drafts.askDelete('${d.id}')"><i data-lucide="trash-2"></i></button></td>`}
@@ -107,20 +107,67 @@ const Drafts = {
     lucide.createIcons();
   },
 
-  async save(kind, title, payload) {
-    if (this.disabled) { Toast.show('ยังเปิดใช้บันทึกร่างไม่ได้ (รอผู้ดูแลระบบอัปเดตฐานข้อมูล ไฟล์ 25)', 'warning', 5000); return false; }
-    try {
-      const id = this.current && this.current.kind === kind ? this.current.id : null;
-      const r = await DB.saveStaffDraftSupabase({ p_id: id, p_kind: kind, p_branch_name: payload.branch || currentBranch, p_title: title, p_payload: payload });
-      this.current = { ...(this.current && this.current.kind === kind ? this.current : {}), id: r.id, kind };
-      Toast.show('บันทึกร่างแล้ว ✓ กลับมาทำต่อได้ภายใน 3 วัน (ยังไม่ส่งให้ผู้ตรวจ)', 'success', 5000);
-      await this.refresh();
-      return true;
-    } catch (e) {
-      if (this.missing(e)) { this.disabled = true; Toast.show('ยังเปิดใช้บันทึกร่างไม่ได้ (รอผู้ดูแลระบบอัปเดตฐานข้อมูล ไฟล์ 25)', 'warning', 5000); }
-      else Toast.show('บันทึกร่างไม่สำเร็จ: ' + ((e && e.hint) || DB.stockErrorText(e)), 'error', 6000);
-      return false;
+  // opts.auto = บันทึกร่างอัตโนมัติระหว่างพิมพ์/ถ่ายรูป (คุณออม 14/11): ไม่เด้งข้อความ ไม่บันทึกซ้ำถ้าไม่มีอะไรเปลี่ยน
+  async save(kind, title, payload, opts = {}) {
+    const auto = !!opts.auto;
+    if (this.disabled) { if (!auto) Toast.show('ยังเปิดใช้บันทึกร่างไม่ได้ (รอผู้ดูแลระบบอัปเดตฐานข้อมูล ไฟล์ 25)', 'warning', 5000); return false; }
+    if (auto && this.submitting) return false;
+    const sig = opts.sig || '';
+    if (auto && sig && this._lastSig === kind + sig && this.current && this.current.kind === kind) return true;
+    const run = (async () => {
+      try {
+        const id = this.current && this.current.kind === kind ? this.current.id : null;
+        const r = await DB.saveStaffDraftSupabase({ p_id: id, p_kind: kind, p_branch_name: payload.branch || currentBranch, p_title: title, p_payload: payload });
+        this.current = { ...(this.current && this.current.kind === kind ? this.current : {}), id: r.id, kind };
+        this._lastSig = sig ? kind + sig : '';
+        if (auto) {
+          this._loginShown = true; // ไม่เด้งหน้าต่าง "มีแบบร่างค้าง" ระหว่างกรอก
+          this.autoNote(true);
+        } else Toast.show('บันทึกร่างแล้ว ✓ กลับมาทำต่อได้ภายใน 3 วัน (ยังไม่ส่งให้ผู้ตรวจ)', 'success', 5000);
+        await this.refresh();
+        return true;
+      } catch (e) {
+        if (this.missing(e)) { this.disabled = true; if (!auto) Toast.show('ยังเปิดใช้บันทึกร่างไม่ได้ (รอผู้ดูแลระบบอัปเดตฐานข้อมูล ไฟล์ 25)', 'warning', 5000); }
+        else if (auto) this.autoNote(false);
+        else Toast.show('บันทึกร่างไม่สำเร็จ: ' + ((e && e.hint) || DB.stockErrorText(e)), 'error', 6000);
+        return false;
+      }
+    })();
+    this._auto = run.catch(() => false);
+    return run;
+  },
+  // ข้อความเล็กใต้รูป: "บันทึกร่างอัตโนมัติแล้ว 14:05"
+  autoNote(ok) {
+    ['inv-autosave', 'trf-autosave'].forEach(id => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.hidden = false;
+      el.classList.toggle('rds-autosave-bad', !ok);
+      el.textContent = ok ? `บันทึกร่างอัตโนมัติแล้ว ${this.time(new Date())} — รีเฟรชหน้าก็ไม่หาย` : 'บันทึกร่างอัตโนมัติไม่สำเร็จ (เน็ตหลุด?) — ระบบจะลองใหม่เมื่อแก้ฟอร์ม';
+    });
+  },
+  // รูปย่อเล็ก (สูงสุด 4 รูป) เก็บในร่าง ให้หน้ารายการร่างแสดงรูปได้ (คุณออม 14/11)
+  _thumbCache: {},
+  async thumbs(list) {
+    const out = [];
+    for (const p of (list || []).slice(0, 4)) {
+      const data = typeof p === 'string' ? p : p && p.data;
+      if (!data || !/^data:image\//.test(data)) continue;
+      const key = (p && p.id) || data.slice(-40);
+      if (!this._thumbCache[key]) this._thumbCache[key] = typeof Photos !== 'undefined' ? await Photos.compress(data, 96, 0.6) : data;
+      out.push(this._thumbCache[key]);
     }
+    return out;
+  },
+  thumbsHtml(d) {
+    const t = Array.isArray(d && d.thumbs) ? d.thumbs.filter(x => /^data:image\//.test(String(x))) : [];
+    if (!t.length) return '';
+    return `<span class="rds-draft-thumbs">${t.map(x => `<img src="${this.esc(x)}" alt="" loading="lazy">`).join('')}</span>`;
+  },
+  // ลายเซ็นเนื้อหาร่าง (ไม่รวมตัวรูป ใช้ id รูปแทน) — ไม่มีอะไรเปลี่ยนก็ไม่ส่งซ้ำ
+  sig(payload) {
+    try { return JSON.stringify(payload, (k, v) => (k === 'photos' && Array.isArray(v) ? v.map(p => (p && p.id) || String(p).length) : k === 'thumbs' ? undefined : v)); }
+    catch (e) { return ''; }
   },
   async open(id) {
     try {
@@ -156,6 +203,8 @@ const Drafts = {
     const out = [];
     for (const p of list || []) {
       const data = typeof p === 'string' ? p : p.data;
+      // รูปจากกล้องในระบบย่อ+ประทับข้อความแล้ว ไม่ต้องย่อซ้ำ (คุณออม 14/11)
+      if (p && p.cam) { out.push({ ...p }); continue; }
       out.push({ ...(typeof p === 'string' ? {} : p), data: typeof Photos !== 'undefined' ? await Photos.compress(data, Photos.FULL_SIDE, Photos.FULL_Q) : data });
     }
     return out;
@@ -218,17 +267,26 @@ if (typeof renderInventory === 'function') {
     lucide.createIcons();
   };
 }
-async function invSaveDraft() {
+// auto = เรียกจากบันทึกร่างอัตโนมัติ (คุณออม 14/11) — ฟอร์มว่างก็ข้ามเงียบๆ, มีแค่รูปก็เป็นร่างได้
+async function invSaveDraft(auto) {
+  auto = auto === true;
   const rows = invTab === 'in' ? [] : invRows.filter(r => r.productCode);
   const n = invTab === 'in' ? invPoRows.filter(r => String(r.qty).trim() !== '').length + invOthers.filter(o => o.name).length : rows.length;
-  if (!n && !invPhotos.length) { Toast.show('ใส่รายการหรือแนบรูปอย่างน้อย 1 อย่างก่อนบันทึกร่าง', 'error'); return; }
-  const title = invTab === 'in'
+  if (!n && !invPhotos.length && !(auto && invTab === 'in' && invPoNo)) {
+    if (!auto) Toast.show('ใส่รายการหรือแนบรูปอย่างน้อย 1 อย่างก่อนบันทึกร่าง', 'error');
+    return;
+  }
+  const title = (invTab === 'in'
     ? [invPoNo || 'ไม่มี PO', n ? `${n} รายการ` : ''].filter(Boolean).join(' · ')
-    : [rows[0] && rows[0].productName, rows.length > 1 ? `+${rows.length - 1} รายการ` : '', invTab === 'transfer' ? 'ไป ' + (document.getElementById('inv-to-branch')?.value || '?') : ''].filter(Boolean).join(' ') || 'ยังไม่ได้เลือกสินค้า';
+    : [rows[0] && rows[0].productName, rows.length > 1 ? `+${rows.length - 1} รายการ` : '', invTab === 'transfer' ? 'ไป ' + (document.getElementById('inv-to-branch')?.value || '?') : ''].filter(Boolean).join(' ') || 'ยังไม่ได้เลือกสินค้า')
+    + (!n && invPhotos.length ? ' · มีแต่รูป' : '');
+  const raw = { branch: currentBranch, tab: invTab, fields: Drafts.fields(['inv-date', 'inv-to-branch', 'inv-source']),
+    rows: invRows, poNo: invPoNo, poRows: invPoRows, others: invOthers, photos: invPhotos };
+  const sig = Drafts.sig(raw);
+  if (auto && Drafts._lastSig === INV_DRAFT_KIND[invTab] + sig && Drafts.current && Drafts.current.kind === INV_DRAFT_KIND[invTab]) return;
   await Drafts.save(INV_DRAFT_KIND[invTab], title, {
-    branch: currentBranch, tab: invTab, fields: Drafts.fields(['inv-date', 'inv-to-branch', 'inv-source']),
-    rows: invRows, poNo: invPoNo, poRows: invPoRows, others: invOthers, photos: await Drafts.packPhotos(invPhotos)
-  });
+    ...raw, photos: await Drafts.packPhotos(invPhotos), thumbs: await Drafts.thumbs(invPhotos)
+  }, { auto, sig });
 }
 function invDraftRestore(d) {
   invRows = Array.isArray(d.rows) && d.rows.length ? d.rows : invRows;
@@ -237,6 +295,7 @@ function invDraftRestore(d) {
   invRender();
   Drafts.applyFields(d.fields);
   invRenderPhotos();
+  if (typeof invDateHint === 'function') invDateHint();
   Toast.show('เปิดแบบร่างแล้ว — ตรวจให้ครบแล้วกดบันทึก', 'info', 4000);
 }
 
@@ -253,6 +312,7 @@ if (typeof renderTransferReceive === 'function') {
       (trfOpen.items || []).forEach((i, n) => { const el = document.getElementById('trf-q-' + n); if (el && trfCounts[i.product_code] !== undefined) el.value = trfCounts[i.product_code]; });
       Drafts.applyFields(d.fields);
       trfRenderPhotos();
+      if (typeof trfDateHint === 'function') trfDateHint();
       Toast.show('เปิดแบบร่างแล้ว — ตรวจให้ครบแล้วกดบันทึก', 'info', 4000);
     } else if (d) Toast.show('ใบโอนในร่างนี้ไม่ได้รอรับแล้ว (อาจมีคนรับไปแล้ว)', 'warning', 5000);
   };
@@ -265,11 +325,17 @@ if (typeof renderTransferReceive === 'function') {
     lucide.createIcons();
   };
 }
-async function trfSaveDraft() {
+async function trfSaveDraft(auto) {
+  auto = auto === true;
   if (!trfOpen) return;
+  // วันที่รับของจริง (trf-date) เก็บในร่างด้วย (คุณออม 14/11)
+  const raw = { branch: currentBranch, requestId: trfOpen.request_id, counts: trfCounts, fields: Drafts.fields(['trf-note', 'trf-date']), photos: trfPhotos };
+  if (auto && !Object.keys(trfCounts).length && !trfPhotos.length) return;
+  const sig = Drafts.sig(raw);
+  if (auto && Drafts._lastSig === 'stock_receive' + sig && Drafts.current && Drafts.current.kind === 'stock_receive') return;
   await Drafts.save('stock_receive', `จากสาขา${trfOpen.from_branch} · นับแล้ว ${Object.keys(trfCounts).length}/${trfOpen.items.length}`, {
-    branch: currentBranch, requestId: trfOpen.request_id, counts: trfCounts, fields: Drafts.fields(['trf-note']), photos: await Drafts.packPhotos(trfPhotos)
-  });
+    ...raw, photos: await Drafts.packPhotos(trfPhotos), thumbs: await Drafts.thumbs(trfPhotos)
+  }, { auto, sig });
 }
 
 // ── มัดจำ / นัดหมาย ──────────────────────────────────────
@@ -349,9 +415,15 @@ async function opdSaveDraftNew() {
     const orig = DB[name];
     if (typeof orig !== 'function') return;
     DB[name] = async function (...args) {
-      const r = await orig.apply(this, args);
-      Drafts.submitted(typeof kinds === 'function' ? kinds(...args) : kinds);
-      return r;
+      // รอร่างอัตโนมัติที่กำลังส่งอยู่ให้เสร็จก่อน แล้วหยุดร่างอัตโนมัติระหว่างส่งจริง (ไม่ให้ร่างกลับมาหลังส่งแล้ว) (คุณออม 14/11)
+      Drafts.submitting = true;
+      try {
+        if (Drafts._auto) await Drafts._auto;
+        const r = await orig.apply(this, args);
+        Drafts._lastSig = '';
+        Drafts.submitted(typeof kinds === 'function' ? kinds(...args) : kinds);
+        return r;
+      } finally { Drafts.submitting = false; }
     };
   };
   after('createOpdBillSupabase', ['opd']);

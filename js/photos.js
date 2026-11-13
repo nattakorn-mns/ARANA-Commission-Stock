@@ -147,7 +147,8 @@ Photos.watch();
     return saveStock.call(this, { ...req, images });
   };
   const receive = DB.receiveTransferSupabase;
-  if (receive) DB.receiveTransferSupabase = async function (requestId, lines, images, note) {
-    return receive.call(this, requestId, lines, await Photos.store('transfer-receive', currentBranch, images || []), note);
+  // opts = { receiveDate, photoHashes } ส่งต่อไปตามเดิม (คุณออม 14/11)
+  if (receive) DB.receiveTransferSupabase = async function (requestId, lines, images, note, opts) {
+    return receive.call(this, requestId, lines, await Photos.store('transfer-receive', currentBranch, images || []), note, opts);
   };
 })();

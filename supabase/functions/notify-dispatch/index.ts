@@ -49,6 +49,17 @@ async function imageLink(url: string | null) {
   return data?.signedUrl || null;
 }
 
+// ข้อความแจ้งสต๊อกแบบสั้น (คุณออม 14/11, SQL ไฟล์ 31): "[[photo:storage:<path>]]" ในข้อความ → ลิงก์รูป 7 วัน
+async function fillPhotoLinks(text: string) {
+  const marks = [...new Set(text.match(/\[\[photo:[^\]]+\]\]/g) || [])];
+  let out = text;
+  for (const m of marks) {
+    const link = await imageLink(m.slice(8, -2)).catch(() => null);
+    out = out.split(m).join(link || "(เปิดดูรูปในระบบ)");
+  }
+  return out;
+}
+
 Deno.serve(async (req) => {
   // รับเฉพาะคำขอที่ถือ service_role key (จาก pg_cron หรือหน้าแอดมินผ่านฐานข้อมูล)
   const auth = req.headers.get("authorization") || "";
@@ -67,14 +78,17 @@ Deno.serve(async (req) => {
       if (!token) throw new Error(`ยังไม่ได้ตั้ง secret ${it.secret_name}`);
       if (!it.target_id) throw new Error("ยังไม่ได้ใส่ไอดีห้องในหน้าแอดมิน");
       // LINE: กันเกินโควตาฟรี (ข้อความสุดท้าย 5% เก็บไว้ให้สรุปรายวัน)
-      if (it.provider === "line" && it.monthly_quota && it.used_this_month >= it.monthly_quota - 10 && it.kind !== "stock_daily") {
+      // ข้อความสั้นแจ้งสต๊อกระหว่างวัน (stock_short) งดก่อนอย่างอื่น: เหลือโควตาไม่ถึง 40 ข้อความ (คุณออม 14/11)
+      const reserve = it.kind === "stock_short" ? 40 : 10;
+      if (it.provider === "line" && it.monthly_quota && it.used_this_month >= it.monthly_quota - reserve && it.kind !== "stock_daily") {
         await supabase.rpc("notify_mark", { p_id: it.id, p_ok: false, p_error: "QUOTA: โควตา LINE เดือนนี้ใกล้เต็ม ข้ามรายการนี้ (ดูในระบบส่วนขยายแทน)" });
         // ทำเครื่องหมายเป็น "ข้าม" ไม่ลองใหม่
         await supabase.from("notify_queue").update({ status: "ข้าม" }).eq("id", it.id);
         result.skipped++; continue;
       }
-      if (it.provider === "telegram") await sendTelegram(token, it.target_id, it.text);
-      else await sendLine(token, it.target_id, it.text, await imageLink(it.image_url));
+      const text = it.text.includes("[[photo:") ? await fillPhotoLinks(it.text) : it.text;
+      if (it.provider === "telegram") await sendTelegram(token, it.target_id, text);
+      else await sendLine(token, it.target_id, text, await imageLink(it.image_url));
       await supabase.rpc("notify_mark", { p_id: it.id, p_ok: true });
       result.sent++;
     } catch (e) {
