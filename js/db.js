@@ -319,6 +319,18 @@ const DB = {
     if (res && res.needs_erp) return await this._erpCompareCall({ action: 'compare_cancel', report_id: reportId });
     return res;
   },
+  // ── สำเนาเข้ากูเกิ้ลชีตเดิม (คุณออม 14/11, SQL ไฟล์ 34) — ผู้ดูแลระบบเท่านั้น ──
+  // ลิงก์/รหัสลับของ Apps Script อยู่ใน Secrets ของ Edge Function sheet-mirror เท่านั้น หน้าเว็บไม่เคยเห็น
+  // ยังไม่รันไฟล์ 34 → คืน null (หน้าตั้งค่าขึ้น "ยังไม่ติดตั้ง")
+  async sheetMirrorStatusSupabase() {
+    try { return await this._positionRpc('admin_sheet_mirror_status'); }
+    catch (error) { if (this._isMissingRpc(error)) return null; throw error; }
+  },
+  async sheetMirrorSaveSupabase(enabled, branchLabels) {
+    return await this._positionRpc('admin_sheet_mirror_save', { p_enabled: !!enabled, p_branch_labels: branchLabels || null });
+  },
+  async sheetMirrorRetrySupabase(id) { return await this._positionRpc('admin_sheet_mirror_retry', { p_id: id || null }); },
+  async sheetMirrorTestSupabase() { return await this._positionRpc('admin_sheet_mirror_test'); },
   // ยอดคงเหลือติดลบหลังอนุมัติ/ถอย (คุณออม 14/11, SQL ไฟล์ 30) — ไม่ห้าม แต่บอกผู้ตรวจ · คืน '' ถ้าไม่มี
   negativeStockText(res) {
     const list = (res && Array.isArray(res.negative)) ? res.negative : [];

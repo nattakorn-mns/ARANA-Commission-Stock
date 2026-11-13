@@ -80,7 +80,9 @@ const DB = context.__DB;
     // SQL ไฟล์ 32 (14/11): เรียก private.require_app_session + require_role (ผู้ตรวจค่าคอม / ผู้ดูแลระบบ) ก่อนทำงาน
     'list_pending_commission_lines',
     // SQL ไฟล์ 33 (14/11): ทุกตัวเรียก private.require_app_session ก่อน · พนักงานเห็น/แจ้งได้เฉพาะของตัวเอง · รับเรื่องเฉพาะผู้ตรวจ
-    'erp_compare_data', 'erp_compare_report_me_wrong', 'erp_compare_ack', 'erp_compare_report_cancel'
+    'erp_compare_data', 'erp_compare_report_me_wrong', 'erp_compare_ack', 'erp_compare_report_cancel',
+    // SQL ไฟล์ 34 (14/11): ทุกตัวเรียก private.require_app_session + require_role (Admin) ก่อนทำงาน · ไม่คืนลิงก์/รหัสลับของชีต
+    'admin_sheet_mirror_status', 'admin_sheet_mirror_save', 'admin_sheet_mirror_retry', 'admin_sheet_mirror_test'
   ]);
   const positionRpcNames = [...source.matchAll(/_positionRpc\('([^']+)'/g)].map(match => match[1]);
   assert.ok(positionRpcNames.length > 0);

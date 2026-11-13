@@ -110,6 +110,7 @@ async function renderSettings(container) {
   setDraft = JSON.parse(JSON.stringify(appSettings));
   const tabs = [['pct', 'percent', '% ค่าคอม'], ['channels', 'megaphone', 'ช่องทาง'], ['chat', 'message-circle', 'ค่าคอมปิดแชท + แจ้งเตือน'], ['accounts', 'landmark', 'บัญชีรับเงินโอน']];
   if (currentUser.role === 'Admin') tabs.push(['period', 'lock', 'ปิดรอบค่าคอม']);
+  if (currentUser.role === 'Admin') tabs.push(['sheet', 'table', 'สำเนาเข้ากูเกิ้ลชีต']);   // (คุณออม 14/11, SQL ไฟล์ 34)
   if (!tabs.some(t => t[0] === setTab)) setTab = 'pct';
   container.innerHTML = `
     <div class="tab-bar">
@@ -133,6 +134,7 @@ function setRender() {
   else if (setTab === 'chat') body.innerHTML = setChatHtml();
   else if (setTab === 'accounts') { body.innerHTML = '<div class="glass-card"><div id="set-accounts"><div class="loading-placeholder"><div class="spinner"></div></div></div></div>'; setLoadAccounts(); }
   else if (setTab === 'period') { body.innerHTML = '<div class="glass-card" id="set-period"><div class="loading-placeholder"><div class="spinner"></div></div></div>'; setLoadPeriod(); }
+  else if (setTab === 'sheet') { body.innerHTML = '<div class="glass-card" id="set-sheet"><div class="loading-placeholder"><div class="spinner"></div></div></div>'; setLoadSheetMirror(); }
   lucide.createIcons();
 }
 
@@ -321,6 +323,114 @@ function setClosePeriod(end) {
     <div class="modal-footer"><button class="btn btn-ghost" onclick="closeModalDirect()">ยกเลิก</button>
     <button class="btn btn-primary" onclick="closeModalDirect();setDoClosePeriod('${end}')">ปิดรอบ</button></div></div>`);
 }
+// ── สำเนาเข้ากูเกิ้ลชีตเดิม (คุณออม 14/11, SQL ไฟล์ 34) — ผู้ดูแลระบบ ──
+// สวิตช์เริ่มต้น = ปิด · ลิงก์/รหัสลับของ Apps Script ตั้งที่ Supabase (Secrets ของ Edge Function sheet-mirror) ไม่ใช่ที่หน้านี้
+let setSheet = null;
+const setSmTime = t => { if (!t) return '-'; const d = new Date(t); return isNaN(d) ? '-' : d.toLocaleString('th-TH', { timeZone: 'Asia/Bangkok', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }); };
+const SET_SM_KIND = { sale: 'รายการขาย OPD', deposit: 'มัดจำ', daily: 'สรุปรายวัน' };
+const SET_SM_ACTION = { new: '', edit: ' (แก้ไข)', reverse: ' (ถอยรายการเดิม)', cancel: ' (ยกเลิก)' };
+async function setLoadSheetMirror() {
+  const box = document.getElementById('set-sheet');
+  if (!box) return;
+  try { setSheet = await DB.sheetMirrorStatusSupabase(); }
+  catch (e) { box.innerHTML = `<p style="color:var(--red-600);">โหลดไม่สำเร็จ: ${setEsc(e.hint || e.message || e)}</p>`; return; }
+  if (!setSheet) { box.innerHTML = '<p style="color:var(--gray-500);">ยังใช้ไม่ได้ — ต้องรัน SQL ไฟล์ 34 ก่อน</p>'; return; }
+  const s = setSheet, t = s.last_test;
+  const testText = !t ? 'ยังไม่เคยทดสอบ'
+    : t.status === 'ส่งแล้ว' ? `ผ่าน (${setSmTime(t.at)}) — ${t.note || ''}`
+    : t.status === 'รอส่ง' && !(Number(t.attempts) > 0) ? 'กำลังทดสอบ… กด "รีเฟรช" ในอีก 1–2 นาที'
+    : `ไม่ผ่าน — ${t.note || 'ยังไม่ได้รับคำตอบ'}`;
+  const testOk = t && t.status === 'ส่งแล้ว';
+  const labels = s.branch_labels || {};
+  const problems = Array.isArray(s.problems) ? s.problems : [];
+  box.innerHTML = `
+    <div class="section-title" style="margin-bottom:4px;">ส่งสำเนาเข้ากูเกิ้ลชีตเดิม</div>
+    <p style="font-size:.85rem;color:var(--gray-600);margin:0 0 12px;">ช่วงแรกหลังเปลี่ยนระบบ — ทุกรายการค่าคอม/ค่ามือที่พนักงานส่งใน C&S จะไปต่อท้ายในชีตเดิมด้วย
+      (รายการขาย OPD → แท็บ "การตอบแบบฟอร์ม" · มัดจำทางแชท → แท็บ "ตอบฟอร์ม CRM" · ยืนยันยอดรายวัน → แท็บ "Data")
+      ระบบส่งเบื้องหลังทุก 2 นาที ชีตมีปัญหาก็ไม่ทำให้การบันทึกของพนักงานช้าหรือล้ม · แก้ไข/ยกเลิก = ต่อแถวใหม่ ไม่ลบแถวเดิม</p>
+    <label class="rds-set-toggle"><input type="checkbox" id="set-sm-enabled" ${s.enabled ? 'checked' : ''} onchange="setSheetMirrorToggle(this.checked)" />
+      <span><b>ส่งสำเนาเข้ากูเกิ้ลชีตเดิม</b><br><small>${s.enabled ? 'เปิดอยู่ — รายการใหม่เข้าคิวส่งทุกครั้ง' : 'ปิดอยู่ — ไม่ส่งอะไร (รายการที่บันทึกระหว่างปิด จะไม่ถูกส่งย้อนหลัง)'}</small></span></label>
+    ${!s.url_ready ? `<div class="alert-box alert-warning" style="margin-top:10px;"><i data-lucide="alert-triangle"></i><span>ฐานข้อมูลยังไม่รู้ลิงก์ Edge Function (ตั้ง notify_dispatch_url / notify_dispatch_key ตามคู่มือแจ้งเตือนก่อน)</span></div>` : ''}
+    <div class="set-period-grid" style="margin-top:12px;">
+      <div><small>รอส่ง</small><b>${Number(s.pending) || 0}</b></div>
+      <div><small>กำลังลองใหม่</small><b style="color:${Number(s.retrying) ? 'var(--orange-600, #c2410c)' : 'inherit'};">${Number(s.retrying) || 0}</b></div>
+      <div><small>ส่งไม่สำเร็จ</small><b style="color:${Number(s.failed) ? 'var(--red-600)' : 'var(--green-600)'};">${Number(s.failed) || 0}</b></div>
+      <div><small>ส่งแล้ววันนี้</small><b>${Number(s.sent_today) || 0}</b></div>
+      <div><small>ส่งสำเร็จล่าสุด</small><b>${setSmTime(s.last_sent_at)}</b></div>
+    </div>
+    <div style="margin-top:14px;">
+      <div style="font-size:.85rem;"><b>ทดสอบการเชื่อมต่อ:</b> <span style="color:${testOk ? 'var(--green-600)' : 'var(--gray-600)'};">${setEsc(testText)}</span></div>
+      <p style="font-size:.78rem;color:var(--gray-500);margin:4px 0 8px;">ทดสอบ = ถาม Apps Script ว่าเจอแท็บและหัวคอลัมน์ไหม ไม่เขียนอะไรลงชีต (ทดสอบได้แม้สวิตช์ปิด)</p>
+      <button class="btn btn-ghost btn-sm" onclick="setSheetMirrorTest()"><i data-lucide="plug"></i> ทดสอบ</button>
+      <button class="btn btn-ghost btn-sm" onclick="setLoadSheetMirror()"><i data-lucide="refresh-cw"></i> รีเฟรช</button>
+    </div>
+    <div style="margin-top:16px;">
+      <div class="section-title" style="font-size:.95rem;margin-bottom:4px;">ชื่อร้าน/สาขาในแท็บ "การตอบแบบฟอร์ม"</div>
+      <p style="font-size:.78rem;color:var(--gray-500);margin:0 0 8px;">ต้องตรงกับที่แท็บสาขาในชีตใช้กรอง (เช่น ARANA แม่สอด / ALYN พิษณุโลก) · ว่าง = "ARANA ชื่อสาขา" · แท็บ CRM และ Data ใช้ชื่อสาขาเฉย ๆ</p>
+      ${(s.branches || []).map(b => `<div class="set-add-row" style="margin-bottom:6px;"><span style="min-width:90px;">${setEsc(b)}</span>
+        <input type="text" class="form-input" maxlength="60" data-sm-branch="${setEsc(b)}" value="${setEsc(labels[b] || '')}" placeholder="ARANA ${setEsc(b)}" /></div>`).join('')}
+      <div class="set-save-row"><button class="btn btn-primary btn-sm" id="set-sm-save" onclick="setSheetMirrorSave()"><i data-lucide="save"></i> บันทึกชื่อสาขา</button></div>
+    </div>
+    <div style="margin-top:16px;">
+      <div class="section-title" style="font-size:.95rem;margin-bottom:6px;">รายการที่ส่งไม่ผ่าน ${problems.length ? `<button class="btn btn-ghost btn-sm" style="margin-left:8px;" onclick="setSheetMirrorRetry(null)"><i data-lucide="rotate-cw"></i> ส่งใหม่ทั้งหมด</button>` : ''}</div>
+      ${problems.length ? `<div class="table-wrap"><table><thead><tr><th>รายการ</th><th>สถานะ</th><th>ลองแล้ว</th><th>สาเหตุ</th><th>ลองครั้งถัดไป</th><th></th></tr></thead><tbody>
+        ${problems.map(p => `<tr>
+          <td>${setEsc((SET_SM_KIND[p.kind] || p.kind) + (SET_SM_ACTION[p.action] || ''))}<br><small style="color:var(--gray-500);">${setEsc(p.label || '')}</small></td>
+          <td>${setEsc(p.status)}</td><td>${Number(p.attempts) || 0}</td>
+          <td style="max-width:280px;font-size:.8rem;">${setEsc(p.error || '-')}</td>
+          <td>${p.status === 'รอส่ง' ? setSmTime(p.next_try_at) : '-'}</td>
+          <td><button class="btn btn-ghost btn-sm" onclick="setSheetMirrorRetry('${setEsc(p.id)}')">ส่งใหม่</button></td></tr>`).join('')}
+      </tbody></table></div>` : '<p style="font-size:.85rem;color:var(--green-600);margin:0;">ไม่มีรายการค้าง</p>'}
+    </div>`;
+  lucide.createIcons();
+}
+function setSheetMirrorLabels() {
+  const out = {};
+  document.querySelectorAll('[data-sm-branch]').forEach(el => { const v = el.value.trim(); if (v) out[el.getAttribute('data-sm-branch')] = v; });
+  return out;
+}
+function setSheetMirrorToggle(on) {
+  if (!on) { setSheetMirrorDoSave(false); return; }
+  const t = setSheet && setSheet.last_test;
+  const tested = t && t.status === 'ส่งแล้ว';
+  openModal(`<div class="modal" style="max-width:440px;"><div class="modal-header"><h3 class="modal-title">เปิดส่งสำเนาเข้ากูเกิ้ลชีต</h3></div>
+    <div class="modal-body"><p style="margin:0;">ตั้งแต่ตอนนี้ ทุกรายการค่าคอม/ค่ามือที่พนักงานส่ง จะไปต่อท้ายในชีตเดิมด้วย (ไม่ส่งย้อนหลังรายการที่บันทึกไปแล้ว)</p>
+    ${tested ? '' : '<p style="margin:10px 0 0;color:var(--red-600);">ยังไม่เคยทดสอบผ่าน — แนะนำให้กด "ทดสอบ" ให้ผ่านก่อน (เปิดไปก่อนได้ รายการจะรอในคิวจนกว่าจะส่งได้)</p>'}</div>
+    <div class="modal-footer"><button class="btn btn-ghost" onclick="closeModalDirect();setLoadSheetMirror()">ยกเลิก</button>
+    <button class="btn btn-primary" onclick="closeModalDirect();setSheetMirrorDoSave(true)">เปิดส่ง</button></div></div>`);
+}
+async function setSheetMirrorDoSave(on) {
+  try {
+    await DB.sheetMirrorSaveSupabase(on, setSheetMirrorLabels());
+    Toast.show(on ? 'เปิดส่งสำเนาเข้ากูเกิ้ลชีตแล้ว ✓' : 'ปิดส่งสำเนาเข้ากูเกิ้ลชีตแล้ว', 'success');
+  } catch (e) { Toast.show('บันทึกไม่สำเร็จ: ' + (e.hint || e.message || e), 'error', 6000); }
+  setLoadSheetMirror();
+}
+async function setSheetMirrorSave() {
+  const btn = document.getElementById('set-sm-save');
+  if (btn) btn.disabled = true;
+  try {
+    await DB.sheetMirrorSaveSupabase(!!(setSheet && setSheet.enabled), setSheetMirrorLabels());
+    Toast.show('บันทึกชื่อสาขาแล้ว ✓ ใช้กับรายการที่ส่งครั้งถัดไป', 'success');
+    setLoadSheetMirror();
+  } catch (e) { Toast.show('บันทึกไม่สำเร็จ: ' + (e.hint || e.message || e), 'error', 6000); }
+  finally { if (btn) btn.disabled = false; }
+}
+async function setSheetMirrorRetry(id) {
+  try {
+    const n = await DB.sheetMirrorRetrySupabase(id);
+    Toast.show(`ส่งใหม่ ${Number(n) || 0} รายการ — ระบบส่งภายใน 1–2 นาที`, 'success');
+  } catch (e) { Toast.show('ส่งใหม่ไม่สำเร็จ: ' + (e.hint || e.message || e), 'error', 6000); }
+  setLoadSheetMirror();
+}
+async function setSheetMirrorTest() {
+  try {
+    await DB.sheetMirrorTestSupabase();
+    Toast.show('ส่งคำทดสอบแล้ว — กด "รีเฟรช" ในอีก 1–2 นาทีเพื่อดูผล', 'success', 5000);
+  } catch (e) { Toast.show('ทดสอบไม่สำเร็จ: ' + (e.hint || e.message || e), 'error', 6000); }
+  setLoadSheetMirror();
+}
+
 async function setDoClosePeriod(end) {
   try {
     await DB.closeCommissionPeriodSupabase(end);
