@@ -4,6 +4,9 @@
  * ร่างยังไม่ใช่รายการจริง (ไม่ตัดสต๊อก ไม่เข้าห้องตรวจสอบ) · อยู่ได้ 3 วันนับจากวันที่เริ่มร่าง (คุณออม 14/11, SQL ไฟล์ 30) · แถวร่างไฮไลต์สีเหลืองทุกที่
  * ส่งรายการจริงสำเร็จ → ร่างที่เปิดอยู่ถูกลบให้อัตโนมัติ
  * ต่อเข้ากับหน้าฟอร์มเดิมโดยครอบฟังก์ชันวาดหน้า (แบบเดียวกับ opd-layout.js) — ไม่แก้ตรรกะการบันทึกเดิม
+ * ลดการโหลด (คุณออม 14/11): รูปจากกล้องอัปโหลดครั้งเดียวตอนถ่าย ร่างเก็บแค่ที่อยู่รูป · ร่างอัตโนมัติบันทึกเมื่อหยุดพิมพ์ ~20 วินาที /
+ *   ออกจากหน้า / สลับแอป / ก่อนกดส่ง · ไม่มีอะไรเปลี่ยนไม่ส่ง · บันทึกอัตโนมัติแล้วไม่โหลดรายการร่างซ้ำ · ไม่ถามเซิร์ฟเวอร์ทุก 10 นาทีแล้ว
+ *   (โหลดใหม่เมื่อกลับมาที่แอปหลังห่างไป 10 นาที) · ร่างเก่าที่เก็บตัวรูปไว้ในร่าง ยังเปิดได้ตามเดิม
  */
 const DRAFT_KINDS = {
   opd: { label: 'OPD', route: 'opd', icon: 'clipboard-plus' },
@@ -21,6 +24,23 @@ const Drafts = {
   pending: null,   // { kind, payload } — รอเติมลงฟอร์มหลังวาดหน้าเสร็จ
   disabled: false, // ยังไม่ได้รัน SQL ไฟล์ 25
   _warnedAt: 0,
+  AUTO_MS: 20000,  // ร่างอัตโนมัติ: รอหยุดแก้ฟอร์ม 20 วินาที (คุณออม 14/11)
+  _autoFn: null, _autoTimer: null, _refreshedAt: 0,
+
+  // ตั้งเวลาบันทึกร่างอัตโนมัติ (แก้ฟอร์มซ้ำ = นับเวลาใหม่)
+  armAuto(fn) {
+    this._autoFn = fn;
+    clearTimeout(this._autoTimer);
+    this._autoTimer = setTimeout(() => this.flushAuto(), this.AUTO_MS);
+  },
+  disarmAuto() { clearTimeout(this._autoTimer); this._autoTimer = null; this._autoFn = null; },
+  // บันทึกที่ค้างอยู่ทันที (ออกจากหน้า / สลับแอป / ก่อนกดส่ง) — ไม่มีค้าง = ไม่ทำอะไร
+  flushAuto() {
+    const fn = this._autoFn;
+    this.disarmAuto();
+    if (!fn) return Promise.resolve();
+    try { return Promise.resolve(fn()).catch(() => {}); } catch (e) { return Promise.resolve(); }
+  },
 
   esc(v) { return String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); },
   time(v) { try { return new Date(v).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Bangkok' }); } catch (e) { return ''; } },
@@ -42,6 +62,7 @@ const Drafts = {
   async refresh() {
     if (this.disabled || typeof currentUser === 'undefined' || !currentUser) return;
     if (this._user !== currentUser.id) { this._user = currentUser.id; this._loginShown = false; } // เปลี่ยนคนเข้าสู่ระบบ → เตือนใหม่
+    this._refreshedAt = Date.now();
     try { this.list = await DB.listMyDraftsSupabase(); }
     catch (e) { if (this.missing(e)) this.disabled = true; this.list = []; }
     this.paint();
@@ -123,8 +144,11 @@ const Drafts = {
         if (auto) {
           this._loginShown = true; // ไม่เด้งหน้าต่าง "มีแบบร่างค้าง" ระหว่างกรอก
           this.autoNote(true);
-        } else Toast.show('บันทึกร่างแล้ว ✓ กลับมาทำต่อได้ภายใน 3 วัน (ยังไม่ส่งให้ผู้ตรวจ)', 'success', 5000);
-        await this.refresh();
+          this.upsertLocal(r.id, kind, title, payload);   // ไม่โหลดรายการร่างซ้ำทุกครั้งที่บันทึกอัตโนมัติ (คุณออม 14/11)
+        } else {
+          Toast.show('บันทึกร่างแล้ว ✓ กลับมาทำต่อได้ภายใน 3 วัน (ยังไม่ส่งให้ผู้ตรวจ)', 'success', 5000);
+          await this.refresh();
+        }
         return true;
       } catch (e) {
         if (this.missing(e)) { this.disabled = true; if (!auto) Toast.show('ยังเปิดใช้บันทึกร่างไม่ได้ (รอผู้ดูแลระบบอัปเดตฐานข้อมูล ไฟล์ 25)', 'warning', 5000); }
@@ -135,6 +159,14 @@ const Drafts = {
     })();
     this._auto = run.catch(() => false);
     return run;
+  },
+  // อัปเดตรายการร่างในเครื่อง (ไม่ถามเซิร์ฟเวอร์) หลังบันทึกร่างอัตโนมัติ (คุณออม 14/11)
+  upsertLocal(id, kind, title, payload) {
+    const old = this.list.find(d => d.id === id) || {};
+    const row = { ...old, id, kind, title, branch: payload.branch || old.branch, updated_at: new Date().toISOString(),
+      photo_count: Array.isArray(payload.photos) ? payload.photos.length : (old.photo_count || 0), thumbs: payload.thumbs || old.thumbs };
+    this.list = [row, ...this.list.filter(d => d.id !== id)];
+    this.paint();
   },
   // ข้อความเล็กใต้รูป: "บันทึกร่างอัตโนมัติแล้ว 14:05"
   autoNote(ok) {
@@ -152,6 +184,8 @@ const Drafts = {
     const out = [];
     for (const p of (list || []).slice(0, 4)) {
       const data = typeof p === 'string' ? p : p && p.data;
+      // รูปที่อัปโหลดแล้ว: เก็บที่อยู่รูป (หน้ารายการร่างแสดงรูปเล็กจาก Storage) (คุณออม 14/11)
+      if (p && typeof p === 'object' && typeof Photos !== 'undefined' && Photos.isMarker(p.ref)) { out.push(p.ref); continue; }
       if (!data || !/^data:image\//.test(data)) continue;
       const key = (p && p.id) || data.slice(-40);
       if (!this._thumbCache[key]) this._thumbCache[key] = typeof Photos !== 'undefined' ? await Photos.compress(data, 96, 0.6) : data;
@@ -160,13 +194,19 @@ const Drafts = {
     return out;
   },
   thumbsHtml(d) {
-    const t = Array.isArray(d && d.thumbs) ? d.thumbs.filter(x => /^data:image\//.test(String(x))) : [];
+    const t = Array.isArray(d && d.thumbs) ? d.thumbs.filter(x => /^(data:image\/|storage:)/.test(String(x))) : [];
     if (!t.length) return '';
-    return `<span class="rds-draft-thumbs">${t.map(x => `<img src="${this.esc(x)}" alt="" loading="lazy">`).join('')}</span>`;
+    // แตะรูป = ดูเต็มจอ ซูมได้ (คุณออม 14/11)
+    const key = 'draft-' + (d.id || '');
+    if (typeof StockCam !== 'undefined') StockCam._lists[key] = t;
+    return `<span class="rds-draft-thumbs">${t.map((x, i) => String(x).startsWith('storage:')
+      ? `<img data-photo="${this.esc(x)}" data-photo-thumb="1" alt="" loading="lazy" class="rds-zoomable" onclick="StockCam.viewList('${this.esc(key)}', ${i})">`
+      : `<img src="${this.esc(x)}" alt="" loading="lazy" class="rds-zoomable" onclick="StockCam.viewList('${this.esc(key)}', ${i})">`).join('')}</span>`;
   },
   // ลายเซ็นเนื้อหาร่าง (ไม่รวมตัวรูป ใช้ id รูปแทน) — ไม่มีอะไรเปลี่ยนก็ไม่ส่งซ้ำ
   sig(payload) {
-    try { return JSON.stringify(payload, (k, v) => (k === 'photos' && Array.isArray(v) ? v.map(p => (p && p.id) || String(p).length) : k === 'thumbs' ? undefined : v)); }
+    // รูปที่เพิ่งอัปโหลดเสร็จ (มี ref) นับว่าเปลี่ยน → ร่างถัดไปเก็บแค่ที่อยู่รูป (คุณออม 14/11)
+    try { return JSON.stringify(payload, (k, v) => (k === 'photos' && Array.isArray(v) ? v.map(p => ((p && p.id) || String(p).length) + (p && p.ref ? ':r' : '')) : k === 'thumbs' ? undefined : v)); }
     catch (e) { return ''; }
   },
   async open(id) {
@@ -203,8 +243,12 @@ const Drafts = {
     const out = [];
     for (const p of list || []) {
       const data = typeof p === 'string' ? p : p.data;
-      // รูปจากกล้องในระบบย่อ+ประทับข้อความแล้ว ไม่ต้องย่อซ้ำ (คุณออม 14/11)
-      if (p && p.cam) { out.push({ ...p }); continue; }
+      // รูปจากกล้องในระบบย่อ+ประทับข้อความแล้ว ไม่ต้องย่อซ้ำ · อัปโหลดแล้ว (มี ref) ไม่เก็บตัวรูปในร่าง (คุณออม 14/11)
+      if (p && typeof p === 'object' && (p.cam || p.ref || p.old)) {
+        const { _uploading, ...rest } = p;
+        if (rest.ref) delete rest.data;
+        out.push(rest); continue;
+      }
       out.push({ ...(typeof p === 'string' ? {} : p), data: typeof Photos !== 'undefined' ? await Photos.compress(data, Photos.FULL_SIDE, Photos.FULL_Q) : data });
     }
     return out;
@@ -276,12 +320,14 @@ async function invSaveDraft(auto) {
     if (!auto) Toast.show('ใส่รายการหรือแนบรูปอย่างน้อย 1 อย่างก่อนบันทึกร่าง', 'error');
     return;
   }
-  const title = (invTab === 'in'
+  const title = (Drafts.current && Drafts.current.correction && Drafts.current.correction.kind === invTab ? 'ขอแก้ไข · ' : '') + (invTab === 'in'
     ? [invPoNo || 'ไม่มี PO', n ? `${n} รายการ` : ''].filter(Boolean).join(' · ')
     : [rows[0] && rows[0].productName, rows.length > 1 ? `+${rows.length - 1} รายการ` : '', invTab === 'transfer' ? 'ไป ' + (document.getElementById('inv-to-branch')?.value || '?') : ''].filter(Boolean).join(' ') || 'ยังไม่ได้เลือกสินค้า')
     + (!n && invPhotos.length ? ' · มีแต่รูป' : '');
-  const raw = { branch: currentBranch, tab: invTab, fields: Drafts.fields(['inv-date', 'inv-to-branch', 'inv-source']),
-    rows: invRows, poNo: invPoNo, poRows: invPoRows, others: invOthers, photos: invPhotos };
+  // ร่างของคำขอแก้ไข (คุณออม 14/11): เก็บว่าแก้ใบไหน เปิดร่างกลับมาก็ยังเป็นคำขอแก้ไข
+  const fix = Drafts.current && Drafts.current.correction && Drafts.current.correction.kind === invTab ? Drafts.current.correction : null;
+  const raw = { branch: fix ? fix.branch : currentBranch, tab: invTab, fields: Drafts.fields(['inv-date', 'inv-to-branch', 'inv-source']),
+    rows: invRows, poNo: invPoNo, poRows: invPoRows, others: invOthers, photos: invPhotos, ...(fix ? { correction: fix } : {}) };
   const sig = Drafts.sig(raw);
   if (auto && Drafts._lastSig === INV_DRAFT_KIND[invTab] + sig && Drafts.current && Drafts.current.kind === INV_DRAFT_KIND[invTab]) return;
   await Drafts.save(INV_DRAFT_KIND[invTab], title, {
@@ -289,6 +335,7 @@ async function invSaveDraft(auto) {
   }, { auto, sig });
 }
 function invDraftRestore(d) {
+  if (d.correction && Drafts.current) Drafts.current.correction = d.correction;   // ร่างของคำขอแก้ไข (คุณออม 14/11)
   invRows = Array.isArray(d.rows) && d.rows.length ? d.rows : invRows;
   invPhotos = d.photos || [];
   invPoNo = d.poNo || ''; invPoRows = d.poRows || []; invOthers = d.others || [];
@@ -416,6 +463,8 @@ async function opdSaveDraftNew() {
     if (typeof orig !== 'function') return;
     DB[name] = async function (...args) {
       // รอร่างอัตโนมัติที่กำลังส่งอยู่ให้เสร็จก่อน แล้วหยุดร่างอัตโนมัติระหว่างส่งจริง (ไม่ให้ร่างกลับมาหลังส่งแล้ว) (คุณออม 14/11)
+      // ร่างที่ค้างบันทึก บันทึกก่อนส่ง (ส่งไม่ผ่านก็ยังมีร่างล่าสุด) (คุณออม 14/11)
+      if (Drafts._autoFn) await Drafts.flushAuto();
       Drafts.submitting = true;
       try {
         if (Drafts._auto) await Drafts._auto;
@@ -460,6 +509,24 @@ async function draftsRenderAudit(body) {
   lucide.createIcons();
 }
 
-// โหลดรายการร่างหลังเข้าสู่ระบบ + ทุก 10 นาที (เตือนหลัง 22:00)
+// โหลดรายการร่างหลังเข้าสู่ระบบ · ไม่ถามเซิร์ฟเวอร์ทุก 10 นาทีแล้ว (คุณออม 14/11):
+//  กลับมาที่แอปหลังห่างไป 10 นาที = โหลดใหม่ 1 ครั้ง · ทุก 10 นาทีแค่วาดป้าย/เตือนหลัง 22:00 จากข้อมูลในเครื่อง
 setTimeout(() => Drafts.refresh(), 2500);
-setInterval(() => Drafts.refresh(), 10 * 60e3);
+setInterval(() => { if (typeof document === 'undefined' || !document.hidden) Drafts.paint(); }, 10 * 60e3);
+if (typeof document !== 'undefined' && document.addEventListener) {
+  // สลับแอป / ปิดแท็บ → บันทึกร่างที่ค้างทันที · กลับมา → โหลดรายการร่างใหม่ถ้าห่างไปนาน
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) Drafts.flushAuto();
+    else if (Date.now() - Drafts._refreshedAt > 10 * 60e3) Drafts.refresh();
+  });
+  if (typeof window !== 'undefined' && window.addEventListener) {
+    window.addEventListener('pagehide', () => Drafts.flushAuto());
+    // เปลี่ยนหน้าในแอป → บันทึกร่างของหน้าเดิมก่อน (ครอบ navigate ของ app.js หลังโหลดครบ)
+    document.addEventListener('DOMContentLoaded', () => {
+      if (typeof navigate !== 'function' || navigate._draftWrapped) return;
+      const draftOrigNavigate = navigate;
+      navigate = function (...args) { if (Drafts._autoFn) Drafts.flushAuto(); return draftOrigNavigate.apply(this, args); };
+      navigate._draftWrapped = true;
+    });
+  }
+}

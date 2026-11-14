@@ -151,7 +151,7 @@ const StockCam = {
     const c = document.getElementById('scam-count');
     if (c) c.textContent = `${list.length}/${this.MAX_PHOTOS} รูป`;
     const s = document.getElementById('scam-strip');
-    if (s) s.innerHTML = list.map(p => `<img src="${this.esc(p.data)}" alt="" />`).join('');
+    if (s) s.innerHTML = list.map(p => `<img src="${this.esc(this.src(p))}" alt="" />`).join('');
     const b = document.getElementById('scam-shot');
     if (b) b.disabled = list.length >= this.MAX_PHOTOS;
   },
@@ -169,6 +169,7 @@ const StockCam = {
     const dup = this.findDup(p.hash, list);
     if (dup >= 0) p.dupLocal = true;
     this._o.onAdd(p);
+    this.upload(p, this._o.kind, this._o.branch, this._o.onUploaded);
     this._strip();
     const w = document.getElementById('scam-warn');
     if (dup >= 0) {
@@ -208,11 +209,134 @@ const StockCam = {
     inp.click();
   },
 
-  // รูปย่อในฟอร์ม (ลำดับ + ป้ายรูปซ้ำ + ปุ่มลบ) — onDel = ชื่อฟังก์ชันลบ เช่น 'invRemovePhoto'
-  thumbsHtml(list, onDel) {
+  // ── อัปโหลดรูปทันทีที่ถ่าย ครั้งเดียว (คุณออม 14/11) ──────────────
+  // ได้ "storage:..." กลับมา → เก็บไว้ที่ p.ref · ร่าง/การส่งจริงใช้ p.ref แทนตัวรูป (ไม่อัปโหลดซ้ำ ร่างเล็กลง)
+  // อัปโหลดไม่ได้ (เน็ตหลุด / ยังไม่ติดตั้ง Edge Function photos) → ใช้ตัวรูปแบบเดิม ตอนส่งจริงค่อยอัปโหลด
+  STORE_KIND: { out: 'out', in: 'in', transfer: 'transfer', receive: 'transfer-receive' },
+  src(p) { return typeof p === 'string' ? p : (p && (p.data || p.ref)) || ''; },
+  value(p) { return typeof p === 'string' ? p : (p && (p.ref || p.data)) || ''; },
+  async upload(p, kind, branch, onDone) {
+    if (!p || p.ref || !/^data:image\//.test(String(p.data || '')) || typeof Photos === 'undefined' || Photos._disabled || !Photos._call) return;
+    if (p._uploading) return p._uploading;
+    p._uploading = (async () => {
+      try {
+        const thumb = await Photos.compress(p.data, Photos.THUMB_SIDE, Photos.THUMB_Q);
+        const j = await Photos._call({ action: 'upload', kind: this.STORE_KIND[kind] || kind || 'out', branch: branch || '', images: [{ full: p.data, thumb }] });
+        const ref = j && Array.isArray(j.paths) ? j.paths[0] : null;
+        if (ref && Photos.isMarker(ref)) { p.ref = ref; if (typeof onDone === 'function') onDone(p); }
+      } catch (e) {
+        if (e && e.notInstalled) Photos._disabled = true;
+      } finally { delete p._uploading; }
+    })();
+    return p._uploading;
+  },
+  // ก่อนส่งจริง: รอรูปที่กำลังอัปโหลดอยู่ (ไม่เกิน 15 วินาที) แล้วคืนค่าที่จะส่ง (storage:... หรือตัวรูป)
+  async values(list) {
+    const busy = (list || []).map(p => p && p._uploading).filter(Boolean);
+    if (busy.length) await Promise.race([Promise.all(busy), new Promise(r => setTimeout(r, 15000))]);
+    return (list || []).map(p => this.value(p));
+  },
+  // ลิงก์รูปที่ส่งจริง (ใช้แชร์เข้ากลุ่ม LINE): รูปที่อัปโหลดตอนถ่ายแล้ว + รูปที่เพิ่งอัปโหลดตอนส่ง (Photos.lastStored เรียงตามลำดับ)
+  sentMarkers(values) {
+    const fresh = (typeof Photos !== 'undefined' && Array.isArray(Photos.lastStored)) ? Photos.lastStored.slice() : [];
+    return (values || []).map(v => (typeof Photos !== 'undefined' && Photos.isMarker(v)) ? v : fresh.shift()).filter(Boolean);
+  },
+
+  // ── ดูรูปเต็มจอ ซูมได้ (คุณออม 14/11) ─────────────────────────────
+  // แตะรูปย่อ → รูปเต็มจอ · 2 นิ้วถ่าง / ลูกกลิ้งเมาส์ / แตะ 2 ครั้ง = ซูม · ลากเพื่อเลื่อน · ปุ่ม/ปัดซ้ายขวา = รูปก่อน/ถัดไป
+  _lists: {},
+  _v: null,
+  viewList(key, i) { const l = this._lists[key]; if (l) this.view(l.map(p => this.src(p)), i); },
+  view(srcs, i) {
+    const list = (srcs || []).filter(Boolean);
+    if (!list.length) return;
+    this._v = { list, i: Math.max(0, Math.min(list.length - 1, Number(i) || 0)), z: 1, x: 0, y: 0, pts: new Map() };
+    document.getElementById('szoom')?.remove();
+    const el = document.createElement('div');
+    el.id = 'szoom'; el.className = 'szoom'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'ดูรูปเต็มจอ');
+    el.innerHTML = `<div class="szoom-top"><span id="szoom-count"></span>
+        <button type="button" class="szoom-btn" onclick="StockCam.zoomBy(1.6)" aria-label="ซูมเข้า">＋</button>
+        <button type="button" class="szoom-btn" onclick="StockCam.zoomBy(1/1.6)" aria-label="ซูมออก">－</button>
+        <button type="button" class="szoom-close" onclick="StockCam.viewClose()">ปิด</button></div>
+      <div class="szoom-stage" id="szoom-stage"><img id="szoom-img" alt="" draggable="false" /></div>
+      <button type="button" class="szoom-nav szoom-prev" onclick="StockCam.viewGo(-1)" aria-label="รูปก่อน">‹</button>
+      <button type="button" class="szoom-nav szoom-next" onclick="StockCam.viewGo(1)" aria-label="รูปถัดไป">›</button>`;
+    document.body.appendChild(el);
+    const st = el.querySelector('#szoom-stage');
+    st.addEventListener('wheel', e => { e.preventDefault(); this.zoomBy(e.deltaY < 0 ? 1.15 : 1 / 1.15); }, { passive: false });
+    st.addEventListener('dblclick', () => this.zoomBy(this._v.z > 1 ? 1 / this._v.z : 2.5));
+    st.addEventListener('pointerdown', e => this._pDown(e));
+    st.addEventListener('pointermove', e => this._pMove(e));
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach(t => st.addEventListener(t, e => this._pUp(e)));
+    this._key = e => { if (e.key === 'Escape') this.viewClose(); else if (e.key === 'ArrowRight') this.viewGo(1); else if (e.key === 'ArrowLeft') this.viewGo(-1); };
+    document.addEventListener('keydown', this._key);
+    this._viewPaint();
+  },
+  _viewPaint() {
+    const v = this._v; if (!v) return;
+    const img = document.getElementById('szoom-img');
+    if (img) {
+      img.removeAttribute('data-photo-done'); img.removeAttribute('data-photo');
+      img.src = v.list[v.i];
+    }
+    const c = document.getElementById('szoom-count'); if (c) c.textContent = `${v.i + 1}/${v.list.length}`;
+    document.querySelectorAll('.szoom-nav').forEach(b => { b.hidden = v.list.length < 2; });
+    v.z = 1; v.x = 0; v.y = 0; this._apply();
+  },
+  _apply() {
+    const v = this._v, img = document.getElementById('szoom-img');
+    if (v && img) img.style.transform = `translate(${v.x}px, ${v.y}px) scale(${v.z})`;
+  },
+  zoomBy(f) {
+    const v = this._v; if (!v) return;
+    v.z = Math.max(1, Math.min(6, v.z * f));
+    if (v.z === 1) { v.x = 0; v.y = 0; }
+    this._apply();
+  },
+  viewGo(d) { const v = this._v; if (!v || v.list.length < 2) return; v.i = (v.i + d + v.list.length) % v.list.length; this._viewPaint(); },
+  viewClose() {
+    document.getElementById('szoom')?.remove();
+    if (this._key) document.removeEventListener('keydown', this._key);
+    this._v = null; this._key = null;
+  },
+  _pDown(e) {
+    const v = this._v; if (!v) return;
+    try { e.currentTarget.setPointerCapture(e.pointerId); } catch (x) { /* บางเครื่องไม่รองรับ */ }
+    v.pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    v.start = { z: v.z, x: v.x, y: v.y, pts: new Map(v.pts), sx: e.clientX, sy: e.clientY, at: Date.now() };
+  },
+  _pMove(e) {
+    const v = this._v; if (!v || !v.pts.has(e.pointerId) || !v.start) return;
+    v.pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const s = v.start;
+    if (v.pts.size >= 2 && s.pts.size >= 2) {
+      const [a, b] = [...v.pts.values()], [a0, b0] = [...s.pts.values()];
+      const d = Math.hypot(a.x - b.x, a.y - b.y), d0 = Math.hypot(a0.x - b0.x, a0.y - b0.y) || 1;
+      v.z = Math.max(1, Math.min(6, s.z * d / d0));
+      if (v.z === 1) { v.x = 0; v.y = 0; }
+    } else if (v.z > 1) { v.x = s.x + (e.clientX - s.sx); v.y = s.y + (e.clientY - s.sy); }
+    this._apply();
+  },
+  _pUp(e) {
+    const v = this._v; if (!v || !v.pts.has(e.pointerId)) return;
+    const s = v.start;
+    // ปัดซ้าย/ขวา ตอนไม่ได้ซูม = เปลี่ยนรูป
+    if (s && v.pts.size === 1 && v.z === 1 && Date.now() - s.at < 600) {
+      const dx = e.clientX - s.sx;
+      if (Math.abs(dx) > 60 && Math.abs(e.clientY - s.sy) < 80) { v.pts.delete(e.pointerId); this.viewGo(dx < 0 ? 1 : -1); return; }
+    }
+    v.pts.delete(e.pointerId);
+    v.start = v.pts.size ? { z: v.z, x: v.x, y: v.y, pts: new Map(v.pts), sx: [...v.pts.values()][0].x, sy: [...v.pts.values()][0].y, at: Date.now() } : null;
+  },
+
+  // รูปย่อในฟอร์ม (ลำดับ + ป้ายรูปซ้ำ + ปุ่มลบ) — onDel = ชื่อฟังก์ชันลบ เช่น 'invRemovePhoto' · แตะรูป = ดูเต็มจอ ซูมได้ (คุณออม 14/11)
+  // onDel ว่าง = ดูอย่างเดียว ไม่มีปุ่มลบ · key = ชื่อชุดรูป (ค่าเริ่มต้น = onDel)
+  thumbsHtml(list, onDel, key) {
+    const k = key || onDel || 'list';
+    this._lists[k] = list || [];
     return (list || []).map((p, i) => `<div class="photo-thumb-wrap rds-thumb">
-      <img src="${this.esc(p.data)}" class="photo-thumb" alt="รูปที่ ${i + 1}" onerror="this.style.display='none'" />
-      <span class="rds-thumb-no">${i + 1}</span>${p.dupLocal ? '<span class="rds-thumb-dup">ซ้ำ</span>' : ''}
-      <button type="button" class="photo-thumb-del" aria-label="ลบรูปที่ ${i + 1}" onclick="${onDel}('${this.esc(p.id)}')">×</button></div>`).join('');
+      <img src="${this.esc(this.src(p))}" class="photo-thumb rds-zoomable" alt="รูปที่ ${i + 1}" onclick="StockCam.viewList('${this.esc(k)}', ${i})" onerror="this.style.display='none'" />
+      <span class="rds-thumb-no">${i + 1}</span>${p.dupLocal ? '<span class="rds-thumb-dup">ซ้ำ</span>' : ''}${p.old ? '<span class="rds-thumb-old">เดิม</span>' : ''}
+      ${onDel ? `<button type="button" class="photo-thumb-del" aria-label="ลบรูปที่ ${i + 1}" onclick="${onDel}('${this.esc(p.id)}')">×</button>` : ''}</div>`).join('');
   }
 };

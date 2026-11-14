@@ -122,6 +122,34 @@ async function push(sessionToken: string, requestId: string, op: string, note: s
   }
 }
 
+// อนุมัติคำขอแก้ไขใบสต๊อกที่ส่ง ERP แล้ว (คุณออม 14/11, SQL ไฟล์ 35):
+// ตรวจ → ERP ยกเลิกใบเดิม (ext_write_reverse) → ทำในระบบนี้ (คืนของ + ใบใหม่) → ส่งใบใหม่เข้า ERP ให้เอง
+// ERP ไม่ยอมยกเลิก = ไม่มีอะไรเปลี่ยนในระบบนี้ (stage "erp") · ใบใหม่ส่งไม่ผ่าน = ใบใหม่ค้าง "ส่งไม่สำเร็จ" กดส่งซ้ำได้
+async function correction(sessionToken: string, correctionId: string, note: string) {
+  if (!ERP_ANON || !ERP_WRITE_KEY) return json({ ok: false, error: "ยังไม่ได้ตั้ง Secret ERP_EXT_WRITE_KEY" }, 500);
+  const { data: prep, error } = await local.rpc("stock_correction_prepare", { p_session_token: sessionToken, p_id: correctionId });
+  if (error) return json({ ok: false, error: error.hint || error.message, stage: "check" });
+  if (prep.stage === "S2") {
+    try {
+      await erpRpc("ext_write_reverse", { p_key: ERP_WRITE_KEY, p_ext_ref: prep.ext_ref, p_reason: prep.reason, p_by_emp_code: prep.by_emp_code });
+    } catch (e) {
+      return json({ ok: false, error: String((e as Error).message || e), stage: "erp" });
+    }
+  } else {
+    return json({ ok: false, error: "ใบนี้ไม่ต้องยกเลิกใน ERP แล้ว กรุณารีเฟรชหน้าแล้วกดอนุมัติอีกครั้ง", stage: "check" });
+  }
+  const { data: fin, error: finErr } = await local.rpc("stock_correction_finish", { p_session_token: sessionToken, p_id: correctionId, p_note: note || null });
+  if (finErr) {
+    return json({ ok: false, error: "ยกเลิกใน ERP แล้ว แต่แก้ในระบบนี้ไม่สำเร็จ: " + (finErr.hint || finErr.message) + " — แจ้งผู้ดูแลระบบ", stage: "app" });
+  }
+  const sent: Record<string, unknown>[] = [];
+  for (const id of ((fin?.send || []) as string[])) {
+    const r = await push(sessionToken, id, "send", "");
+    sent.push({ request_id: id, ...(await r.json().catch(() => ({}))) });
+  }
+  return json({ ok: true, ...(fin || {}), sent });
+}
+
 // "ERP ผิด แจ้งหน้าร้านแก้" (คุณออม 14/11): บันทึกเรื่องในระบบนี้ก่อน → ส่งเข้า ERP (ext_cs_report_mismatch) → บันทึกผล
 // ส่งซ้ำใช้เลขเรื่องเดิม ERP ไม่สร้างเรื่องซ้ำ
 async function compareReport(sessionToken: string, payload: Record<string, unknown>) {
@@ -190,6 +218,12 @@ Deno.serve(async (req) => {
     const token = String(body.session_token || ""), requestId = String(body.request_id || ""), op = String(body.op || "send");
     if (!token || !requestId || !["send", "reverse", "revert"].includes(op)) return json({ ok: false, error: "ข้อมูลไม่ครบ" }, 400);
     return await push(token, requestId, op, String(body.note || ""));
+  }
+  // อนุมัติคำขอแก้ไขใบสต๊อกที่ส่ง ERP แล้ว (คุณออม 14/11, SQL ไฟล์ 35)
+  if (body.action === "correction") {
+    const token = String(body.session_token || ""), id = String(body.correction_id || "");
+    if (!token || !id) return json({ ok: false, error: "ข้อมูลไม่ครบ" }, 400);
+    return await correction(token, id, String(body.note || ""));
   }
 
   // ดึงข้อมูล: รหัสลับร่วมระหว่างฐานข้อมูล (private.app_config erp_pull_key) กับฟังก์ชันนี้ (Secret ERP_PULL_TOKEN)

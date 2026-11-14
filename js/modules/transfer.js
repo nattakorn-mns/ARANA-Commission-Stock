@@ -114,14 +114,14 @@ function trfOpenCamera() {
   if (typeof StockCam === 'undefined') { Toast.show('เปิดกล้องไม่ได้ กรุณารีเฟรชหน้า', 'error'); return; }
   StockCam.open({ kind: 'receive', branch: currentBranch, photos: () => trfPhotos,
     onAdd: p => { trfPhotos.push(p); trfRenderPhotos(); trfAutoSave(); },
+    onUploaded: () => trfAutoSave(),   // รูปอัปโหลดทันทีที่ถ่าย → ร่างเก็บแค่ที่อยู่รูป (คุณออม 14/11)
     onRemove: id => trfRemovePhoto(id) });
 }
 function trfRemovePhoto(id) { trfPhotos = trfPhotos.filter(x => x.id !== id); trfRenderPhotos(); trfAutoSave(); }
-let trfAutoTimer = null;
+// บันทึกร่างอัตโนมัติ: รอหยุดพิมพ์ ~20 วินาที / ออกจากหน้า / สลับแอป (คุณออม 14/11)
 function trfAutoSave() {
   if (typeof trfSaveDraft !== 'function' || typeof Drafts === 'undefined' || Drafts.disabled || !trfOpen) return;
-  clearTimeout(trfAutoTimer);
-  trfAutoTimer = setTimeout(() => trfSaveDraft(true), 3000);
+  Drafts.armAuto(() => trfSaveDraft(true));
 }
 async function trfHandlePhotos(e) {
   for (const f of Array.from(e.target.files || [])) trfPhotos.push({ id: 'tp_' + Date.now() + Math.random(), data: await fileToBase64(f) });
@@ -144,10 +144,13 @@ async function trfSubmit() {
   if (receiveDate > todayISO()) { Toast.show('วันที่รับต้องไม่เกินวันนี้', 'error'); return; }
   if (t.log_date && receiveDate < t.log_date) { Toast.show('วันที่รับต้องไม่ก่อนวันที่โอน', 'error'); return; }
   const btn = document.getElementById('trf-save'); if (btn) btn.disabled = true;
-  clearTimeout(trfAutoTimer);
+  if (typeof Drafts !== 'undefined' && Drafts.disarmAuto) Drafts.disarmAuto();
+  let images;
   try {
+    // รูปที่อัปโหลดตอนถ่ายแล้ว ส่งแค่ที่อยู่รูป (คุณออม 14/11)
+    images = typeof StockCam !== 'undefined' ? await StockCam.values(trfPhotos) : trfPhotos.map(p => p.data);
     await DB.receiveTransferSupabase(t.request_id, t.items.map(i => ({ product_code: i.product_code, qty: trfCounts[i.product_code] })),
-      trfPhotos.map(p => p.data), document.getElementById('trf-note')?.value || '',
+      images, document.getElementById('trf-note')?.value || '',
       { receiveDate, photoHashes: trfPhotos.map(p => p.hash || null) }); // (คุณออม 14/11, SQL ไฟล์ 31)
   } catch (e) {
     if (btn) btn.disabled = false;
@@ -157,7 +160,7 @@ async function trfSubmit() {
   await renderTransferReceive(getPage());
   // แชร์เข้ากลุ่ม LINE รับเข้า/รับโอน ของสาขา
   if (typeof stockShareOffer === 'function' && (typeof stockNoticeModeB !== 'function' || stockNoticeModeB())) stockShareOffer({ kind: 'receive', count: t.items.length, date: receiveDate, branch: currentBranch,
-    fromBranch: t.from_branch, markers: (typeof Photos !== 'undefined' && Photos.lastStored) || [], requestId: t.request_id });
+    fromBranch: t.from_branch, markers: typeof StockCam !== 'undefined' ? StockCam.sentMarkers(images) : ((typeof Photos !== 'undefined' && Photos.lastStored) || []), requestId: t.request_id });
 }
 
 // ── ต้นทาง: ใบโอนที่บัญชีส่งกลับให้แก้ (แสดงบนหน้า "เบิกโอนข้ามสาขา") ──

@@ -51,9 +51,23 @@ async function invSwitchTab(tab) {
   invRender();
 }
 
+// ขอแก้ไขใบที่อนุมัติแล้ว (คุณออม 14/11, SQL ไฟล์ 35): เปิดจาก "ใบของฉัน" → ⋯ → ขอแก้ไข
+// ฟอร์มเดิมกรอกไว้ให้ (ไม่เห็นยอดคงเหลือ) · กดส่ง = ส่งคำขอให้ผู้ตรวจ (ยังไม่ตัด/คืนของจนกว่าอนุมัติ)
+let invFix = null;
+function invFixCurrent() {
+  const cur = typeof Drafts !== 'undefined' ? Drafts.current : null;
+  const c = cur && cur.correction;
+  return c && c.kind === invTab && typeof StockFix !== 'undefined' ? c : null;
+}
+function invFixQuit() {
+  if (typeof Drafts !== 'undefined' && Drafts.current) { delete Drafts.current.correction; if (!Drafts.current.id) Drafts.current = null; }
+  invReset();
+}
+
 function invRender() {
   const body = document.getElementById('inv-body');
   if (!body) return;
+  invFix = invFixCurrent();
 
   const tabInfo = {
     out: { title: 'เบิกใช้วัสดุ/อุปกรณ์', color: 'orange', icon: 'package-minus', desc: 'บันทึกรายการที่ใช้กับลูกค้าวันนี้ กรุณาแนบรูปภาพประกอบ' },
@@ -83,9 +97,11 @@ function invRender() {
       </div>
       <div class="form-group">
         <label class="form-label">สาขาที่เบิก</label>
-        <input class="form-input" value="${currentBranch}" readonly />
+        <input class="form-input" value="${invEsc(invFix ? invFix.branch : currentBranch)}" readonly />
       </div>
     </div>
+    ${invFix ? `<div class="alert-box alert-warning sfx-form-note" style="margin-bottom:16px;"><i data-lucide="file-pen-line"></i><span><b>กำลังขอแก้ไขใบ${invEsc(StockFix.WORD[invTab] || '')}วันที่ ${formatDate(invFix.logDate)}</b> — แก้ให้ถูก แล้วถ่ายรูปใหม่อย่างน้อย 1 รูป กด "ส่งคำขอแก้ไข" · ยังไม่มีอะไรเปลี่ยนจนกว่าผู้ตรวจอนุมัติ
+      <button type="button" class="btn btn-ghost btn-sm" onclick="invFixQuit()">เลิกแก้ไข</button></span></div>` : ''}
 
     ${invTab === 'transfer' ? `
     <div class="form-group" style="margin-bottom:16px;">
@@ -125,7 +141,7 @@ function invRender() {
     <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:20px;padding-top:16px;border-top:1px solid var(--gray-100);">
       <button class="btn btn-ghost" onclick="invReset()"><i data-lucide="rotate-ccw"></i> ล้างฟอร์ม</button>
       <button class="btn btn-${info.color}" onclick="invSubmit()">
-        <i data-lucide="save"></i> บันทึก${invTab==='out'?'การเบิก':invTab==='in'?'การรับ':'การโอน'}
+        <i data-lucide="save"></i> ${invFix ? 'ส่งคำขอแก้ไข' : 'บันทึก' + (invTab==='out'?'การเบิก':invTab==='in'?'การรับ':'การโอน')}
       </button>
     </div>
   </div>`;
@@ -153,17 +169,18 @@ function invDateHint() {
 }
 function invOpenCamera() {
   if (typeof StockCam === 'undefined') { Toast.show('เปิดกล้องไม่ได้ กรุณารีเฟรชหน้า', 'error'); return; }
-  StockCam.open({ kind: invTab, branch: currentBranch, photos: () => invPhotos,
+  // รูปอัปโหลดทันทีที่ถ่าย (ครั้งเดียว) → ร่างเก็บแค่ที่อยู่รูป (คุณออม 14/11)
+  StockCam.open({ kind: invTab, branch: invFix ? invFix.branch : currentBranch, photos: () => invPhotos,
     onAdd: p => { invPhotos.push(p); invRenderPhotos(); invAutoSave(); },
+    onUploaded: () => invAutoSave(),
     onRemove: id => invRemovePhoto(id) });
 }
-let invAutoTimer = null;
+// บันทึกร่างอัตโนมัติ: รอให้หยุดพิมพ์ ~20 วินาที / ออกจากหน้า / สลับแอป แล้วค่อยบันทึก (ไม่มีอะไรเปลี่ยน = ไม่ส่ง) (คุณออม 14/11)
 function invAutoSave() {
   if (typeof invSaveDraft !== 'function' || typeof Drafts === 'undefined' || Drafts.disabled) return;
-  clearTimeout(invAutoTimer);
-  invAutoTimer = setTimeout(() => invSaveDraft(true), 3000);
+  Drafts.armAuto(() => invSaveDraft(true));
 }
-function invAutoStop() { clearTimeout(invAutoTimer); invAutoTimer = null; }
+function invAutoStop() { if (typeof Drafts !== 'undefined' && Drafts.disarmAuto) Drafts.disarmAuto(); }
 
 // ── รับของเข้าตาม PO (คุณออม 18/10) ─────────────────────────────
 // พนักงานเห็นแค่ชื่อสินค้าใน PO แล้วนับเอง (ไม่เห็นจำนวนที่สั่ง) — บัญชีเห็นจำนวนค้างรับตอนตรวจ
@@ -395,6 +412,27 @@ async function invSubmit(skipDupCheck) {
 
   const typeByTab = { out: 'OUT', in: 'IN', transfer: 'TRANSFER' };
   const defaultNoteByTab = { out: 'เบิกใช้', in: 'รับเข้าสต๊อก', transfer: `โอนไปสาขา ${toBranch}` };
+  // ขอแก้ไขใบที่อนุมัติแล้ว → ส่งเป็นคำขอให้ผู้ตรวจ ไม่ใช่ใบใหม่ (คุณออม 14/11, SQL ไฟล์ 35)
+  if (invFix) {
+    if (invTab === 'in' && receiving.others.length) { Toast.show('ของใช้อื่นๆ แก้ผ่านคำขอนี้ไม่ได้ — ลบออก แล้วแจ้งผู้ตรวจแยก', 'error', 6000); return; }
+    const oldSet = new Set(invFix.oldImages || []);
+    if (!invPhotos.some(p => !p.old && !oldSet.has(StockCam.value(p)))) { Toast.show('กรุณาถ่ายรูปใหม่อย่างน้อย 1 รูป (รูปตอนนี้)', 'error', 5000); return; }
+    const fix = invFix;
+    StockFix.askReason({
+      kind: invTab, action: 'edit', requestId: fix.requestId, branch: fix.branch, toBranch, date, photos: invPhotos,
+      lines: invTab === 'in' ? receiving.lines
+        : validRows.map(r => ({ product_code: r.productCode, qty: r.qty, note: r.note || defaultNoteByTab[invTab], lot_no: r.lotNo || null, expire_date: r.expireDate || null })),
+      onDone: async () => {
+        const id = typeof Drafts !== 'undefined' && Drafts.current ? Drafts.current.id : null;
+        if (typeof Drafts !== 'undefined') { Drafts.current = null; Drafts._lastSig = ''; }
+        if (id) { try { await DB.deleteStaffDraftSupabase(id); } catch (e) { /* หมดอายุเองเมื่อครบ 3 วัน */ } }
+        if (invTab === 'in') { invPoNo = ''; invPoRows = []; invOthers = []; await invLoadPos(); }
+        invReset();
+        if (typeof Drafts !== 'undefined') Drafts.refresh();
+      }
+    });
+    return;
+  }
   // แก้ใบเดิมที่ยังไม่ตรวจ (เปิดจาก "ใบของฉัน" → ขอแก้ไข): ยกเลิกใบเดิม + บันทึกใบนี้ในครั้งเดียว (คุณออม 14/11)
   const cur = typeof Drafts !== 'undefined' ? Drafts.current : null;
   const replaceRequest = cur && cur.replaceRequest && cur.kind === ({ out: 'stock_out', in: 'stock_in', transfer: 'stock_transfer' })[invTab] ? cur.replaceRequest : null;
@@ -423,6 +461,8 @@ async function invSubmit(skipDupCheck) {
 
   if (!invRequestId) invRequestId = invNewRequestId();
   try {
+    // รูปที่อัปโหลดตอนถ่ายแล้ว ส่งแค่ที่อยู่รูป (ไม่อัปโหลดซ้ำ) (คุณออม 14/11)
+    const images = typeof StockCam !== 'undefined' ? await StockCam.values(invPhotos) : invPhotos.map(p => p.data);
     const res = await DB.saveStockRequestSupabase({
       requestId: invRequestId,
       branch: currentBranch,
@@ -434,7 +474,7 @@ async function invSubmit(skipDupCheck) {
       supplier: null,
       lines: invTab === 'in' ? receiving.lines : validRows.map(r => ({ product_code: r.productCode, qty: r.qty, note: r.note || defaultNoteByTab[invTab] })),
       others: invTab === 'in' ? receiving.others : [],
-      images: invPhotos.map(p => p.data),
+      images,
       // ลายนิ้วมือรูป ไว้เทียบรูปซ้ำกับใบก่อน (คุณออม 14/11, SQL ไฟล์ 31)
       photoHashes: invPhotos.map(p => p.hash || null),
       replaceRequest
@@ -446,7 +486,8 @@ async function invSubmit(skipDupCheck) {
     // แชร์เข้ากลุ่ม LINE ของสาขา (เบิกใช้ / โอนออก / รับเข้า)
     // ปุ่มแชร์ทีละใบ = แบบ B (ปิดได้ในตั้งค่า) (คุณออม 14/11)
     const share = res && !res.duplicate && typeof stockShareOffer === 'function' && (typeof stockNoticeModeB !== 'function' || stockNoticeModeB())
-      ? { kind: invTab, count, date, branch: currentBranch, toBranch, poNo: invTab === 'in' ? invPoNo : null, markers: (typeof Photos !== 'undefined' && Photos.lastStored) || [], requestId: invRequestId } : null;
+      ? { kind: invTab, count, date, branch: currentBranch, toBranch, poNo: invTab === 'in' ? invPoNo : null,
+        markers: typeof StockCam !== 'undefined' ? StockCam.sentMarkers(images) : ((typeof Photos !== 'undefined' && Photos.lastStored) || []), requestId: invRequestId } : null;
     if (invTab === 'in') { invPoNo = ''; invPoRows = []; invOthers = []; await invLoadPos(); }
     invReset();
     if (share) stockShareOffer(share);

@@ -5,6 +5,7 @@
  *  - สรุปยอดของฉัน: มัดจำที่บัญชียังไม่ยืนยัน → แก้ไข · ยกเลิก
  *  - ห้องตรวจสอบ → "การแชร์เข้ากลุ่ม": ใบไหนกดแชร์แล้ว / ใครยังไม่แชร์
  *  - OPD: ปุ่มเหตุผลสำเร็จรูปตอนแก้ฐานค่าคอม · เตือนเมื่อลูกค้ามีบิลวันนี้แล้ว (ลืมพ่วง)
+ *  - ใบที่อนุมัติแล้ว: ⋯ → "ขอแก้ไข" / "ขอยกเลิกใบนี้" → รอผู้ตรวจอนุมัติ · "ยกเลิกคำขอแก้ไข" ได้ (คุณออม 14/11, SQL ไฟล์ 35 — js/stock-fix.js)
  */
 const MINE_KIND_ROUTE = { out: 'inventory-out', in: 'inventory-in', transfer: 'inventory-transfer', receive: 'inventory-receive' };
 const MINE_WORD = { out: 'เบิกใช้', in: 'รับเข้า', transfer: 'โอนออก', receive: 'รับโอน' };
@@ -25,7 +26,8 @@ function mineShare(id) {
 
 // แก้ไข = เปิดใบเดิมในฟอร์ม (แบบเดียวกับเปิดแบบร่าง) → กดบันทึก = ยกเลิกใบเดิม + บันทึกใบใหม่ในครั้งเดียว (คุณออม 14/11, SQL ไฟล์ 30)
 // resubmit = ใบที่ผู้ตรวจตีกลับ: เปิดเป็นใบใหม่ที่กรอกไว้ให้แล้ว ใบเดิมคงไว้ตามเดิม (คุณออม 14/11)
-function mineEdit(id, resubmit) {
+// correct = ใบที่อนุมัติแล้ว: เปิดฟอร์มเดิมเป็น "คำขอแก้ไข" (ไม่เห็นยอดคงเหลือ) กดส่ง = ส่งคำขอให้ผู้ตรวจ (คุณออม 14/11, SQL ไฟล์ 35)
+function mineEdit(id, resubmit, correct) {
   const r = mineRows.find(x => x.request_id === id && x.kind !== 'receive');
   if (!r) return;
   const uid = () => 'r_' + Date.now() + Math.random().toString(36).slice(2, 6);
@@ -34,10 +36,18 @@ function mineEdit(id, resubmit) {
     rows: r.kind === 'in' ? [] : (r.lines || []).map(l => ({ id: uid(), productCode: l.product_code, productName: l.product_name, unit: l.unit, qty: Number(l.qty), note: l.note || '' })),
     poNo: r.kind === 'in' ? (r.po_no || '') : '',
     poRows: r.kind === 'in' ? (r.lines || []).map(l => ({ sku: l.product_code, name: l.product_name, unit: l.unit, expiry: !!l.expire_date, qty: String(l.qty), expireDate: l.expire_date || '', note: l.note === 'รับเข้าสต๊อก' ? '' : (l.note || '') })) : [],
-    others: (r.others || []).map(o => ({ name: o.name, qty: String(o.qty), unit: o.unit || '', note: o.note || '' })),
-    photos: (r.images || []).map((m, i) => ({ id: 'ip_' + i + Date.now(), name: 'รูปเดิม', data: m }))
+    // คำขอแก้ไข: ของใช้อื่นๆ แก้ผ่านคำขอไม่ได้ (ผู้ตรวจตัดสินแยก)
+    others: correct ? [] : (r.others || []).map(o => ({ name: o.name, qty: String(o.qty), unit: o.unit || '', note: o.note || '' })),
+    photos: (r.images || []).map((m, i) => ({ id: 'ip_' + i + Date.now(), name: 'รูปเดิม', data: m, ...(correct ? { old: true } : {}) }))
   };
   const kind = INV_DRAFT_KIND[r.kind];
+  if (correct) {
+    Drafts.current = { id: null, kind, correction: { requestId: id, kind: r.kind, branch: r.branch, toBranch: r.to_branch || '', logDate: r.log_date, oldImages: r.images || [] } };
+    Drafts.pending = { kind, payload };
+    navigate(MINE_KIND_ROUTE[r.kind]);
+    setTimeout(() => Toast.show('เปิดใบเดิมมาแล้ว — แก้ให้ถูก ถ่ายรูปใหม่ แล้วกด "ส่งคำขอแก้ไข" (ยังไม่มีอะไรเปลี่ยนจนกว่าผู้ตรวจอนุมัติ)', 'info', 7000), 600);
+    return;
+  }
   Drafts.current = resubmit ? { id: null, kind } : { id: null, kind, replaceRequest: id };
   Drafts.pending = { kind, payload };
   navigate(MINE_KIND_ROUTE[r.kind]);
@@ -303,12 +313,14 @@ async function mineSumStockRender() {
           <td data-label="ประเภท"><span class="mine-kind kind-${r.kind}">${MINE_WORD[r.kind]}</span></td>
           <td data-label="รายการ">${names || '-'}${r.po_no ? ` <small>(${mineEsc(r.po_no)})</small>` : ''}</td>
           <td data-label="สาขา">${mineEsc(r.branch || '')}${r.to_branch ? ' → ' + mineEsc(r.to_branch) : ''}${r.from_branch ? ' ← ' + mineEsc(r.from_branch) : ''}</td>
-          <td data-label="สถานะ"><span class="badge ${r.cancelled ? '' : r.status === 'อนุมัติแล้ว' || r.status === 'รับครบ' ? 'badge-approved' : r.status === 'ตีกลับ' ? 'badge-rejected' : 'badge-waiting'}">${mineEsc(r.status || '-')}</span></td>
+          <td data-label="สถานะ"><span class="badge ${r.cancelled ? '' : r.status === 'อนุมัติแล้ว' || r.status === 'รับครบ' ? 'badge-approved' : r.status === 'ตีกลับ' ? 'badge-rejected' : 'badge-waiting'}">${mineEsc(r.status || '-')}</span>${typeof StockFix !== 'undefined' ? StockFix.mineBadge(r) : ''}</td>
           <td data-label="แชร์" class="sum-share-cell">${r.cancelled ? '' : r.shared ? '<span class="share-yes" title="แชร์แล้ว">✓</span>' : '<span class="share-no" title="ยังไม่แชร์">✗</span>'}</td>
           <td data-label="จัดการ">${rowMenu([
             ['eye', 'ดูรายการและรูป', `mineView('${r.request_id}','${r.kind}')`],
             !r.cancelled && ['send', 'แชร์เข้ากลุ่มอีกครั้ง', `mineShare('${r.request_id}')`],
             r.editable && ['pencil', 'ขอแก้ไข', `mineEdit('${r.request_id}')`],
+            // ใบที่อนุมัติแล้ว: ขอแก้ไข / ขอยกเลิก / ยกเลิกคำขอ (คุณออม 14/11, SQL ไฟล์ 35)
+            ...(typeof StockFix !== 'undefined' ? StockFix.mineMenu(r) : []),
             !r.cancelled && r.status === 'ตีกลับ' && r.kind !== 'receive' && ['rotate-ccw', 'แก้แล้วส่งใหม่', `mineResubmit('${r.request_id}')`],
             r.editable && ['x-circle', 'ยกเลิก', `mineAskCancel('stock','${r.request_id}')`, 'danger']])}</td></tr>`;
       }).join('')}</tbody></table></div></div>`
@@ -323,7 +335,9 @@ function mineView(id, kind) {
     <div class="modal-body"><div class="table-wrap"><table><thead><tr><th>สินค้า</th><th class="num">จำนวน</th><th>หน่วย</th></tr></thead>
       <tbody>${(r.lines || []).map(l => `<tr><td>${mineEsc(l.product_name)}</td><td class="num">${Number(l.qty)}</td><td>${mineEsc(l.unit || '')}</td></tr>`).join('')}
       ${(r.others || []).map(o => `<tr><td>${mineEsc(o.name)} <small>(อื่นๆ)</small></td><td class="num">${Number(o.qty)}</td><td>${mineEsc(o.unit || '')}</td></tr>`).join('')}</tbody></table></div>
-      <div class="photo-thumbnails" style="margin-top:10px;">${(r.images || []).map(m => `<img data-photo="${mineEsc(m)}" data-photo-thumb="1" class="photo-thumb" style="width:90px;height:90px;object-fit:cover;border-radius:8px;cursor:pointer;" onclick="Photos.open('${mineEsc(m)}')">`).join('')}</div></div></div>`);
+      ${typeof StockFix !== 'undefined' ? StockFix.mineNote(r) : ''}
+      <div class="photo-thumbnails" style="margin-top:10px;">${(r.images || []).map((m, i) => `<img data-photo="${mineEsc(m)}" data-photo-thumb="1" class="photo-thumb" style="width:90px;height:90px;object-fit:cover;border-radius:8px;cursor:pointer;" onclick="${typeof StockCam !== 'undefined' ? `StockCam.viewList('mine-view', ${i})` : `Photos.open('${mineEsc(m)}')`}">`).join('')}</div></div></div>`);
+  if (typeof StockCam !== 'undefined') StockCam._lists['mine-view'] = (r.images || []).slice();   // แตะรูป = ดูเต็มจอ ซูมได้ (คุณออม 14/11)
   lucide.createIcons();
 }
 
