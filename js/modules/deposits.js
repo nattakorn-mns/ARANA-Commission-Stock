@@ -8,6 +8,8 @@ let depositEvidence = [];
 async function renderDeposits(container) {
   depositEvidence = [];
   depKind = 'deposit';
+  // (คุณออม 14/11) โหมด "ขอแก้ไขมัดจำ" ใช้กับการเปิดหน้าครั้งแรกหลังกด "ขอแก้ไข" เท่านั้น (ล้างฟอร์ม/เปิดเมนูใหม่ = ฟอร์มมัดจำใหม่ตามปกติ)
+  if (depEditState && depEditState.fresh) { depEditState.fresh = false; setTimeout(depEditApply, 0); } else depEditState = null;
   container.innerHTML = '<div style="padding:24px;text-align:center;color:var(--gray-400);">กำลังโหลดข้อมูล...</div>';
   depositProgramsCache = currentUser.role === 'Frontdesk' ? await DB.getProgramsSupabase(currentBranch) : [];
 
@@ -182,6 +184,7 @@ function depRemoveEvidence(id) {
 }
 
 async function depSubmit() {
+  if (depEditState) return depSubmitEdit();   // (คุณออม 14/11) ขอแก้ไขมัดจำเดิม
   if (depKind === 'appt') return depSubmitAppointment();
   const customerName = document.getElementById('dep-customer')?.value.trim();
   const programCode = document.getElementById('dep-program')?.value;
@@ -226,4 +229,133 @@ async function depSubmit() {
     btn.disabled = false; btn.classList.remove('loading');
   }
 }
-
+// ---------- ขอแก้ไขมัดจำ (คุณออม 14/11) — SQL ไฟล์ 36 ----------
+// ผลงานของฉัน → ⋯ → "ขอแก้ไข" (หรือหน้าเทียบกับ ERP → "ฉันส่งผิดเอง") → เปิดฟอร์มมัดจำเดิมพร้อมข้อมูล
+// กดส่ง = แก้ไขมีผลทันที (ค่าคอมคิดใหม่ตามกติกา) แล้วรอผู้ตรวจอนุมัติ · ไม่อนุมัติ = ระบบคืนข้อมูลเดิมให้
+let depEditState = null;
+const depEditEsc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function depEditOpen(id, reasonPrefill) {
+  if (typeof rowMenuClose === 'function') rowMenuClose();
+  let d;
+  try { d = await DB.getMyDepositSupabase(id); }
+  catch (e) { Toast.show('เปิดมัดจำไม่สำเร็จ: ' + ((e && e.hint) || e.message || e), 'error', 5000); return; }
+  if (!d) { Toast.show('ไม่พบมัดจำนี้', 'error'); return; }
+  if (d.linked_bill_id) { Toast.show('มัดจำนี้เชื่อมกับบิล OPD แล้ว — แจ้งผู้ตรวจ/บัญชีให้แก้', 'warning', 6000); return; }
+  if (d.commission_status === 'ยกเลิก' || /^คืน/.test(d.payment_status || '')) { Toast.show('มัดจำนี้ยกเลิก/คืนเงินแล้ว แก้ไขไม่ได้', 'warning', 5000); return; }
+  depEditState = { id, d, reason: reasonPrefill || '', fresh: true };
+  // ไม่ให้แบบร่างเดิมมาเติมทับฟอร์มแก้ไข
+  if (typeof Drafts !== 'undefined' && Drafts) { Drafts.pending = null; if (Drafts.current && Drafts.current.kind === 'deposit') Drafts.current = null; }
+  navigate('deposit');
+}
+// รอให้ฟอร์ม (รวมส่วนที่หน้าจัดรูปแบบเติมทีหลัง) พร้อม แล้วเติมข้อมูลเดิม
+async function depEditApply() {
+  const st = depEditState; if (!st) return;
+  const d = st.d;
+  const ready = () => document.getElementById('deposit-preview-form') && document.getElementById('dep-customer');
+  for (let i = 0; i < 60 && !ready(); i++) await new Promise(r => setTimeout(r, 100));
+  if (!ready() || depEditState !== st) return;
+  const set = (id, v) => { const e = document.getElementById(id); if (e && v !== undefined && v !== null) e.value = v; };
+  // หัวฟอร์ม: บอกว่ากำลังแก้มัดจำเดิม · ซ่อนตัวเลือกนัดหมาย/ปุ่มร่าง
+  const form = document.getElementById('deposit-preview-form');
+  form.querySelector('.dep-kind-switch')?.setAttribute('hidden', '');
+  form.querySelector('[data-draft-card]')?.remove();
+  document.querySelector('[onclick="depSaveDraft()"]')?.remove();
+  const banner = document.createElement('div');
+  banner.className = 'alert-box alert-warning dep-edit-banner'; banner.style.marginBottom = '16px';
+  banner.innerHTML = `<i data-lucide="pencil"></i><span><b>กำลังขอแก้ไขมัดจำ ${depEditEsc(d.deposit_no || '')}</b> — แก้แล้วกด "ส่งคำขอแก้ไข" ข้อมูลใหม่มีผลทันที แล้วรอผู้ตรวจอนุมัติ (ถ้าไม่อนุมัติ ระบบคืนข้อมูลเดิมให้) · รูปหลักฐานเดิมยังอยู่ แนบเพิ่มได้ถ้าต้องการ</span>`;
+  form.prepend(banner);
+  const btn = document.getElementById('dep-submit-btn');
+  if (btn) btn.innerHTML = '<i data-lucide="send"></i> ส่งคำขอแก้ไข';
+  const resetBtn = btn?.parentElement?.querySelector('.btn-ghost');
+  if (resetBtn) { resetBtn.innerHTML = '<i data-lucide="x"></i> ยกเลิกการแก้ไข'; resetBtn.setAttribute('onclick', 'depEditCancel()'); }
+  document.querySelector('#dep-evidence-section .opd-section-head h3 .required')?.remove();
+  // เติมข้อมูลเดิม
+  set('dep-date', String(d.deposit_date || '').slice(0, 10));
+  const br = document.getElementById('dep-branch');
+  if (br && d.branch_name) {
+    if (![...br.options].some(o => o.value === d.branch_name)) br.insertAdjacentHTML('beforeend', `<option value="${depEditEsc(d.branch_name)}">${depEditEsc(d.branch_name)}</option>`);
+    br.value = d.branch_name;
+    await depBranchChanged(d.branch_name);
+  }
+  set('dep-customer', d.customer_name); set('dep-phone', d.customer_phone || ''); set('dep-hn', d.hn || '');
+  set('dep-account-name', d.channel_account_name || '');
+  const ch = document.getElementById('dep-channel');
+  if (ch && d.channel) { if (![...ch.options].some(o => o.value === d.channel)) ch.insertAdjacentHTML('beforeend', `<option>${depEditEsc(d.channel)}</option>`); ch.value = d.channel; }
+  const prog = document.getElementById('dep-program');
+  if (prog && d.program_name) {
+    let o = [...prog.options].find(x => x.text.trim() === String(d.program_name).trim());
+    if (!o) { prog.insertAdjacentHTML('beforeend', `<option value="__old__">${depEditEsc(d.program_name)}</option>`); o = prog.options[prog.options.length - 1]; }
+    prog.value = o.value;
+    if (typeof SelectSearch !== 'undefined' && SelectSearch.scan) SelectSearch.scan();
+  }
+  const sg = document.getElementById('dep-surgery'); if (sg) sg.checked = !!d.is_surgery;
+  set('dep-package-price', d.package_price || ''); set('dep-amount', d.deposit_amount || '');
+  set('dep-appointment-date', d.appointment_date ? String(d.appointment_date).slice(0, 10) : '');
+  set('dep-note', d.note || '');
+  // บัญชีรับโอน: รอรายการบัญชีโหลดเสร็จ · บัญชีเดิมที่ปิดใช้แล้วก็ยังเลือกได้
+  const pm = document.getElementById('dep-payment-method');
+  for (let i = 0; i < 50 && pm && /กำลังโหลด/.test((pm.options[0] && pm.options[0].text) || ''); i++) await new Promise(r => setTimeout(r, 100));
+  if (pm && d.payment_method) {
+    if (![...pm.options].some(o => o.value === d.payment_method)) pm.insertAdjacentHTML('beforeend', `<option value="${depEditEsc(d.payment_method)}">${depEditEsc(d.payment_method)}</option>`);
+    pm.value = d.payment_method;
+  }
+  depUpdateCommission();
+  lucide.createIcons();
+  if (typeof window !== 'undefined' && window.scrollTo) window.scrollTo(0, 0);
+}
+function depEditCancel() { depEditState = null; navigate('history'); }
+// ส่งคำขอแก้ไข: ขอเหตุผลก่อน (บังคับ)
+function depSubmitEdit() {
+  const val = id => (document.getElementById(id)?.value || '').trim();
+  if (!val('dep-branch')) { Toast.show('กรุณาเลือกสาขาที่ลูกค้าจะมาใช้บริการ', 'error'); return; }
+  if (!val('dep-customer') || !val('dep-program') || !val('dep-channel') || Number(val('dep-amount') || 0) <= 0 || !val('dep-payment-method')) {
+    Toast.show('กรุณากรอกข้อมูลที่มีเครื่องหมาย * ให้ครบ', 'error'); return;
+  }
+  openModal(`<div class="modal" style="max-width:520px;"><div class="modal-header"><h3 class="modal-title"><i data-lucide="pencil"></i>เหตุผลที่ขอแก้ไขมัดจำ</h3>
+    <button class="modal-close btn btn-ghost btn-icon btn-sm" onclick="closeModalDirect()"><i data-lucide="x"></i></button></div>
+    <div class="modal-body"><p style="margin:0 0 8px;font-size:.85rem;color:var(--gray-600);">ข้อมูลใหม่มีผลทันที แล้วรอผู้ตรวจอนุมัติ — ถ้าไม่อนุมัติ ระบบคืนข้อมูลเดิมให้</p>
+    <textarea id="dep-edit-reason" class="form-input" rows="3" placeholder="เช่น ใส่ยอดมัดจำผิด / เลือกสาขาผิด">${depEditEsc((depEditState && depEditState.reason) || '')}</textarea></div>
+    <div class="modal-footer"><button class="btn btn-ghost" onclick="closeModalDirect()">กลับไปแก้ต่อ</button>
+    <button class="btn btn-primary" id="dep-edit-send" onclick="depDoSubmitEdit()"><i data-lucide="send"></i> ส่งคำขอแก้ไข</button></div></div>`);
+  lucide.createIcons();
+  setTimeout(() => document.getElementById('dep-edit-reason')?.focus(), 50);
+}
+// ข้อผิดพลาดจากฐานข้อมูล → ภาษาง่าย ๆ
+function depEditErrorText(e) {
+  const m = String((e && (e.message || e.code)) || e || '');
+  if (/Could not find the function|PGRST202/.test(m)) return 'ยังไม่ได้ติดตั้งฐานข้อมูลรอบนี้ (SQL ไฟล์ 36)';
+  return (e && e.hint) || m || 'ไม่ทราบสาเหตุ';
+}
+// แปลงฟอร์มเป็นข้อมูลที่ส่งให้ฐานข้อมูล (แยกไว้ให้ทดสอบได้)
+function depEditPayload(fallbackProgram) {
+  const val = id => (document.getElementById(id)?.value || '').trim();
+  const progSel = document.getElementById('dep-program');
+  const progName = progSel && progSel.selectedIndex >= 0 && progSel.options[progSel.selectedIndex] ? progSel.options[progSel.selectedIndex].text.trim() : '';
+  return {
+    deposit_date: val('dep-date'), branch_name: val('dep-branch'), customer_name: val('dep-customer'), customer_phone: val('dep-phone'),
+    hn: val('dep-hn'), channel: val('dep-channel'), program_name: progName || fallbackProgram || '',
+    package_price: Number(val('dep-package-price') || 0), deposit_amount: Number(val('dep-amount') || 0),
+    payment_method: val('dep-payment-method'), appointment_date: val('dep-appointment-date') || null,
+    is_surgery: !!document.getElementById('dep-surgery')?.checked, note: val('dep-note')
+  };
+}
+async function depDoSubmitEdit() {
+  const st = depEditState; if (!st) return;
+  const reason = (document.getElementById('dep-edit-reason')?.value || '').trim();
+  if (!reason) { Toast.show('กรุณาระบุเหตุผลที่แก้ไข', 'error'); document.getElementById('dep-edit-reason')?.focus(); return; }
+  const payload = depEditPayload(st.d.program_name);
+  const btn = document.getElementById('dep-edit-send'); if (btn) btn.disabled = true;
+  try {
+    let images = depositEvidence.map(p => ({ name: p.name, data: p.data }));
+    if (images.length && typeof Photos !== 'undefined' && Photos.store) images = await Photos.store('deposit', payload.branch_name, images);
+    await DB.submitDepositEditSupabase(st.id, { ...payload, images }, reason);
+    closeModalDirect();
+    depEditState = null;
+    Toast.show('ส่งคำขอแก้ไขแล้ว ✓ ข้อมูลใหม่มีผลแล้ว รอผู้ตรวจอนุมัติ', 'success', 5000);
+    navigate('history');
+  } catch (e) {
+    console.error(e);
+    Toast.show('ส่งคำขอแก้ไขไม่สำเร็จ: ' + depEditErrorText(e), 'error', 6000);
+    if (btn) btn.disabled = false;
+  }
+}

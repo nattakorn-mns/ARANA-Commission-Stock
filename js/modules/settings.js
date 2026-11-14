@@ -323,33 +323,34 @@ function setClosePeriod(end) {
     <div class="modal-footer"><button class="btn btn-ghost" onclick="closeModalDirect()">ยกเลิก</button>
     <button class="btn btn-primary" onclick="closeModalDirect();setDoClosePeriod('${end}')">ปิดรอบ</button></div></div>`);
 }
-// ── สำเนาเข้ากูเกิ้ลชีตเดิม (คุณออม 14/11, SQL ไฟล์ 34) — ผู้ดูแลระบบ ──
-// สวิตช์เริ่มต้น = ปิด · ลิงก์/รหัสลับของ Apps Script ตั้งที่ Supabase (Secrets ของ Edge Function sheet-mirror) ไม่ใช่ที่หน้านี้
+// ── สำเนาเข้ากูเกิ้ลชีต (คุณออม 14/11 รอบ 2, SQL ไฟล์ 36) — ผู้ดูแลระบบ ──
+// เขียน 2 แท็บใหม่ของระบบในชีตเดิม (สคริปต์สร้างแท็บให้เอง): "จากระบบ C&S" · "ยืนยันยอดรายวัน C&S"
+// 1 รายการ = 1 แถว แก้ไข/ยกเลิก/อนุมัติ/ตีกลับ = เขียนทับแถวเดิม · สวิตช์เริ่มต้น = ปิด
+// ลิงก์/รหัสลับของ Apps Script ตั้งที่ Supabase (Secrets ของ Edge Function sheet-mirror) ไม่ใช่ที่หน้านี้
 let setSheet = null;
 const setSmTime = t => { if (!t) return '-'; const d = new Date(t); return isNaN(d) ? '-' : d.toLocaleString('th-TH', { timeZone: 'Asia/Bangkok', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }); };
-const SET_SM_KIND = { sale: 'รายการขาย OPD', deposit: 'มัดจำ', daily: 'สรุปรายวัน' };
-const SET_SM_ACTION = { new: '', edit: ' (แก้ไข)', reverse: ' (ถอยรายการเดิม)', cancel: ' (ยกเลิก)' };
+const SET_SM_KIND = { sale: 'รายการขาย OPD', fee: 'ค่ามือ', deposit: 'มัดจำ', daily: 'ยืนยันยอดรายวัน' };
 async function setLoadSheetMirror() {
   const box = document.getElementById('set-sheet');
   if (!box) return;
   try { setSheet = await DB.sheetMirrorStatusSupabase(); }
   catch (e) { box.innerHTML = `<p style="color:var(--red-600);">โหลดไม่สำเร็จ: ${setEsc(e.hint || e.message || e)}</p>`; return; }
-  if (!setSheet) { box.innerHTML = '<p style="color:var(--gray-500);">ยังใช้ไม่ได้ — ต้องรัน SQL ไฟล์ 34 ก่อน</p>'; return; }
+  if (!setSheet) { box.innerHTML = '<p style="color:var(--gray-500);">ยังใช้ไม่ได้ — ต้องรัน SQL ไฟล์ 34 และ 36 ก่อน</p>'; return; }
   const s = setSheet, t = s.last_test;
   const testText = !t ? 'ยังไม่เคยทดสอบ'
     : t.status === 'ส่งแล้ว' ? `ผ่าน (${setSmTime(t.at)}) — ${t.note || ''}`
     : t.status === 'รอส่ง' && !(Number(t.attempts) > 0) ? 'กำลังทดสอบ… กด "รีเฟรช" ในอีก 1–2 นาที'
     : `ไม่ผ่าน — ${t.note || 'ยังไม่ได้รับคำตอบ'}`;
   const testOk = t && t.status === 'ส่งแล้ว';
-  const labels = s.branch_labels || {};
   const problems = Array.isArray(s.problems) ? s.problems : [];
+  const tabs = Array.isArray(s.tabs) && s.tabs.length ? s.tabs : ['จากระบบ C&S', 'ยืนยันยอดรายวัน C&S'];
   box.innerHTML = `
-    <div class="section-title" style="margin-bottom:4px;">ส่งสำเนาเข้ากูเกิ้ลชีตเดิม</div>
-    <p style="font-size:.85rem;color:var(--gray-600);margin:0 0 12px;">ช่วงแรกหลังเปลี่ยนระบบ — ทุกรายการค่าคอม/ค่ามือที่พนักงานส่งใน C&S จะไปต่อท้ายในชีตเดิมด้วย
-      (รายการขาย OPD → แท็บ "การตอบแบบฟอร์ม" · มัดจำทางแชท → แท็บ "ตอบฟอร์ม CRM" · ยืนยันยอดรายวัน → แท็บ "Data")
-      ระบบส่งเบื้องหลังทุก 2 นาที ชีตมีปัญหาก็ไม่ทำให้การบันทึกของพนักงานช้าหรือล้ม · แก้ไข/ยกเลิก = ต่อแถวใหม่ ไม่ลบแถวเดิม</p>
+    <div class="section-title" style="margin-bottom:4px;">ส่งข้อมูลสำรองเข้ากูเกิ้ลชีต</div>
+    <p style="font-size:.85rem;color:var(--gray-600);margin:0 0 12px;">ทุกรายการค่าคอม/ค่ามือ/มัดจำที่พนักงานส่งใน C&S จะไปอยู่ในแท็บ "${setEsc(tabs[0])}" และการยืนยันยอดรายวันอยู่ในแท็บ "${setEsc(tabs[1])}"
+      (ระบบสร้างแท็บให้เอง ไม่แตะแท็บอื่นในชีต) · ส่งทันทีหลังพนักงานกดบันทึก · แก้ไข/ยกเลิก/อนุมัติ/ตีกลับ = เขียนทับแถวเดิม ดูที่ช่อง "สถานะ"
+      · ทุกคืน 00:05 ระบบส่งซ้ำรายการย้อนหลัง 35 วันให้ตรงกันเสมอ · ชีตมีปัญหาก็ไม่ทำให้การบันทึกของพนักงานช้าหรือล้ม</p>
     <label class="rds-set-toggle"><input type="checkbox" id="set-sm-enabled" ${s.enabled ? 'checked' : ''} onchange="setSheetMirrorToggle(this.checked)" />
-      <span><b>ส่งสำเนาเข้ากูเกิ้ลชีตเดิม</b><br><small>${s.enabled ? 'เปิดอยู่ — รายการใหม่เข้าคิวส่งทุกครั้ง' : 'ปิดอยู่ — ไม่ส่งอะไร (รายการที่บันทึกระหว่างปิด จะไม่ถูกส่งย้อนหลัง)'}</small></span></label>
+      <span><b>ส่งข้อมูลสำรองเข้ากูเกิ้ลชีต</b><br><small>${s.enabled ? 'เปิดอยู่ — รายการใหม่/ที่แก้ ส่งเข้าชีตทันที' : 'ปิดอยู่ — ไม่ส่งอะไร (เปิดเมื่อไหร่ ระบบส่งย้อนหลัง 35 วันให้)'}</small></span></label>
     ${!s.url_ready ? `<div class="alert-box alert-warning" style="margin-top:10px;"><i data-lucide="alert-triangle"></i><span>ฐานข้อมูลยังไม่รู้ลิงก์ Edge Function (ตั้ง notify_dispatch_url / notify_dispatch_key ตามคู่มือแจ้งเตือนก่อน)</span></div>` : ''}
     <div class="set-period-grid" style="margin-top:12px;">
       <div><small>รอส่ง</small><b>${Number(s.pending) || 0}</b></div>
@@ -360,22 +361,17 @@ async function setLoadSheetMirror() {
     </div>
     <div style="margin-top:14px;">
       <div style="font-size:.85rem;"><b>ทดสอบการเชื่อมต่อ:</b> <span style="color:${testOk ? 'var(--green-600)' : 'var(--gray-600)'};">${setEsc(testText)}</span></div>
-      <p style="font-size:.78rem;color:var(--gray-500);margin:4px 0 8px;">ทดสอบ = ถาม Apps Script ว่าเจอแท็บและหัวคอลัมน์ไหม ไม่เขียนอะไรลงชีต (ทดสอบได้แม้สวิตช์ปิด)</p>
+      <p style="font-size:.78rem;color:var(--gray-500);margin:4px 0 8px;">ทดสอบ = ถาม Apps Script ว่าเปิดชีตได้ไหม ไม่เขียนอะไรลงชีต (ทดสอบได้แม้สวิตช์ปิด)</p>
       <button class="btn btn-ghost btn-sm" onclick="setSheetMirrorTest()"><i data-lucide="plug"></i> ทดสอบ</button>
       <button class="btn btn-ghost btn-sm" onclick="setLoadSheetMirror()"><i data-lucide="refresh-cw"></i> รีเฟรช</button>
-    </div>
-    <div style="margin-top:16px;">
-      <div class="section-title" style="font-size:.95rem;margin-bottom:4px;">ชื่อร้าน/สาขาในแท็บ "การตอบแบบฟอร์ม"</div>
-      <p style="font-size:.78rem;color:var(--gray-500);margin:0 0 8px;">ต้องตรงกับที่แท็บสาขาในชีตใช้กรอง (เช่น ARANA แม่สอด / ALYN พิษณุโลก) · ว่าง = "ARANA ชื่อสาขา" · แท็บ CRM และ Data ใช้ชื่อสาขาเฉย ๆ</p>
-      ${(s.branches || []).map(b => `<div class="set-add-row" style="margin-bottom:6px;"><span style="min-width:90px;">${setEsc(b)}</span>
-        <input type="text" class="form-input" maxlength="60" data-sm-branch="${setEsc(b)}" value="${setEsc(labels[b] || '')}" placeholder="ARANA ${setEsc(b)}" /></div>`).join('')}
-      <div class="set-save-row"><button class="btn btn-primary btn-sm" id="set-sm-save" onclick="setSheetMirrorSave()"><i data-lucide="save"></i> บันทึกชื่อสาขา</button></div>
+      <button class="btn btn-primary btn-sm" id="set-sm-resync" onclick="setSheetMirrorResyncAll()" ${s.enabled ? '' : 'disabled title="เปิดสวิตช์ก่อน"'}><i data-lucide="upload-cloud"></i> ส่งข้อมูลสำรองทั้งหมดตอนนี้</button>
+      <p style="font-size:.78rem;color:var(--gray-500);margin:4px 0 0;">ส่งข้อมูลสำรองทั้งหมดตอนนี้ = ส่งซ้ำทุกรายการย้อนหลัง 35 วัน (เหมือนรอบ 00:05) — ใช้เมื่อเพิ่งแก้ชีต/ลบแถวในชีตไป · ส่งซ้ำกี่ครั้งก็ไม่เกิดแถวซ้ำ</p>
     </div>
     <div style="margin-top:16px;">
       <div class="section-title" style="font-size:.95rem;margin-bottom:6px;">รายการที่ส่งไม่ผ่าน ${problems.length ? `<button class="btn btn-ghost btn-sm" style="margin-left:8px;" onclick="setSheetMirrorRetry(null)"><i data-lucide="rotate-cw"></i> ส่งใหม่ทั้งหมด</button>` : ''}</div>
       ${problems.length ? `<div class="table-wrap"><table><thead><tr><th>รายการ</th><th>สถานะ</th><th>ลองแล้ว</th><th>สาเหตุ</th><th>ลองครั้งถัดไป</th><th></th></tr></thead><tbody>
         ${problems.map(p => `<tr>
-          <td>${setEsc((SET_SM_KIND[p.kind] || p.kind) + (SET_SM_ACTION[p.action] || ''))}<br><small style="color:var(--gray-500);">${setEsc(p.label || '')}</small></td>
+          <td>${setEsc(SET_SM_KIND[p.kind] || p.kind)}<br><small style="color:var(--gray-500);">${setEsc(p.label || '')}</small></td>
           <td>${setEsc(p.status)}</td><td>${Number(p.attempts) || 0}</td>
           <td style="max-width:280px;font-size:.8rem;">${setEsc(p.error || '-')}</td>
           <td>${p.status === 'รอส่ง' ? setSmTime(p.next_try_at) : '-'}</td>
@@ -384,37 +380,35 @@ async function setLoadSheetMirror() {
     </div>`;
   lucide.createIcons();
 }
-function setSheetMirrorLabels() {
-  const out = {};
-  document.querySelectorAll('[data-sm-branch]').forEach(el => { const v = el.value.trim(); if (v) out[el.getAttribute('data-sm-branch')] = v; });
-  return out;
-}
 function setSheetMirrorToggle(on) {
   if (!on) { setSheetMirrorDoSave(false); return; }
   const t = setSheet && setSheet.last_test;
   const tested = t && t.status === 'ส่งแล้ว';
-  openModal(`<div class="modal" style="max-width:440px;"><div class="modal-header"><h3 class="modal-title">เปิดส่งสำเนาเข้ากูเกิ้ลชีต</h3></div>
-    <div class="modal-body"><p style="margin:0;">ตั้งแต่ตอนนี้ ทุกรายการค่าคอม/ค่ามือที่พนักงานส่ง จะไปต่อท้ายในชีตเดิมด้วย (ไม่ส่งย้อนหลังรายการที่บันทึกไปแล้ว)</p>
+  openModal(`<div class="modal" style="max-width:440px;"><div class="modal-header"><h3 class="modal-title">เปิดส่งข้อมูลสำรองเข้ากูเกิ้ลชีต</h3></div>
+    <div class="modal-body"><p style="margin:0;">ตั้งแต่ตอนนี้ ทุกรายการค่าคอม/ค่ามือ/มัดจำ และการยืนยันยอดรายวัน จะส่งเข้าแท็บของระบบ C&S ในชีต — และระบบส่งรายการย้อนหลัง 35 วันให้ทันทีที่เปิด</p>
     ${tested ? '' : '<p style="margin:10px 0 0;color:var(--red-600);">ยังไม่เคยทดสอบผ่าน — แนะนำให้กด "ทดสอบ" ให้ผ่านก่อน (เปิดไปก่อนได้ รายการจะรอในคิวจนกว่าจะส่งได้)</p>'}</div>
     <div class="modal-footer"><button class="btn btn-ghost" onclick="closeModalDirect();setLoadSheetMirror()">ยกเลิก</button>
     <button class="btn btn-primary" onclick="closeModalDirect();setSheetMirrorDoSave(true)">เปิดส่ง</button></div></div>`);
 }
 async function setSheetMirrorDoSave(on) {
   try {
-    await DB.sheetMirrorSaveSupabase(on, setSheetMirrorLabels());
-    Toast.show(on ? 'เปิดส่งสำเนาเข้ากูเกิ้ลชีตแล้ว ✓' : 'ปิดส่งสำเนาเข้ากูเกิ้ลชีตแล้ว', 'success');
+    const r = await DB.sheetMirrorSaveSupabase(on, null);
+    const n = Number(r && r.queued) || 0;
+    Toast.show(on ? 'เปิดส่งข้อมูลสำรองแล้ว ✓' + (n ? ` กำลังส่งย้อนหลัง ${n} รายการ` : '') : 'ปิดส่งข้อมูลสำรองแล้ว', 'success', 5000);
   } catch (e) { Toast.show('บันทึกไม่สำเร็จ: ' + (e.hint || e.message || e), 'error', 6000); }
   setLoadSheetMirror();
 }
-async function setSheetMirrorSave() {
-  const btn = document.getElementById('set-sm-save');
+async function setSheetMirrorResyncAll() {
+  const btn = document.getElementById('set-sm-resync');
   if (btn) btn.disabled = true;
   try {
-    await DB.sheetMirrorSaveSupabase(!!(setSheet && setSheet.enabled), setSheetMirrorLabels());
-    Toast.show('บันทึกชื่อสาขาแล้ว ✓ ใช้กับรายการที่ส่งครั้งถัดไป', 'success');
-    setLoadSheetMirror();
-  } catch (e) { Toast.show('บันทึกไม่สำเร็จ: ' + (e.hint || e.message || e), 'error', 6000); }
-  finally { if (btn) btn.disabled = false; }
+    const n = await DB.sheetMirrorResyncAllSupabase();
+    Toast.show(`กำลังส่งข้อมูลสำรอง ${n.toLocaleString('th-TH')} รายการ — ระบบทยอยส่งภายในไม่กี่นาที กด "รีเฟรช" เพื่อดูความคืบหน้า`, 'success', 6000);
+  } catch (e) {
+    const m = String((e && e.message) || '');
+    Toast.show('ส่งไม่สำเร็จ: ' + (/Could not find the function|PGRST202/.test(m) ? 'ยังไม่ได้รัน SQL ไฟล์ 36' : (e.hint || m || e)), 'error', 6000);
+  }
+  setLoadSheetMirror();
 }
 async function setSheetMirrorRetry(id) {
   try {

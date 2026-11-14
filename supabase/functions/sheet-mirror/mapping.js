@@ -1,11 +1,11 @@
-// ส่งสำเนาเข้ากูเกิ้ลชีตเดิม (คุณออม 14/11, SQL ไฟล์ 34) — แปลง "เหตุการณ์" จากคิว เป็นแถวของชีตเดิม
+// ส่งข้อมูลสำรองเข้ากูเกิ้ลชีต — แท็บใหม่ของระบบ C&S (คุณออม 14/11 รอบ 2, SQL ไฟล์ 36)
+// เลิกเขียนแท็บเดิม (การตอบแบบฟอร์ม / ตอบฟอร์ม CRM / Data) ทั้งหมด → เขียน 2 แท็บใหม่ที่ระบบสร้างเอง
+//   "จากระบบ C&S"            : 1 แถวต่อ 1 รายการขาย · 1 แถวต่อค่ามือของพนักงาน 1 คนในบิล · 1 แถวต่อมัดจำ
+//                              คอลัมน์เดียวกับตารางคัดกรองค่าคอมของผู้ตรวจ + เลขอ้างอิง C&S + อัปเดตล่าสุด
+//   "ยืนยันยอดรายวัน C&S"     : 1 แถวต่อพนักงาน/สาขา/วัน
+// แถวในชีตตรงกับ "เลขอ้างอิง C&S" — ส่งซ้ำ/แก้ไข/อนุมัติ/ยกเลิก = เขียนทับแถวเดิม (ไม่ต่อแถวติดลบแบบเดิม)
 // ส่วนคำนวณล้วน ไม่แตะฐานข้อมูล/เครือข่าย → ทดสอบด้วย node ได้ (tests/sheet-mirror-1114.test.cjs)
 // ใช้ได้ทั้ง Edge Function (Deno: import "./mapping.js" แล้วอ่าน globalThis.SheetMirrorMap) และ node (require)
-//
-// ชื่อช่องในผลลัพธ์ = หัวคอลัมน์ของชีตเดิมแบบตัดอีโมจิ/ช่องว่างออก (Apps Script จับคู่กับหัวคอลัมน์จริงเอง)
-//   ชื่อที่ซ้ำในแท็บเดียว (เดือน/ปี มี 2 ชุด) ใช้ "เดือน#2" / "ปี#2" สำหรับชุดที่สอง
-// วันที่ส่งเป็น "YYYY-MM-DD" · เวลาเป็น ISO → Apps Script แปลงเป็นวันที่จริงตามเขตเวลาของชีต (ปี ค.ศ. แบบแถวเดิม)
-// ตัวเลขส่งเป็นตัวเลข (ไม่ใส่ลูกน้ำ)
 (function (root, factory) {
   const api = factory();
   if (typeof module === 'object' && module && module.exports) module.exports = api;
@@ -13,183 +13,134 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  const TH_MONTHS = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
-  const NOTE_EDIT_NEW = 'แก้ไข จาก C&S — รายการใหม่';
-  const NOTE_EDIT_OLD = 'แก้ไข จาก C&S — ยกเลิกรายการเดิม';
-  const NOTE_CANCEL = 'ยกเลิก จาก C&S';
-  const SOURCE_MARK = 'ระบบ C&S';   // ใส่ในช่องอีเมลพนักงาน ให้เห็นว่าแถวนี้มาจากระบบ ไม่ใช่ฟอร์ม
+  const TAB_MAIN = 'จากระบบ C&S';
+  const TAB_DAILY = 'ยืนยันยอดรายวัน C&S';
+  const KEY_COL = 'เลขอ้างอิง C&S';
+  const AT_COL = 'อัปเดตล่าสุด';
+  // คอลัมน์ = ตารางคัดกรองค่าคอมของผู้ตรวจ (js/modules/audit.js AUD_CM_COLS ไม่รวม รูป/OPD · จัดการ) + 2 ช่องท้าย
+  const COLS = ['วันที่', 'สาขา', 'พนักงาน', 'ชื่อลูกค้า', 'จองมาโปร', 'จองราคา', 'ค่ามือ', 'ประเภท', 'การชำระ', 'รายการ',
+    'ราคาเต็ม', 'ยอดที่ชำระ', 'ยอดที่ได้', '% ค่าคอม', 'ยอดเงินที่ได้', 'ช่องทาง', 'หมายเหตุ', 'สถานะ', KEY_COL, AT_COL];
+  const DAILY_COLS = ['วันที่', 'สาขา', 'พนักงาน', 'ค่ามือ', 'อัพเซลส์', 'ขายเพิ่ม', 'ขายสินค้า', 'รวม', 'สถานะ', 'ส่งครั้งที่', KEY_COL, AT_COL];
+  const STATUSES = ['รอตรวจ', 'อนุมัติแล้ว', 'ตีกลับ', 'ยกเลิก', 'แก้ไขแล้ว'];
+  const SALE_TYPE = { upsell: 'อัพเซลส์', crosssell: 'ขายเพิ่ม', product: 'ขายสินค้า' };
 
   const num = (v) => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
   const r2 = (n) => Math.round(num(n) * 100) / 100;
+  const has = (v) => v !== null && v !== undefined && v !== '';
+  const money = (v) => (has(v) && Number.isFinite(Number(v)) ? r2(v) : '');
   const txt = (v) => (v == null ? '' : String(v).replace(/\s+/g, ' ').trim());
   const isoDate = (v) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(v || '')); return m ? `${m[1]}-${m[2]}-${m[3]}` : ''; };
+  const baht = (n) => '฿' + r2(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const join = (parts) => parts.map(txt).filter((x) => x && x !== '-').join(' · ');
+  const status = (s) => (STATUSES.includes(s) ? s : 'รอตรวจ');
 
-  // ปี/เดือนแบบแถวเดิม: ปี = 2026 (ค.ศ.) · เดือน = "พ.ย. 2026" · เดือน (ชุดที่สอง) = "พ.ย."
-  function yearMonth(dateIso) {
-    const d = isoDate(dateIso);
-    if (!d) return { year: '', monthYear: '', month: '' };
-    const y = Number(d.slice(0, 4)), m = Number(d.slice(5, 7));
-    return { year: y, monthYear: `${TH_MONTHS[m - 1]} ${y}`, month: TH_MONTHS[m - 1] };
+  // การชำระ: เหมือนตารางผู้ตรวจ (audPayLabel) · "จ่ายเพิ่มจากมัดจำ" = "จ่ายส่วนที่เหลือ"
+  function payLabel(s) {
+    const t = txt(s && s.pay_type);
+    if (!t) return '';
+    if (t === 'แบ่งชำระ') { const n = txt(s.installment_no); return n ? `แบ่งชำระ งวดที่ ${n}` : 'แบ่งชำระ'; }
+    if (t === 'จ่ายเพิ่มจากมัดจำ') return 'จ่ายส่วนที่เหลือ';
+    return t;
+  }
+  // ยอดที่ได้ที่ระบบคำนวณ — สูตรเดียวกับ CommissionCheck.systemBase ใน js/db.js (หน้าเว็บ) · Edge Function อ่านไฟล์ในโฟลเดอร์ตัวเองเท่านั้นจึงคัดลอกมา
+  function systemBase(s) {
+    const type = txt(s && s.sale_type).toLowerCase();
+    const paid = num(s && s.amount_paid);
+    if (type === 'upsell' && txt(s.pay_type) !== 'จ่ายเพิ่มจากมัดจำ') return r2(Math.max(0, paid - num(s.old_price)));
+    return r2(paid);
+  }
+  function baseWarn(s) {
+    if (!has(s && s.commission_base)) return '';
+    const sys = systemBase(s);
+    return Math.abs(r2(s.commission_base) - sys) >= 0.005 ? `ไม่ตรงสูตร: ระบบคิด ${baht(sys)}` : '';
   }
 
-  // ชื่อพนักงานแบบฟอร์มเดิม = ชื่อเล่น (ไม่มีชื่อเล่น ใช้ชื่อจริงคำแรก)
-  function staffName(s) {
-    const nick = txt(s && s.staff_nick);
-    if (nick) return nick;
-    return txt(s && s.staff_name).split(' ')[0] || '';
-  }
+  function blankMain() { const o = {}; COLS.forEach((c) => { o[c] = ''; }); return o; }
 
-  // ร้าน/สาขาในแท็บการตอบแบบฟอร์ม: ตั้งได้ในหน้าตั้งค่า · ไม่ได้ตั้ง = "ARANA <สาขา>" (เหมือนข้อความ Telegram รูปแบบเดิม)
-  function shopLabel(branch, labels) {
-    const b = txt(branch);
-    const set = labels && typeof labels === 'object' ? txt(labels[b]) : '';
-    return set || (b ? 'ARANA ' + b : '');
-  }
-
-  function pctValue(p) {
-    if (p == null || p === '') return '';
-    const n = Number(p);
-    return Number.isFinite(n) ? n : '';
-  }
-
-  function noteFor(action, base, extra) {
-    const parts = [];
-    if (action === 'edit') parts.push(NOTE_EDIT_NEW);
-    else if (action === 'reverse') parts.push(NOTE_EDIT_OLD);
-    else if (action === 'cancel') parts.push(NOTE_CANCEL);
-    if (txt(extra)) parts.push(txt(extra));
-    const b = txt(base);
-    if (b && b !== '-') parts.push(b);
-    return parts.join(' · ');
-  }
-  // แถวยกเลิก/ถอยรายการเดิม: ยอดเงินติดลบ ให้ผลรวมในชีตถูกต้องโดยไม่ต้องลบแถวเดิม
-  const signOf = (action) => (action === 'cancel' || action === 'reverse' ? -1 : 1);
-  const money = (v, sign) => { const n = r2(v); return n === 0 ? 0 : r2(n * sign); };
-
-  // ---------- 1) รายการขายจากบิล OPD → แท็บ "การตอบแบบฟอร์ม" (1 รายการขาย = 1 แถว เหมือนข้อความ Telegram ทีละรายการ) ----------
-  // ใช้กติกาเดียวกับ private.sale_vars (SQL ไฟล์ 23) ที่ส่งเข้า Telegram อยู่แล้ว
-  function saleRow(s, action, extraNote, labels) {
-    const sign = signOf(action);
+  // 1) รายการขายในบิล OPD
+  function saleRow(s) {
+    const type = txt(s.sale_type).toLowerCase();
+    const isUp = type === 'upsell';
     const old = txt(s.old_program_name);
-    const oldName = old && old.toLowerCase() !== 'walkin' ? old : '';
-    const part = txt(s.pay_type || 'จ่ายเต็ม') !== 'จ่ายเต็ม';
-    const t = s.sale_type;
-    const ym = yearMonth(s.bill_date);
-    const v = {
-      'ปี': ym.year, 'เดือน': ym.monthYear,
-      'ประทับเวลา': s.created_at || '',
-      'ที่อยู่อีเมล': SOURCE_MARK,
-      'วันที่': isoDate(s.bill_date),
-      'สาขา': shopLabel(s.branch, labels),
-      'ชื่อพนักงาน': staffName(s),
-      'ชื่อลูกค้า': txt(s.customer_name),
-      'จองมาโปร': oldName,
-      'จองราคา': oldName && num(s.old_price) > 0 ? r2(s.old_price) : '',
-      'อัพเพิ่ม': t === 'upsell' ? txt(s.new_program_name) : '',
-      'อัพเพิ่มราคา': t === 'upsell' ? money(s.new_price, sign) : '',
-      'ขายเพิ่ม': t === 'crosssell' ? txt(s.new_program_name) : '',
-      'ขายเพิ่มราคา': t === 'crosssell' ? money(s.new_price, sign) : '',
-      'แบ่งจ่าย/มัดจำ': part ? [txt(s.pay_type), txt(s.installment_no)].filter(Boolean).join(' ') : '',
-      'ยอดแบ่งจ่าย/มัดจำ': part ? money(s.amount_paid, sign) : '',
-      'ขายสินค้า': t === 'product' ? txt(s.new_program_name) : '',
-      'สินค้าราคา': t === 'product' ? money(s.new_price, sign) : '',
-      'ยอดรวมที่ได้': money(s.amount_paid, sign),
-      'หมายเหตุ': noteFor(action, s.commission_note, extraNote),
-      'เปอร์เซ็นต์ค่าคอม': pctValue(s.commission_pct),
-      'ช่องทาง': txt(s.customer_source),
-      'เดือน#2': ym.month, 'ปี#2': ym.year,
-    };
+    const v = blankMain();
+    Object.assign(v, {
+      'วันที่': isoDate(s.date), 'สาขา': txt(s.branch), 'พนักงาน': txt(s.staff), 'ชื่อลูกค้า': txt(s.customer),
+      'จองมาโปร': isUp ? (old.toLowerCase() === 'walkin' ? 'Walk-in' : old) : '',
+      'จองราคา': isUp ? money(s.old_price) : '',
+      'ประเภท': SALE_TYPE[type] || type, 'การชำระ': payLabel(s), 'รายการ': txt(s.new_program_name),
+      'ราคาเต็ม': money(s.new_price), 'ยอดที่ชำระ': money(s.amount_paid), 'ยอดที่ได้': money(s.commission_base),
+      '% ค่าคอม': money(s.commission_pct), 'ยอดเงินที่ได้': money(s.commission_amt), 'ช่องทาง': txt(s.customer_source),
+      'หมายเหตุ': join([s.commission_note, baseWarn(s)]), 'สถานะ': status(s.status),
+    });
     return v;
   }
 
-  // ---------- 2) มัดจำ ----------
-  // ปิดจากแชท (แอดมิน/CRM) → แท็บ "ตอบฟอร์ม CRM" · หน้าร้าน → แท็บ "การตอบแบบฟอร์ม" ช่องแบ่งจ่าย/มัดจำ
-  const isChatCloser = (role) => role === 'แอดมิน' || role === 'CRM';
-
-  function depositCrmRow(d, action, extraNote) {
-    const sign = signOf(action);
-    return {
-      'ประทับเวลา': d.created_at || '',
-      'ที่อยู่อีเมล': SOURCE_MARK,
-      'วันที่': isoDate(d.deposit_date),
-      'สาขา': txt(d.branch),
-      'จองจาก': txt(d.channel),
-      'ชื่อพนักงาน': staffName(d),
-      'ชื่อลูกค้า': txt(d.customer_name),
-      'ประเภท': 'มัดจำ',
-      'จองโปร': txt(d.program_name),
-      'โปรราคาเต็ม': num(d.package_price) > 0 ? r2(d.package_price) : '',
-      'ยอดที่ชำระ': money(d.deposit_amount, sign),
-      'หมายเหตุ': noteFor(action, [txt(d.deposit_no), txt(d.note)].filter(x => x && x !== '-').join(' '), extraNote),
-      'เปอร์เซ็นต์ค่าคอม': pctValue(d.commission_pct),
-      'ค่าคอมที่ได้': money(d.commission_amt, sign),
-    };
+  // 2) ค่ามือ (รวมของพนักงาน 1 คนในบิล — ตารางผู้ตรวจแสดงในช่อง "ค่ามือ")
+  function feeRow(s) {
+    const v = blankMain();
+    Object.assign(v, {
+      'วันที่': isoDate(s.date), 'สาขา': txt(s.branch), 'พนักงาน': txt(s.staff), 'ชื่อลูกค้า': txt(s.customer),
+      'ค่ามือ': money(s.fee), 'ประเภท': 'ค่ามือ', 'รายการ': txt(s.programs), 'ช่องทาง': txt(s.customer_source), 'สถานะ': status(s.status),
+    });
+    return v;
   }
 
-  function depositStoreRow(d, action, extraNote, labels) {
-    const sign = signOf(action);
-    const ym = yearMonth(d.deposit_date);
-    return {
-      'ปี': ym.year, 'เดือน': ym.monthYear,
-      'ประทับเวลา': d.created_at || '',
-      'ที่อยู่อีเมล': SOURCE_MARK,
-      'วันที่': isoDate(d.deposit_date),
-      'สาขา': shopLabel(d.branch, labels),
-      'ชื่อพนักงาน': staffName(d),
-      'ชื่อลูกค้า': txt(d.customer_name),
-      'จองมาโปร': '', 'จองราคา': '',
-      'แบ่งจ่าย/มัดจำ': ['มัดจำ', txt(d.program_name)].filter(Boolean).join(' '),
-      'ยอดแบ่งจ่าย/มัดจำ': money(d.deposit_amount, sign),
-      'ยอดรวมที่ได้': money(d.deposit_amount, sign),
-      'หมายเหตุ': noteFor(action, [txt(d.deposit_no), txt(d.note)].filter(x => x && x !== '-').join(' '), extraNote),
-      'เปอร์เซ็นต์ค่าคอม': pctValue(d.commission_pct),
-      'ช่องทาง': txt(d.channel),
-      'เดือน#2': ym.month, 'ปี#2': ym.year,
-    };
+  // 3) มัดจำ (มัดจำทางแชท / มัดจำ CRM / มัดจำหน้าร้าน)
+  function depositType(role) { return role === 'CRM' ? 'มัดจำ CRM' : role === 'แอดมิน' ? 'มัดจำทางแชท' : 'มัดจำหน้าร้าน'; }
+  function depositRow(d) {
+    const v = blankMain();
+    Object.assign(v, {
+      'วันที่': isoDate(d.date), 'สาขา': txt(d.branch), 'พนักงาน': txt(d.staff), 'ชื่อลูกค้า': txt(d.customer),
+      'ประเภท': depositType(d.closer_role), 'การชำระ': txt(d.payment_method), 'รายการ': txt(d.program_name),
+      'ราคาเต็ม': num(d.package_price) > 0 ? r2(d.package_price) : '', 'ยอดที่ชำระ': money(d.deposit_amount),
+      'ยอดที่ได้': money(has(d.rule_base) ? d.rule_base : d.deposit_amount), '% ค่าคอม': money(d.commission_pct),
+      'ยอดเงินที่ได้': money(d.commission_amt), 'ช่องทาง': txt(d.channel),
+      'หมายเหตุ': join([d.deposit_no, d.note, d.edit_reason ? 'ขอแก้ไข: ' + d.edit_reason : '']), 'สถานะ': status(d.status),
+    });
+    return v;
   }
 
-  // ---------- 3) ยืนยันยอดสรุปรายวัน → แท็บ "Data" (1 แถวต่อการกดยืนยัน เหมือนฟอร์มรายวันเดิมที่ส่งวันละครั้ง) ----------
+  // 4) ยืนยันยอดรายวัน
   function dailyRow(t) {
+    const fee = r2(t.fee), up = r2(t.upsell), cr = r2(t.cross), pr = r2(t.product);
     return {
-      'ประทับเวลา': t.at || '',
-      'วันที่': isoDate(t.for_date),
-      'ชื่อพนักงาน': staffName(t),
-      'สาขา': txt(t.branch),
-      'ค่ามือ': r2(t.fee), 'อัพเซลล์': r2(t.upsell), 'ขายเพิ่ม': r2(t.cross), 'ขายของ': r2(t.product),
+      'วันที่': isoDate(t.date), 'สาขา': txt(t.branch), 'พนักงาน': txt(t.staff),
+      'ค่ามือ': fee, 'อัพเซลส์': up, 'ขายเพิ่ม': cr, 'ขายสินค้า': pr, 'รวม': r2(fee + up + cr + pr),
+      'สถานะ': txt(t.status) || 'ส่งแล้ว', 'ส่งครั้งที่': num(t.times) || 1,
     };
   }
 
-  // เหตุการณ์ 1 รายการ → แถว [{ key, target, values }]  (key = กันซ้ำในชีต)
-  function rowsForEvent(ev, settings) {
-    const s = (ev && ev.snapshot) || {};
-    const labels = settings && settings.branch_labels;
-    const action = ev.action || 'new';
-    const key = String(ev.event_key || ev.id || '');
+  // เหตุการณ์จากคิว 1 รายการ → แถว [{ key, target, values, partial }]
+  //   snapshot = สถานะปัจจุบันของรายการ (ฐานข้อมูลคำนวณตอนส่ง) · ไม่มี snapshot = รายการถูกลบ → เปลี่ยนสถานะเป็น "ยกเลิก" อย่างเดียว
+  function rowsForEvent(ev) {
+    const key = String((ev && (ev.event_key || ev.id)) || '');
     if (!key) throw new Error('NO_KEY');
-    if (ev.source_kind === 'test') return [{ key, target: 'test', values: {} }];
-    if (ev.source_kind === 'sale') return [{ key, target: 'upsell', values: saleRow(s, action, ev.note, labels) }];
-    if (ev.source_kind === 'deposit') {
-      return isChatCloser(s.closer_role)
-        ? [{ key, target: 'crm', values: depositCrmRow(s, action, ev.note) }]
-        : [{ key, target: 'upsell', values: depositStoreRow(s, action, ev.note, labels) }];
-    }
-    if (ev.source_kind === 'daily') return [{ key, target: 'daily', values: dailyRow(s) }];
-    throw new Error('UNKNOWN_KIND ' + ev.source_kind);
+    const kind = ev.source_kind;
+    if (kind === 'test') return [{ key, target: 'test', values: {} }];
+    if (!['sale', 'fee', 'deposit', 'daily'].includes(kind)) throw new Error('UNKNOWN_KIND ' + kind);
+    const s = ev.snapshot && typeof ev.snapshot === 'object' ? ev.snapshot : null;
+    const target = kind === 'daily' ? 'cs_daily' : 'cs';
+    const at = (s && s.at) || ev.at || '';
+    if (!s || !s.kind) return [{ key, target, partial: true, values: { 'สถานะ': 'ยกเลิก', [KEY_COL]: key, [AT_COL]: at } }];
+    const values = kind === 'sale' ? saleRow(s) : kind === 'fee' ? feeRow(s) : kind === 'deposit' ? depositRow(s) : dailyRow(s);
+    values[KEY_COL] = key;
+    values[AT_COL] = at;
+    return [{ key, target, values }];
   }
 
-  // ผลจาก Apps Script → สถานะของเหตุการณ์ (สำเร็จเมื่อทุกแถวสำเร็จ · แถวที่เคยเขียนแล้ว = สำเร็จ)
+  // ผลจาก Apps Script → สถานะของเหตุการณ์ (สำเร็จเมื่อทุกแถวสำเร็จ)
   function eventOutcome(rows, results) {
-    const byKey = new Map((Array.isArray(results) ? results : []).map(r => [String(r && r.key), r]));
+    const byKey = new Map((Array.isArray(results) ? results : []).map((r) => [String(r && r.key), r]));
     const errs = [], notes = [];
     for (const row of rows) {
       const r = byKey.get(row.key);
       if (!r) { errs.push(row.key + ': ไม่มีผลตอบกลับ'); continue; }
       if (!r.ok) { errs.push(String(r.error || 'เขียนไม่สำเร็จ')); continue; }
-      notes.push(r.dup ? 'เคยเขียนแล้ว แถว ' + (r.row || '?') : r.info ? String(r.info) : 'แถว ' + (r.row || '?'));
+      notes.push(r.info ? String(r.info) : (r.updated ? 'แก้แถว ' : 'แถวใหม่ ') + (r.row || '?'));
     }
     return errs.length ? { ok: false, error: errs.join(' | ').slice(0, 500) } : { ok: true, note: notes.join(', ').slice(0, 300) };
   }
 
-  return { rowsForEvent, eventOutcome, saleRow, depositCrmRow, depositStoreRow, dailyRow, yearMonth, staffName, shopLabel,
-           NOTE_EDIT_NEW, NOTE_EDIT_OLD, NOTE_CANCEL, SOURCE_MARK };
+  return { TAB_MAIN, TAB_DAILY, KEY_COL, AT_COL, COLS, DAILY_COLS, STATUSES, rowsForEvent, eventOutcome,
+           saleRow, feeRow, depositRow, dailyRow, payLabel, systemBase, baseWarn, depositType };
 });

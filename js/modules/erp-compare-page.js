@@ -218,7 +218,9 @@ function cmpOpenReport(idx, kind) {
   const title = erpWrong ? (it.status === 'cs_only' ? 'แจ้งหน้าร้านให้ลงใน ERP' : 'ERP ผิด แจ้งหน้าร้านแก้') : 'ฉันส่งผิดเอง แจ้งผู้ตรวจ';
   const hint = erpWrong
     ? 'ส่งไปที่เมนู "ค่าคอมที่พนักงานแจ้งว่าไม่ตรง" ใน ERP ให้คนที่คีย์รายการนี้แก้ · สถานะจะกลับมาที่หน้านี้'
-    : 'ผู้ตรวจจะเห็นเรื่องนี้' + (it.cs[0] && it.cs[0].bill_id ? ' และระบบส่ง "ขอแก้ไขบิล" แบบเดิมให้ด้วย — อนุมัติแล้วกดแก้บิลได้' : '');
+    : cmpOwnDepositId(it)   // (คุณออม 14/11) มัดจำของตัวเอง → เปิดฟอร์มขอแก้ไขมัดจำต่อให้เลย
+      ? 'ผู้ตรวจจะเห็นเรื่องนี้ แล้วระบบเปิดฟอร์มมัดจำเดิมให้แก้ต่อ — แก้แล้วส่ง ข้อมูลใหม่มีผลทันที รอผู้ตรวจอนุมัติ'
+      : 'ผู้ตรวจจะเห็นเรื่องนี้' + (it.cs[0] && it.cs[0].bill_id ? ' และระบบส่ง "ขอแก้ไขบิล" แบบเดิมให้ด้วย — อนุมัติแล้วกดแก้บิลได้' : '');
   openModal(`<div class="modal"><div class="modal-header"><h3 class="modal-title">${cmpEsc(title)}</h3></div>
     <div class="modal-body">
       <p style="font-size:13.5px;margin:0 0 8px;">${cmpDay(it.date)} · ${cmpEsc(it.customer_name || it.hn)} · ${cmpEsc(it.fee_kind)} — ที่ส่ง ${cmpMoney(it.csAmount)} / ใน ERP ${cmpMoney(it.erpAmount)}</p>
@@ -228,6 +230,12 @@ function cmpOpenReport(idx, kind) {
     </div>
     <div class="modal-footer"><button class="btn btn-ghost" onclick="closeModalDirect()">ยกเลิก</button>
       <button class="btn btn-primary" id="cmp-send" onclick="cmpSendReport(${idx},'${erpWrong ? 'erp_wrong' : 'me_wrong'}')">ส่งเรื่อง</button></div></div>`);
+}
+
+// (คุณออม 14/11) รายการนี้เป็นมัดจำที่ตัวเองบันทึก → เลขมัดจำ (ไม่ใช่ = null)
+function cmpOwnDepositId(it) {
+  const c0 = (it && it.cs && it.cs[0]) || {};
+  return c0.deposit_id && it.staff_user_id === ((cmpState.data || {}).me || {}).id ? c0.deposit_id : null;
 }
 
 function cmpReportPayload(it, note) {
@@ -263,6 +271,9 @@ async function cmpSendReport(idx, kind) {
       payload.edit_request_ok = editOk;
       await DB.erpCompareMeWrongSupabase(payload);
       Toast.show(editOk === false ? 'แจ้งผู้ตรวจแล้ว (คำขอแก้ไขบิลส่งไม่ได้ อาจมีคำขอค้างอยู่)' : 'แจ้งผู้ตรวจแล้ว', 'success', 4000);
+      // (คุณออม 14/11) มัดจำของตัวเอง: เปิดฟอร์มขอแก้ไขมัดจำ พร้อมเหตุผลที่พิมพ์ไว้
+      const depId = cmpOwnDepositId(it);
+      if (depId && typeof depEditOpen === 'function') { closeModalDirect(); depEditOpen(depId, '[เทียบกับ ERP] ' + note); return; }
     }
     closeModalDirect();
   } catch (e) {

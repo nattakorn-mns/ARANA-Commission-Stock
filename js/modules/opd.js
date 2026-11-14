@@ -770,6 +770,7 @@ function opdBuildSaleCard(s) {
           <input type="number" class="form-input" id="sale-base-${s.id}" value="${s.commissionBase}"
             style="font-weight:700;color:var(--burgundy-700);${s.commissionBaseManual ? 'background:hsl(38,100%,97%);border-color:hsl(38,80%,60%);' : 'background:var(--gray-50);'}"
             oninput="opdSaleBaseManual('${s.id}',this.value)" />
+          <div id="sale-basewarn-${s.id}" class="opd-base-warn" style="color:var(--red-600,#dc2626);font-size:0.76rem;font-weight:700;margin-top:4px;${opdBaseWarnText(s) ? '' : 'display:none;'}">${opdBaseWarnText(s)}</div>
         </div>
         <div class="form-group">
           <label class="form-label">% ค่าคอม</label>
@@ -782,9 +783,9 @@ function opdBuildSaleCard(s) {
         </div>
       </div>
 
-      ${s.commissionBaseManual ? `
+      ${s.commissionBaseManual || opdBaseWarnText(s) ? `
       <div class="form-group" style="margin-bottom:10px;">
-        <label class="form-label" style="color:var(--amber-700);">หมายเหตุถึง HR (เหตุผลที่แก้ฐานคิดค่าคอม)</label>
+        <label class="form-label" style="color:var(--amber-700);">หมายเหตุถึง HR (เหตุผลที่แก้ฐานคิดค่าคอม) <span class="required">*</span></label>
         <input type="text" class="form-input" id="sale-note-${s.id}"
           value="${s.commissionNote||''}" placeholder="ระบุเหตุผล..."
           oninput="opdSaleTextInput('${s.id}','commissionNote',this.value)"
@@ -917,6 +918,24 @@ function opdUpdateSaleResult(s) {
   const resultEl = document.getElementById(`sale-result-${s.id}`);
   if (baseEl && !s.commissionBaseManual) baseEl.value = s.commissionBase;
   if (resultEl) resultEl.textContent = `฿${formatCurrency(s.commissionAmt)}`;
+  opdPaintBaseWarn(s);
+}
+
+// ยอดที่ได้ไม่ตรงสูตร (คุณออม 14/11): ยอดที่พนักงานยืนยันคือยอดที่เก็บและแสดงทุกที่ (ไม่คำนวณใหม่)
+// แต่ถ้าต่างจากที่ระบบคิด → ข้อความสีแดงใต้ช่อง + ต้องใส่หมายเหตุถึง HR ก่อนบันทึก
+function opdBaseWarnText(s) {
+  return (typeof CommissionCheck !== 'undefined' && s) ? CommissionCheck.fieldText(s) : '';
+}
+function opdPaintBaseWarn(s) {
+  const el = document.getElementById(`sale-basewarn-${s.id}`);
+  if (!el) return;
+  const t = opdBaseWarnText(s);
+  el.textContent = t;
+  el.style.display = t ? '' : 'none';
+}
+// รายการขายที่ยอดที่ได้ไม่ตรงสูตรแต่ยังไม่ใส่เหตุผล (ใช้ตอนกดบันทึก ทั้งบิลใหม่และแก้ไขบิล)
+function opdSalesMissingReason(sales) {
+  return (sales || []).filter(s => opdBaseWarnText(s) && !String(s.commissionNote || '').trim());
 }
 
 function opdRemoveSale(id) {
@@ -1131,6 +1150,17 @@ async function opdSubmit() {
     Toast.show('⚠️ มีรายการค่ามือ — กรุณาเพิ่มรายการเบิกยา/วัสดุอย่างน้อย 1 รายการ', 'error', 5000);
     const suppliesBody = document.getElementById('supplies-body');
     if (suppliesBody) suppliesBody.classList.remove('collapsed');
+    return;
+  }
+
+  // ยอดที่ได้ไม่ตรงสูตร → ต้องมีเหตุผลในหมายเหตุถึง HR (คุณออม 14/11)
+  const noReason = opdSalesMissingReason(saleRows);
+  if (noReason.length) {
+    Toast.show('ยอดที่ได้ไม่ตรงกับที่ระบบคำนวณ — กรุณาใส่เหตุผลในหมายเหตุถึง HR ก่อนบันทึก', 'error', 6000);
+    const salesBody = document.getElementById('sales-body');
+    if (salesBody) salesBody.classList.remove('collapsed');
+    const note = document.getElementById('sale-note-' + noReason[0].id);
+    if (note) note.focus();
     return;
   }
 

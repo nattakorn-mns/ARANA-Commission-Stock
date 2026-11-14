@@ -187,6 +187,14 @@ const run = (csLines, erpRows, from = '2026-10-26', to = '2026-11-25', reports =
     assert.deepEqual(p.ctx.DB.calls[0], ['cancel', 'R9']);
   });
 
+  // (คุณออม 14/11 รอบ 2) รายการ C&S ที่ตีกลับ/ยกเลิก ไม่นับในการเทียบ (ฐานข้อมูลตัดแล้ว หน้าเว็บกันอีกชั้น) · ความคลาดเคลื่อนยังเป็น 0.01
+  await check('ตีกลับ/ยกเลิก ไม่นับ · รอตรวจ/อนุมัติแล้ว นับ · ต่าง 0.01 = ตรง', () => {
+    const lines = C.explodeCs([cs({ status: 'ตีกลับ' }), cs({ status: 'ยกเลิก ' }), cs({ status: 'รอตรวจสอบ' }), cs({ status: 'อนุมัติแล้ว' }), cs({})]);
+    assert.equal(lines.length, 3);
+    const r = run([cs({ amount: 100.01 })], [erp([hand(100)])]);
+    assert.equal(r.items.filter(x => x.status === 'match').length, 1);
+  });
+
   for (const r of results) console.log(r.status, r.name, r.detail ? '\n   ' + r.detail : '');
   const f = results.filter(r => r.status === 'FAIL').length;
   console.log(`\n${results.length - f} PASS / ${f} FAIL`);

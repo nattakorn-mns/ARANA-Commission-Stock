@@ -176,7 +176,9 @@ function audCommissionRows(bills) {
         base: s ? audNumOrNull(s.commission_base) : null, baseManual: !!(s && s.commission_base_manual),
         pct: s ? audNumOrNull(s.commission_pct) : null, amount: s ? audNumOrNull(s.commission_amt) : null,
         channel: b.customer_source || '', note: (s && s.commission_note) || '',
-        status: b.status || '', imageCount: Number(b.image_count) || 0
+        status: b.status || '', imageCount: Number(b.image_count) || 0,
+        // (คุณออม 14/11) ยอดที่ได้ที่พนักงานยืนยันไม่ตรงสูตร → ป้ายแดงในช่องยอดที่ได้ (ยอดเงินยังเป็นยอดที่ยืนยัน)
+        baseWarn: s && typeof CommissionCheck !== 'undefined' ? CommissionCheck.auditText(s) : ''
       });
     });
   });
@@ -248,7 +250,7 @@ function audOPDRow(r) {
     <td data-label="${L[9]}">${audEsc(r.item || '-')}</td>
     <td class="num" data-label="${L[10]}">${m(r.fullPrice)}</td>
     <td class="num" data-label="${L[11]}">${m(r.paid)}</td>
-    <td class="num" data-label="${L[12]}">${m(r.base)}${r.baseManual ? '<small class="aud-cm-manual" title="พนักงานแก้ฐานคิดค่าคอมเอง">✏ แก้มือ</small>' : ''}</td>
+    <td class="num" data-label="${L[12]}">${m(r.base)}${r.baseManual ? '<small class="aud-cm-manual" title="พนักงานแก้ฐานคิดค่าคอมเอง">✏ แก้มือ</small>' : ''}${r.baseWarn ? `<small class="aud-cm-mismatch" title="ดูเหตุผลในหมายเหตุ" style="display:block;color:var(--red-600,#dc2626);font-weight:700;">${String(r.baseWarn).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))}</small>` : ''}</td>
     <td class="num" data-label="${L[13]}">${r.pct == null ? '-' : r.pct + '%'}</td>
     <td class="num" data-label="${L[14]}"><b>${m(r.amount)}</b></td>
     <td data-label="${L[15]}">${audEsc(r.channel || '-')}</td>
@@ -537,8 +539,87 @@ async function audRenderEditRequests(body) {
           : `<button class="btn btn-ghost btn-sm" data-view-ok onclick="audViewEditRequestBill('${r.bill_id}')"><i data-lucide="eye"></i></button>`}
         ${r.status === 'รออนุมัติ' && (canDecide || !audEditsNewFlow) ? `<button class="btn btn-success btn-sm" onclick="audDecideEdit('${r.id}', true)">อนุมัติ</button> <button class="btn btn-danger btn-sm" onclick="audPromptDeclineEdit('${r.id}')">ไม่อนุมัติ</button>` : ''}</td>
     </tr>`).join('') : '<tr><td colspan="8"><div class="empty-state">ไม่มีรายการ</div></td></tr>'}
+    </tbody></table></div></div>
+    <div id="aud-dep-edits" style="margin-top:16px;"></div>`;
+  lucide.createIcons();
+  audRenderDepositEdits();   // (คุณออม 14/11) ส่วนคำขอแก้ไขมัดจำ ใต้ตารางบิล
+}
+
+// ── คำขอแก้ไขมัดจำ (คุณออม 14/11, SQL ไฟล์ 36): แบบเดียวกับแก้ไขบิล — มีผลทันที · ไม่อนุมัติ = คืนข้อมูลเดิม ──
+let audDepEdits = [];
+const AUD_DEP_FIELDS = [['deposit_date', 'วันที่รับเงิน'], ['branch_name', 'สาขา'], ['customer_name', 'ชื่อลูกค้า'], ['customer_phone', 'เบอร์โทร'],
+  ['channel', 'ช่องทาง'], ['program_name', 'โปรแกรม'], ['is_surgery', 'ศัลยกรรม'], ['package_price', 'ราคาเต็ม'], ['deposit_amount', 'ยอดมัดจำ'],
+  ['payment_method', 'บัญชีรับโอน'], ['appointment_date', 'วันที่นัดหมาย'], ['note', 'หมายเหตุ'], ['commission_pct', '% ค่าคอม'], ['commission_amt', 'ค่าคอม'],
+  ['payment_status', 'สถานะตรวจเงิน']];
+function audDepEditVal(k, v) {
+  if (v == null || v === '') return '-';
+  if (k === 'is_surgery') return v === true || v === 'true' ? 'ใช่' : 'ไม่ใช่';
+  if (/price|amount|amt/.test(k)) return '฿' + formatCurrency(Number(v) || 0);
+  if (/date/.test(k)) return formatDate(String(v).slice(0, 10));
+  return String(v);
+}
+// แถวที่เปลี่ยน (ใช้ทั้งในตารางและหน้าต่างก่อน/หลัง)
+function audDepEditChanges(r) {
+  const o = r.old_payload || {}, n = r.new_payload || {};
+  return AUD_DEP_FIELDS.filter(([k]) => audDepEditVal(k, o[k]) !== audDepEditVal(k, n[k])).map(([k, label]) => ({ k, label, from: audDepEditVal(k, o[k]), to: audDepEditVal(k, n[k]) }));
+}
+async function audRenderDepositEdits() {
+  const box = document.getElementById('aud-dep-edits'); if (!box) return;
+  const esc = v => String(v ?? '-').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  try { audDepEdits = await DB.listDepositEditsSupabase(audEditFilter || null); }
+  catch (e) {
+    const missing = e && (e.code === 'PGRST202' || /Could not find the function/i.test(e.message || ''));
+    box.innerHTML = missing ? '' : `<div class="glass-card" style="padding:14px;">โหลดคำขอแก้ไขมัดจำไม่สำเร็จ: ${esc(DB.stockErrorText(e))}</div>`;
+    return;
+  }
+  const canDecide = audCanDecideEdits();
+  const who = r => esc(r.requested_by_nickname ? `${r.requested_by_name} (${r.requested_by_nickname})` : r.requested_by_name);
+  box.innerHTML = `<div class="glass-card" style="margin-bottom:12px;padding:12px 16px;"><span style="font-weight:700;color:var(--gray-700);">การแก้ไขมัดจำ</span>
+      <span style="font-size:.8rem;color:var(--gray-500);margin-left:8px;">มัดจำทางแชท / CRM / หน้าร้าน · ตัวกรองสถานะใช้ร่วมกับตารางบิลด้านบน</span></div>
+    <div class="glass-card" style="padding:0;overflow:hidden;"><div class="table-wrap"><table><thead><tr><th>วันที่แก้</th><th>มัดจำ</th><th>สาขา</th><th>ผู้แก้</th><th>ส่วนที่แก้</th><th>เหตุผล</th><th>สถานะ</th><th></th></tr></thead><tbody>
+    ${audDepEdits.length ? audDepEdits.map(r => `<tr>
+      <td class="nowrap">${formatDate(r.created_at)}</td>
+      <td><strong>${esc(r.deposit_no)}</strong> — ${esc(r.customer_name)}<br><small>${formatDate(r.deposit_date)}</small></td>
+      <td>${esc(r.branch_name)}</td><td>${who(r)}</td>
+      <td style="font-size:.82rem;">${esc(audDepEditChanges(r).map(c => c.label).join(', ') || 'เพิ่มรูป')}</td>
+      <td style="max-width:260px;font-size:.82rem;">${esc(r.reason)}${r.decision_note ? `<br><small style="color:var(--gray-500);">ผล: ${esc(r.decision_note)}</small>` : ''}</td>
+      <td>${statusBadge(r.status)}</td>
+      <td class="nowrap"><button class="btn btn-ghost btn-sm" data-view-ok onclick="audShowDepEditDiff('${r.id}')"><i data-lucide="git-compare"></i> ก่อน/หลัง</button>
+        ${r.status === 'รออนุมัติ' && canDecide ? `<button class="btn btn-success btn-sm" onclick="audDecideDepEdit('${r.id}', true)">อนุมัติ</button> <button class="btn btn-danger btn-sm" onclick="audPromptDeclineDepEdit('${r.id}')">ไม่อนุมัติ</button>` : ''}</td>
+    </tr>`).join('') : '<tr><td colspan="8"><div class="empty-state">ไม่มีรายการ</div></td></tr>'}
     </tbody></table></div></div>`;
   lucide.createIcons();
+}
+function audShowDepEditDiff(requestId) {
+  const r = audDepEdits.find(x => x.id === requestId); if (!r) return;
+  const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const changes = audDepEditChanges(r);
+  openModal(`<div class="modal" style="max-width:760px;width:95%;"><div class="modal-header"><h3 class="modal-title"><i data-lucide="git-compare"></i>ก่อน / หลังแก้ไขมัดจำ — ${esc(r.deposit_no)} ${esc(r.customer_name)}</h3>
+    <button class="modal-close btn btn-ghost btn-icon btn-sm" onclick="closeModalDirect()"><i data-lucide="x"></i></button></div>
+    <div class="modal-body"><p style="margin:0 0 10px;font-size:.85rem;"><b>เหตุผล:</b> ${esc(r.reason)} · <b>ผู้แก้:</b> ${esc(r.requested_by_name)} · ${formatDate(r.created_at)}</p>
+      <div class="table-wrap"><table class="aud-diff"><thead><tr><th>ช่อง</th><th>ก่อนแก้</th><th>หลังแก้ (ใช้อยู่ตอนนี้)</th></tr></thead><tbody>
+      ${changes.length ? changes.map(c => `<tr class="aud-diff-changed"><td class="col-text">${esc(c.label)}</td><td class="col-text">${esc(c.from)}</td><td class="col-text">${esc(c.to)}</td></tr>`).join('')
+        : '<tr><td colspan="3" class="col-text">ไม่มีช่องที่เปลี่ยน (แนบรูปเพิ่มอย่างเดียว)</td></tr>'}
+      </tbody></table></div></div>
+    <div class="modal-footer"><button class="btn btn-ghost" onclick="closeModalDirect()">ปิด</button>
+      ${r.status === 'รออนุมัติ' && audCanDecideEdits() ? `<button class="btn btn-danger" onclick="audPromptDeclineDepEdit('${r.id}')">ไม่อนุมัติ (คืนข้อมูลเดิม)</button><button class="btn btn-success" onclick="audDecideDepEdit('${r.id}', true)">อนุมัติ</button>` : ''}</div></div>`, { width: '780px' });
+  lucide.createIcons();
+}
+async function audDecideDepEdit(requestId, approve, note) {
+  try {
+    await DB.decideDepositEditSupabase(requestId, approve, note || null);
+    closeModalDirect();
+    Toast.show(approve ? 'อนุมัติการแก้ไขมัดจำแล้ว ✓' : 'ไม่อนุมัติแล้ว — คืนข้อมูลมัดจำเดิมให้แล้ว', approve ? 'success' : 'error');
+    audRenderDepositEdits();
+  } catch (e) { Toast.show('ทำรายการไม่สำเร็จ: ' + DB.stockErrorText(e), 'error', 5000); }
+}
+function audPromptDeclineDepEdit(requestId) {
+  openModal(`<div class="modal"><div class="modal-header"><h3 class="modal-title">ไม่อนุมัติการแก้ไขมัดจำ</h3></div><div class="modal-body"><p style="margin:0 0 8px;font-size:.85rem;color:var(--gray-600);">ระบบจะคืนข้อมูลมัดจำเดิมให้</p><label class="form-label">เหตุผล <span class="required">*</span></label><textarea id="aud-dep-decline-note" class="form-textarea" rows="3"></textarea></div><div class="modal-footer"><button class="btn btn-ghost" onclick="closeModalDirect()">ยกเลิก</button><button class="btn btn-danger" onclick="audDoDeclineDepEdit('${requestId}')">ยืนยันไม่อนุมัติ</button></div></div>`);
+}
+function audDoDeclineDepEdit(requestId) {
+  const note = document.getElementById('aud-dep-decline-note')?.value.trim();
+  if (!note) { Toast.show('กรุณาระบุเหตุผล', 'error'); return; }
+  audDecideDepEdit(requestId, false, note);
 }
 
 function audViewEditRequestBill(billId) {

@@ -11,7 +11,9 @@ function sumDepositRows() {
     const cancelled = d.commission_status === 'ยกเลิก' || /^คืน/.test(d.payment_status || '');
     const status = cancelled ? 'ยกเลิก' : paid ? 'อนุมัติแล้ว' : (d.payment_status || 'รอตรวจสอบ');
     const base = Number(d.deposit_amount || 0), earned = cancelled ? 0 : Number(d.commission_amt || 0);
-    return { id:d.id, kind:'deposit', date:d.deposit_date, branch:d.branch_name, customer:d.customer_name, program:d.program_name || '-', source:'มัดจำทางแชท', fee:0, pct:Number(d.commission_pct || 0), base, earned, full:0, status };
+    // (คุณออม 14/11) ขอแก้ไขมัดจำ: ระหว่างรอผู้ตรวจ ป้ายสถานะขึ้น "รออนุมัติแก้ไข"
+    const editing = d.edit_status === 'รออนุมัติ';
+    return { id:d.id, kind:'deposit', raw:d, date:d.deposit_date, branch:d.branch_name, customer:d.customer_name, program:d.program_name || '-', source:'มัดจำทางแชท', fee:0, pct:Number(d.commission_pct || 0), base, earned, full:0, status: editing && !cancelled ? 'รออนุมัติแก้ไข' : status };
   });
 }
 function sumRows() {
@@ -29,7 +31,9 @@ function sumRows() {
     sl.forEach(x => {
       const base = Number(x.commissionBase || x.amountPaid || 0), earned = Number(x.commissionAmt || 0);
       const pct = x.commissionPct != null && x.commissionPct !== '' ? Number(x.commissionPct) : (base ? Math.round(earned / base * 10000) / 100 : null);
-      rows.push({ es:b.editState, id:b.id, date:b.date, branch:b.branch, customer:b.customerName, program:x.newProgram || programs.join(', ') || '-', source:x.type === 'upsell' ? 'อัพเซลส์' : x.type === 'crosssell' ? 'ขายเพิ่ม' : 'ขายสินค้า', fee:0, pct, base, earned, full:Number(x.amountPaid || x.commissionBase || 0), status });
+      // (คุณออม 14/11) ยอดที่ได้ที่พนักงานยืนยันไม่ตรงสูตร → ป้ายแดง "ไม่ตรงสูตร: ระบบคิด ฿X" (ยอด/ค่าคอมที่แสดง ยังเป็นยอดที่ยืนยัน)
+      const warn = typeof CommissionCheck !== 'undefined' ? CommissionCheck.auditText(x) : '';
+      rows.push({ es:b.editState, id:b.id, date:b.date, branch:b.branch, customer:b.customerName, program:x.newProgram || programs.join(', ') || '-', source:x.type === 'upsell' ? 'อัพเซลส์' : x.type === 'crosssell' ? 'ขายเพิ่ม' : 'ขายสินค้า', fee:0, pct, base, earned, full:Number(x.amountPaid || x.commissionBase || 0), status, warn });
     });
   });
   return rows.concat(sumDepositRows());
@@ -46,6 +50,19 @@ const sumShortDate = v => { const d = new Date(String(v || '').slice(0, 10) + 'T
 // สีป้ายสถานะ: ใช้กลุ่มเดิม (sumStatusClass) + แยกสี "ฉบับร่าง" ให้เด่น และ "ยกเลิก" เป็นสีเทา
 const sumStatusCls = s => sumStatusClass(s) + (s === 'ฉบับร่าง' ? ' draft' : s === 'ยกเลิก' ? ' cancelled' : '');
 // การ์ด 1 ใบ = 1 แถวของตาราง (มือถือ/ไอแพดแนวตั้ง) — ไม่แสดง HN
+// (คุณออม 14/11) ป้ายแดงใต้ยอดที่ได้ เมื่อยอดที่ยืนยันไม่ตรงสูตร
+const sumWarnHtml = t => t ? `<small class="sum-cm-mismatch" style="display:block;color:var(--red-600,#dc2626);font-weight:700;">${sumEsc(t)}</small>` : '';
+// (คุณออม 14/11) เมนูของแถวมัดจำ: "ขอแก้ไข" เปิดฟอร์มมัดจำเดิมพร้อมข้อมูล (มีผลทันที รอผู้ตรวจอนุมัติ) · "ยกเลิก" เฉพาะที่ยังรอตรวจยอดเงิน
+function sumDepositMenu(x) {
+  const d = x.raw || {};
+  const cancelled = d.commission_status === 'ยกเลิก' || /^คืน/.test(d.payment_status || '');
+  const pending = d.edit_status === 'รออนุมัติ';
+  const items = [];
+  if (!cancelled && !d.linked_bill_id && !pending) items.push(['pencil', 'ขอแก้ไข', `depEditOpen('${sumEsc(x.id)}')`]);
+  if (!cancelled && !pending && d.payment_status === 'รอตรวจสอบ' && typeof mineAskCancel === 'function') items.push(['x-circle', 'ยกเลิก', `mineAskCancel('deposit','${sumEsc(x.id)}')`, 'danger']);
+  if (!items.length) return pending ? '<small class="muted">รอผู้ตรวจอนุมัติการแก้ไข</small>' : '';
+  return typeof rowMenu === 'function' ? rowMenu(items) : items.map(i => `<button class="btn btn-sm" onclick="${i[2]}">${i[1]}</button>`).join(' ');
+}
 function sumCard(x, act) {
   const isFee = x.source === 'ค่ามือ', isDeposit = x.kind === 'deposit';
   const got = Number(x.fee || 0) + Number(x.earned || 0);
@@ -54,6 +71,7 @@ function sumCard(x, act) {
   if (isFee) calc = 'ค่ามือ ' + (x.fee ? sumFmt(x.fee) : '—');
   else if (isDeposit) { amount = 'ยอดมัดจำ ' + sumFmt(x.base); calc = `ค่าคอม${pct} = ${sumFmt(x.earned)}`; }
   else { amount = 'ยอดเต็ม ' + sumFmt(x.full) + (x.base !== x.full ? ' · ฐานคิดค่าคอม ' + sumFmt(x.base) : ''); calc = `ค่าคอม${pct} = ${sumFmt(x.earned)}`; }
+  if (x.warn) amount += sumWarnHtml(x.warn);
   return `<div class="rd-mw-bill">
     <div class="l1"><strong>${sumEsc(x.customer)}</strong><span class="got">${isFee && !x.fee ? '—' : 'ได้ ' + sumFmt(got)}</span></div>
     <div class="l2"><span class="summary-type">${sumEsc(x.source)}</span><span>${sumEsc(x.program)}</span></div>
@@ -121,9 +139,9 @@ function sumRender() {
   }
   // ปุ่มจัดการสร้างครั้งเดียวต่อแถว แล้วใช้ซ้ำทั้งในตาราง (จอใหญ่) และการ์ด (มือถือ)
   const seenBills = new Set();
-  const acts = rows.map(x => x.kind === 'deposit' ? (typeof mineDepositActions === 'function' ? mineDepositActions(x.id) : '') : sumBillMenu(x, seenBills));
+  const acts = rows.map(x => x.kind === 'deposit' ? sumDepositMenu(x) : sumBillMenu(x, seenBills));   // (คุณออม 14/11) เมนูมัดจำแบบใหม่
   // จอใหญ่: ตารางคอลัมน์เดิมครบ ลำดับเดิม
-  const table = `<div class="summary-table-scroll rd-mw-desk"><table><thead><tr><th>วันที่</th><th>สาขา</th><th>ชื่อลูกค้า</th><th>ชื่อโปรแกรม</th><th class="num">ค่ามือ</th><th>คอมมิชชั่น</th><th class="num">คิด %</th><th class="num">ยอดที่ได้</th><th class="num">%ค่าคอมที่ได้</th><th>สถานะ</th><th>จัดการ</th></tr></thead><tbody>${rows.map((x, i) => `<tr><td data-label="วันที่">${sumDate(x.date)}</td><td data-label="สาขา">${sumEsc(x.branch)}</td><td data-label="ชื่อลูกค้า"><strong>${sumEsc(x.customer)}</strong></td><td data-label="ชื่อโปรแกรม"><small>${sumEsc(x.program)}</small></td><td data-label="ค่ามือ" class="num">${x.fee ? sumFmt(x.fee) : '—'}</td><td data-label="คอมมิชชั่น"><span class="summary-type">${sumEsc(x.source)}</span></td><td data-label="คิด %" class="num">${x.pct == null ? '—' : sumEsc(x.pct + '%')}</td><td data-label="ยอดที่ได้" class="num">${x.source === 'ค่ามือ' ? '—' : sumFmt(x.base)}</td><td data-label="%ค่าคอมที่ได้" class="num emphasis">${x.source === 'ค่ามือ' ? '—' : sumFmt(x.earned)}</td><td data-label="สถานะ"><span class="summary-status ${sumStatusCls(x.status)}">${sumEsc(x.status)}</span></td><td>${acts[i]}</td></tr>`).join('')}</tbody></table></div>`;
+  const table = `<div class="summary-table-scroll rd-mw-desk"><table><thead><tr><th>วันที่</th><th>สาขา</th><th>ชื่อลูกค้า</th><th>ชื่อโปรแกรม</th><th class="num">ค่ามือ</th><th>คอมมิชชั่น</th><th class="num">คิด %</th><th class="num">ยอดที่ได้</th><th class="num">%ค่าคอมที่ได้</th><th>สถานะ</th><th>จัดการ</th></tr></thead><tbody>${rows.map((x, i) => `<tr><td data-label="วันที่">${sumDate(x.date)}</td><td data-label="สาขา">${sumEsc(x.branch)}</td><td data-label="ชื่อลูกค้า"><strong>${sumEsc(x.customer)}</strong></td><td data-label="ชื่อโปรแกรม"><small>${sumEsc(x.program)}</small></td><td data-label="ค่ามือ" class="num">${x.fee ? sumFmt(x.fee) : '—'}</td><td data-label="คอมมิชชั่น"><span class="summary-type">${sumEsc(x.source)}</span></td><td data-label="คิด %" class="num">${x.pct == null ? '—' : sumEsc(x.pct + '%')}</td><td data-label="ยอดที่ได้" class="num">${x.source === 'ค่ามือ' ? '—' : sumFmt(x.base) + sumWarnHtml(x.warn)}</td><td data-label="%ค่าคอมที่ได้" class="num emphasis">${x.source === 'ค่ามือ' ? '—' : sumFmt(x.earned)}</td><td data-label="สถานะ"><span class="summary-status ${sumStatusCls(x.status)}">${sumEsc(x.status)}</span></td><td>${acts[i]}</td></tr>`).join('')}</tbody></table></div>`;
   // มือถือ: การ์ดแยกตามวัน (วันล่าสุดอยู่บน) พร้อมยอดรวมของวันนั้น
   const days = [], byDay = {};
   rows.forEach((x, i) => { const k = String(x.date || '').slice(0, 10); if (!byDay[k]) { byDay[k] = []; days.push(k); } byDay[k].push(i); });

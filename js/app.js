@@ -314,9 +314,10 @@ function toggleStaffMode() {
 function buildNav() {
   const nav = document.getElementById('sidebar-nav');
   const sections = [
-    { label: null, routes: ['home', 'opd', 'deposit', 'history', 'erp_compare', 'gallery'] }, // + เทียบกับ ERP (คุณออม 14/11)
+    // + เทียบกับ ERP (คุณออม 14/11) · ย้าย "รายงานผลงานพนักงาน" มาเมนูหลัก สิทธิ์เดิม รหัสเมนู reports เดิม (คุณออม 14/11)
+    { label: null, routes: ['home', 'opd', 'deposit', 'history', 'erp_compare', 'reports', 'gallery'] },
     { label: 'คลังสินค้า', routes: ['inventory-out', 'inventory-in', 'inventory-transfer', 'inventory-receive', 'stockcard', 'weeklycount'] },
-    { label: 'Audit Zone', back: true, routes: ['audit_dashboard', 'audit', 'balance', 'reports'] },
+    { label: 'Audit Zone', back: true, routes: ['audit_dashboard', 'audit', 'balance'] },
     { label: 'ผู้ดูแลระบบ', back: true, routes: ['settings', 'admin'] }, // คลังรูปภาพแทน Admin Dashboard (ข้อ 25) / System Logs เอาออก (ข้อ 27)
   ];
   const staffMode = isStaffMode(); // โหมดพนักงาน: ไม่แสดงโซนหลังบ้าน (back)

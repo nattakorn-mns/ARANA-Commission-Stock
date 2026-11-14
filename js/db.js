@@ -1537,3 +1537,53 @@ const SEED_EDIT_REQUESTS = [
   { id: 'req002', billId: 'b002', requestedBy: 'u006', requestDate: '2026-07-18T11:00:00Z', reason: 'ลืมลงรายการยา', status: 'รอการอนุมัติ' }
 ];
 
+
+// ============================================================
+// ส่วนเพิ่มรอบ 14/11 ชุด "ค่าคอม · มัดจำ · ชีตใหม่" (คุณออม 14/11) — SQL ไฟล์ 36
+//   ห้ามแก้ส่วนอื่นของไฟล์นี้จากรอบนี้ · ฟังก์ชันใหม่ทั้งหมดอยู่ในบล็อกนี้
+// ============================================================
+// ยอดที่ได้ (ฐานคิดค่าคอม) ที่ระบบคำนวณเอง — สูตรเดียวกับ opdCalcSale ในหน้า OPD
+//   อัพเซลส์: ยอดที่ชำระ − ราคาที่จองไว้ (ไม่ติดลบ) · จ่ายส่วนที่เหลือจากมัดจำ / ขายเพิ่ม / ขายสินค้า: ยอดที่ชำระ
+// ใช้เทียบกับยอดที่พนักงานยืนยัน (ยอดที่เก็บไว้ไม่ถูกคำนวณใหม่) แล้วเตือนสีแดงเมื่อไม่ตรง
+var CommissionCheck = (function () {
+  const num = v => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
+  const r2 = n => Math.round(num(n) * 100) / 100;
+  const pick = (s, a, b) => (s[a] !== undefined && s[a] !== null && s[a] !== '') ? s[a] : s[b];
+  function systemBase(s) {
+    s = s || {};
+    const type = String(pick(s, 'type', 'sale_type') || '').toLowerCase();
+    const paid = num(pick(s, 'amountPaid', 'amount_paid'));
+    const pay = String(pick(s, 'payType', 'pay_type') || '');
+    if (type === 'upsell' && pay !== 'จ่ายเพิ่มจากมัดจำ') return r2(Math.max(0, paid - num(pick(s, 'oldPrice', 'old_price'))));
+    return r2(paid);
+  }
+  // { mismatch: true/false, system: ยอดที่ระบบคิด, base: ยอดที่ยืนยัน }
+  function check(s) {
+    s = s || {};
+    const raw = pick(s, 'commissionBase', 'commission_base');
+    const base = r2(raw);
+    const system = systemBase(s);
+    return { mismatch: raw !== undefined && raw !== null && raw !== '' && Math.abs(base - system) >= 0.005, system, base };
+  }
+  const baht = n => '฿' + r2(n).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const fieldText = s => { const c = check(s); return c.mismatch ? `ยอดที่ได้ไม่ตรงกับที่ระบบคำนวณ (ระบบคิดได้ ${baht(c.system)}) — ใส่เหตุผลในหมายเหตุถึง HR` : ''; };
+  const auditText = s => { const c = check(s); return c.mismatch ? `ไม่ตรงสูตร: ระบบคิด ${baht(c.system)}` : ''; };
+  return { systemBase, check, baht, fieldText, auditText };
+})();
+
+Object.assign(DB, {
+  // มัดจำ: พนักงานขอแก้ไขมัดจำของตัวเอง — มีผลทันที แล้วรอผู้ตรวจอนุมัติ (ไม่อนุมัติ = คืนข้อมูลเดิม)
+  async submitDepositEditSupabase(depositId, payload, reason) {
+    return await this._positionRpc('submit_deposit_edit', { p_deposit_id: depositId, p_payload: payload, p_reason: reason });
+  },
+  async listDepositEditsSupabase(status) {
+    return (await this._positionRpc('list_deposit_edits', { p_status: status || null })) || [];
+  },
+  async decideDepositEditSupabase(requestId, approve, note) {
+    return this._requireAffected(await this._positionRpc('decide_deposit_edit', { p_request_id: requestId, p_approve: !!approve, p_note: note || null }));
+  },
+  // ชีตใหม่: ส่งข้อมูลสำรองย้อนหลัง 35 วันทั้งหมดตอนนี้ (ผู้ดูแลระบบ)
+  async sheetMirrorResyncAllSupabase() {
+    return Number(await this._positionRpc('admin_sheet_mirror_resync_all')) || 0;
+  }
+});

@@ -93,8 +93,10 @@
   }
 
   // ฝั่งระบบนี้ → บรรทัด
+  // รายการที่ถูกตีกลับ/ยกเลิก ไม่นับ (ฐานข้อมูลตัดให้แล้ว กันซ้ำที่หน้าเว็บอีกชั้น) (คุณออม 14/11)
+  const CS_SKIP_STATUS = ['ตีกลับ', 'ยกเลิก'];
   function explodeCs(csLines) {
-    return (csLines || []).filter((l) => Math.abs(num(l.amount)) > TOL / 2).map((l) => ({
+    return (csLines || []).filter((l) => Math.abs(num(l.amount)) > TOL / 2 && !CS_SKIP_STATUS.includes(String(l.status || '').trim())).map((l) => ({
       side: 'cs',
       id: `cs:${l.src}:${l.id}`,
       src: l.src, rawId: l.id, bill_id: l.bill_id || null, deposit_id: l.deposit_id || null,
@@ -136,7 +138,8 @@
   const groupKey = (l) => [l.date, l.branch, l.hn, l.staffKey, l.fee_kind].join('|');
   const looseKey = (l) => [l.branch, l.hn, l.staffKey, l.fee_kind].join('|');
   const sum = (arr) => r2(arr.reduce((s, l) => s + num(l.amount), 0));
-  const same = (a, b) => Math.abs(num(a) - num(b)) <= TOL;
+  // (คุณออม 14/11) ปัดเป็นสตางค์ก่อนเทียบ — 100.01 กับ 100 ต้องนับว่า "ตรง" (ทศนิยมคอมพิวเตอร์ได้ 0.0100000001 เกิน 0.01)
+  const same = (a, b) => Math.abs(Math.round(num(a) * 100) - Math.round(num(b) * 100)) <= Math.round(TOL * 100);
   const progMatch = (a, b) => { const x = normProg(a), y = normProg(b); return !!x && !!y && (x === y || x.includes(y) || y.includes(x)); };
 
   function makeItem(status, cs, erp, extra) {
