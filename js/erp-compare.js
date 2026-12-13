@@ -80,10 +80,19 @@
   // ── หาบัญชีพนักงาน: รหัสพนักงาน ERP ก่อน ไม่มีค่อยเทียบชื่อเต็ม (ชื่อซ้ำหลายคน = หาไม่เจอ) ──
   function makeStaffResolver(users) {
     const byCode = new Map(), byName = new Map();
-    (users || []).forEach((u) => {
-      if (u.erp_emp_code) byCode.set(String(u.erp_emp_code).trim(), u);
+    // บัญชีที่ปิดแล้ว (เช่น บัญชีรหัสเก่าที่ซ้ำกับบัญชีใหม่ของคนเดียวกัน) ไม่นับเป็น "ชื่อซ้ำ" — ใช้เฉพาะเมื่อไม่มีบัญชีที่เปิดใช้ชื่อนั้น
+    const list = users || [];
+    const active = list.filter((u) => u.is_active !== false), closed = list.filter((u) => u.is_active === false);
+    list.forEach((u) => { if (u.erp_emp_code) byCode.set(String(u.erp_emp_code).trim(), u); });
+    active.forEach((u) => {
       const n = normName(u.name);
       if (n) byName.set(n, byName.has(n) ? null : u); // null = ชื่อซ้ำ
+    });
+    const closedSeen = new Set();
+    closed.forEach((u) => {
+      const n = normName(u.name);
+      if (!n || (byName.has(n) && !closedSeen.has(n))) return;
+      byName.set(n, closedSeen.has(n) ? null : u); closedSeen.add(n);
     });
     return function resolve(code, name) {
       if (code && byCode.has(String(code).trim())) return byCode.get(String(code).trim());
