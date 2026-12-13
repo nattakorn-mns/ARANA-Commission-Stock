@@ -270,7 +270,7 @@ const DB = {
   async erpPushSupabase(requestId, op, note) {
     const token = this._sessionToken();
     if (!token) throw new Error('SESSION_REQUIRED');
-    const r = await fetch(`${SUPABASE_URL}/functions/v1/erp-pull`, {
+    const r = await fetch(`${SUPABASE_URL}/functions/v1/cs-erp-pull`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', apikey: SUPABASE_ANON_KEY },
       body: JSON.stringify({ action: 'push', session_token: token, request_id: requestId, op: op || 'send', note: note || '' })
@@ -303,7 +303,7 @@ const DB = {
   async _erpCompareCall(body) {
     const token = this._sessionToken();
     if (!token) throw new Error('SESSION_REQUIRED');
-    const r = await fetch(`${SUPABASE_URL}/functions/v1/erp-pull`, {
+    const r = await fetch(`${SUPABASE_URL}/functions/v1/cs-erp-pull`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', apikey: SUPABASE_ANON_KEY },
       body: JSON.stringify({ ...body, session_token: token })

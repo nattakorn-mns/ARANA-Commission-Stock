@@ -495,7 +495,7 @@ if (typeof DB !== 'undefined') Object.assign(DB, {
   async stockCorrectionErpSupabase(id, note) {
     const token = this._sessionToken();
     if (!token) throw new Error('SESSION_REQUIRED');
-    const r = await fetch(`${SUPABASE_URL}/functions/v1/erp-pull`, {
+    const r = await fetch(`${SUPABASE_URL}/functions/v1/cs-erp-pull`, {
       method: 'POST', headers: { 'Content-Type': 'application/json', apikey: SUPABASE_ANON_KEY },
       body: JSON.stringify({ action: 'correction', session_token: token, correction_id: id, note: note || '' })
     });

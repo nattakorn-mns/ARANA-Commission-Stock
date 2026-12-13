@@ -36,7 +36,7 @@ const Photos = {
   async _call(body) {
     const token = DB._sessionToken();
     if (!token) throw new Error('SESSION_REQUIRED');
-    const r = await fetch(`${SUPABASE_URL}/functions/v1/photos`, {
+    const r = await fetch(`${SUPABASE_URL}/functions/v1/cs-photos`, {
       method: 'POST', headers: { 'Content-Type': 'application/json', apikey: SUPABASE_ANON_KEY },
       body: JSON.stringify({ ...body, session_token: token })
     });

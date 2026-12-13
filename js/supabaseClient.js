@@ -3,7 +3,7 @@
  * Uses the official client when available and a direct REST fallback when CDN loading fails.
  */
 const sb = (typeof supabase !== 'undefined' && supabase.createClient)
-  ? supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
+  ? supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { db: { schema: CS_DB_SCHEMA } })
   : {
       async rpc(functionName, params = {}) {
         try {
@@ -12,7 +12,8 @@ const sb = (typeof supabase !== 'undefined' && supabase.createClient)
             headers: {
               apikey: SUPABASE_ANON_KEY,
               Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
-              'Content-Type': 'application/json'
+              'Content-Type': 'application/json',
+              'Content-Profile': CS_DB_SCHEMA
             },
             body: JSON.stringify(params)
           });
