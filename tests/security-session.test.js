@@ -84,7 +84,9 @@ const DB = context.__DB;
     // SQL ไฟล์ 34 (14/11): ทุกตัวเรียก private.require_app_session + require_role (Admin) ก่อนทำงาน · ไม่คืนลิงก์/รหัสลับของชีต
     'admin_sheet_mirror_status', 'admin_sheet_mirror_save', 'admin_sheet_mirror_retry', 'admin_sheet_mirror_test',
     // SQL ไฟล์ 36 (14/11): ทุกตัวเรียก private.require_app_session ก่อน · ขอแก้ไขได้เฉพาะมัดจำของตัวเอง · ตัดสิน = Admin/CommissionAudit · ส่งสำรองทั้งหมด = Admin
-    'submit_deposit_edit', 'list_deposit_edits', 'decide_deposit_edit', 'admin_sheet_mirror_resync_all'
+    'submit_deposit_edit', 'list_deposit_edits', 'decide_deposit_edit', 'admin_sheet_mirror_resync_all',
+    // เทียบค่ามือรวมรายวัน (13–14/12): เรียก private.require_app_session + require_role (Audit / CommissionAudit / Admin) ก่อนทำงาน · อ่านอย่างเดียว
+    'daily_handfee_compare'
   ]);
   const positionRpcNames = [...source.matchAll(/_positionRpc\('([^']+)'/g)].map(match => match[1]);
   assert.ok(positionRpcNames.length > 0);
