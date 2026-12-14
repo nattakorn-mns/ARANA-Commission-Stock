@@ -249,6 +249,8 @@ const ROUTES = {
   stockcard: { label: 'สต๊อกการ์ด', icon: 'book-open', roles: ['Frontdesk', 'Audit', 'Admin'], render: () => renderStockCard(getPage()) },
   weeklycount: { label: 'เช็คสต๊อกประจำสัปดาห์', icon: 'calendar-check', roles: ['Frontdesk', 'Audit', 'Admin'], render: () => renderWeeklyCount(getPage()) },
   audit_dashboard: { label: 'แดชบอร์ด สรุปงานทีมออดิท', icon: 'gauge', roles: ['Audit', 'CommissionAudit', 'StockAudit', 'Admin'], render: () => renderAuditDashboard(getPage()) },
+  // เทียบค่ามือรวมรายวัน (คุณออม 13/12): น้องส่งรวมทั้งวัน เทียบ ERP รวมทั้งวัน — เฉพาะผู้ตรวจ/ผู้ดูแลระบบ
+  handfee_daily: { label: 'เทียบค่ามือรวมรายวัน', icon: 'calendar-search', roles: ['Audit', 'CommissionAudit', 'Admin'], render: () => renderHandfeeDaily(getPage()) },
   audit: { label: 'Audit Room', icon: 'shield-check', roles: ['Audit', 'CommissionAudit', 'StockAudit', 'Admin'], render: () => renderAudit(getPage()) },
   balance: { label: 'สต๊อกคงเหลือ', icon: 'layers', roles: ['Audit', 'Admin'], render: () => renderBalance(getPage()) },
   reports: { label: 'รายงานผลงานพนักงาน', icon: 'bar-chart-3', roles: ['Frontdesk', 'Admin'], render: () => renderReports(getPage()) },
@@ -280,7 +282,7 @@ function defaultRoute() {
 // ── โหมดพนักงาน (คุณออม 13/11) ────────────────────────────────
 // ทีมหลังบ้านที่อยากเบิกของ/ส่งงานเองจากมือถือ กดปุ่มล่างเมนูซ้ายเพื่อซ่อนเมนูหลังบ้านไว้ก่อน แล้วกดกลับได้
 // ซ่อนเฉพาะการแสดงผลในเมนู — สิทธิ์เข้าแต่ละหน้ายังตัดสินด้วย canAccess เหมือนเดิม ไม่ได้เพิ่มสิทธิ์ให้ใคร
-const NAV_BACK_ROUTES = ['audit_dashboard', 'audit', 'balance', 'settings', 'admin'];
+const NAV_BACK_ROUTES = ['audit_dashboard', 'audit', 'handfee_daily', 'balance', 'settings', 'admin'];
 const NAV_STAFF_WORK_ROUTES = ['opd', 'deposit', 'history', 'erp_compare','inventory-out', 'inventory-in', 'inventory-transfer', 'inventory-receive', 'stockcard', 'weeklycount'];
 const staffModeMemory = {}; // จำในหน่วยความจำด้วย เผื่อเครื่องปิดการจำค่าของเบราว์เซอร์
 function staffModeKey() { return 'csui_staff_mode_' + (currentUser ? currentUser.id : ''); }
@@ -317,7 +319,7 @@ function buildNav() {
     // + เทียบกับ ERP (คุณออม 14/11) · ย้าย "รายงานผลงานพนักงาน" มาเมนูหลัก สิทธิ์เดิม รหัสเมนู reports เดิม (คุณออม 14/11)
     { label: null, routes: ['home', 'opd', 'deposit', 'history', 'erp_compare', 'reports', 'gallery'] },
     { label: 'คลังสินค้า', routes: ['inventory-out', 'inventory-in', 'inventory-transfer', 'inventory-receive', 'stockcard', 'weeklycount'] },
-    { label: 'Audit Zone', back: true, routes: ['audit_dashboard', 'audit', 'balance'] },
+    { label: 'Audit Zone', back: true, routes: ['audit_dashboard', 'audit', 'handfee_daily', 'balance'] },
     { label: 'ผู้ดูแลระบบ', back: true, routes: ['settings', 'admin'] }, // คลังรูปภาพแทน Admin Dashboard (ข้อ 25) / System Logs เอาออก (ข้อ 27)
   ];
   const staffMode = isStaffMode(); // โหมดพนักงาน: ไม่แสดงโซนหลังบ้าน (back)
@@ -401,7 +403,7 @@ function navigate(route) {
     if (route === 'opd' || route === 'deposit' || route === 'history' || route === 'erp_compare') parentCategory = 'OPD & การขาย';
     else if (route.startsWith('inventory-') || route === 'stockcard' || route === 'weeklycount' || route === 'balance') parentCategory = 'คลังสินค้า';
     else if (route === 'reports') parentCategory = 'รายงาน';
-    else if (route === 'audit' || route === 'audit_dashboard') parentCategory = 'ห้องตรวจสอบ';
+    else if (route === 'audit' || route === 'audit_dashboard' || route === 'handfee_daily') parentCategory = 'ห้องตรวจสอบ';
     else if (route === 'admin' || route === 'settings') parentCategory = 'ผู้ดูแลระบบ';
 
     headerCard.innerHTML = `

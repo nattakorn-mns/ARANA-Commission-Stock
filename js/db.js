@@ -293,6 +293,10 @@ const DB = {
     try { return await this._positionRpc('erp_compare_data', { p_from: from, p_to: to, p_staff: staffId || null }); }
     catch (error) { if (this._isMissingRpc(error)) return null; throw error; }
   },
+  async dailyHandfeeCompareSupabase(from, to) {
+    try { return await this._positionRpc('daily_handfee_compare', { p_from: from, p_to: to }); }
+    catch (error) { if (this._isMissingRpc(error)) return null; throw error; }
+  },
   async erpCompareMeWrongSupabase(payload) {
     return await this._positionRpc('erp_compare_report_me_wrong', { p_payload: payload });
   },
