@@ -161,7 +161,7 @@ async function check(name, fn) { try { await fn(); results.push({ name, status: 
   await check('เมนู "รายงานผลงานพนักงาน" ย้ายมาเมนูหลัก (ไม่อยู่ใน Audit Zone) · ชื่อหน้าเดิม', () => {
     const src = fs.readFileSync(path.join(repo, 'js/app.js'), 'utf8');
     assert.match(src, /routes: \['home', 'opd', 'deposit', 'history', 'erp_compare', 'reports', 'gallery'\]/);
-    assert.match(src, /label: 'Audit Zone', back: true, routes: \['audit_dashboard', 'audit', 'balance'\]/);
+    assert.match(src, /label: 'Audit Zone', back: true, routes: \['audit_dashboard', 'audit', 'handfee_daily', 'balance'\]/);
   });
 
   for (const r of results) console.log(r.status, r.name, r.detail ? '\n   ' + r.detail : '');

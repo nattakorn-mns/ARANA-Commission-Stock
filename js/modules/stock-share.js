@@ -50,6 +50,22 @@ async function stockShareOffer({ kind, count, date, branch, toBranch, fromBranch
   if (btn) btn.disabled = false;
 }
 
+// แชร์ข้อความล้วน (ไม่มีรูป/ไม่ผูกใบสต๊อก) — ใช้หลังบันทึกมัดจำ/นัดหมาย (คุณออม 17/12)
+function textShareOffer(text, hint) {
+  stockShareRef = null;
+  stockShareText = text;
+  openModal(`<div class="modal" style="max-width:440px;"><div class="modal-header"><h3 class="modal-title"><i data-lucide="check-circle"></i>บันทึกแล้ว</h3>
+      <button class="modal-close btn btn-ghost btn-icon btn-sm" onclick="closeModalDirect()"><i data-lucide="x"></i></button></div>
+    <div class="modal-body"><p id="text-share-hint" style="margin:0 0 8px;font-size:.85rem;color:var(--gray-600);"></p>
+      <pre id="stock-share-preview" class="stock-share-preview"></pre></div>
+    <div class="modal-footer"><button class="btn btn-ghost" onclick="closeModalDirect()">ไม่แชร์</button>
+      <button class="btn btn-ghost" onclick="stockShareCopy()"><i data-lucide="copy"></i> คัดลอก</button>
+      <button class="btn btn-primary stock-share-line" id="stock-share-btn" onclick="stockShareSend()"><i data-lucide="send"></i> แชร์เข้า LINE</button></div></div>`);
+  document.getElementById('text-share-hint').textContent = hint || 'แชร์เข้ากลุ่ม LINE';
+  document.getElementById('stock-share-preview').textContent = text;
+  lucide.createIcons();
+}
+
 function stockShareMark(method) {
   const ref = stockShareRef;
   if (ref && DB.markStockSharedSupabase) DB.markStockSharedSupabase(ref.requestId, ref.kind, method)

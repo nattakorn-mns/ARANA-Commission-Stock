@@ -142,6 +142,31 @@ function depSetKind(kind) {
   lucide.createIcons();
 }
 
+// ---------- แชร์เข้ากลุ่ม LINE หลังบันทึก (คุณออม 17/12) ----------
+// กรอกที่นี่ครั้งเดียว แล้วกดแชร์ข้อความสรุปให้หน้าร้าน/กลุ่มเห็น · ไม่ใส่เบอร์โทรและบัญชีรับเงินในข้อความ · ไม่ส่งค่าคอมเข้า ERP
+function depShareVars(kind, programName) {
+  const val = id => (document.getElementById(id)?.value || '').trim();
+  const money = v => Number(v) > 0 ? Number(v).toLocaleString('th-TH', { maximumFractionDigits: 2 }) + ' บาท' : '';
+  const day = v => v ? stockShareDate(v) : '';
+  const deposit = kind === 'deposit';
+  const pct = Number(val('dep-commission-pct') || 0);
+  return {
+    หัวข้อ: deposit ? 'สรุปมัดจำทางแชท' : 'สรุปนัดหมายไม่วางมัดจำ',
+    วันที่: day(deposit ? val('dep-date') : todayISO()), สาขา: val('dep-branch'), ลูกค้า: val('dep-customer'),
+    โปรแกรม: programName || '', ราคาเต็ม: money(val('dep-package-price')), ยอดมัดจำ: deposit ? money(val('dep-amount')) : '',
+    ช่องทาง: val('dep-channel'), วันนัด: day(val('dep-appointment-date')),
+    ค่าคอม: deposit && pct > 0 ? `${money(val('dep-commission-amount'))} (${pct}%)` : '',
+    ชื่อ: stockShareName(), หมายเหตุ: val('dep-note')
+  };
+}
+// ข้อความ/กล่องแชร์มีปัญหา ต้องไม่กระทบการบันทึก (กันน้องกดส่งซ้ำ)
+function depShareText(kind, programName) {
+  try { return notifyFill(notifyTemplate('share_deposit'), depShareVars(kind, programName)); } catch (e) { console.warn('depShare', e); return ''; }
+}
+function depShareOffer(text, hint) {
+  try { if (text) textShareOffer(text, hint); } catch (e) { console.warn('depShare', e); }
+}
+
 async function depSubmitAppointment() {
   const val = id => (document.getElementById(id)?.value || '').trim();
   const branchName = val('dep-branch'), customerName = val('dep-customer'), channel = val('dep-channel'), date = val('dep-appointment-date');
@@ -150,11 +175,13 @@ async function depSubmitAppointment() {
   const btn = document.getElementById('dep-submit-btn');
   btn.disabled = true;
   try {
+    const shareText = depShareText('appt', program?.name);
     await DB.createChatAppointmentSupabase({ branch_name: branchName, customer_name: customerName, customer_phone: val('dep-phone'), hn: val('dep-hn'),
       channel, program_name: program?.name || '', package_price: Number(val('dep-package-price') || 0), appointment_date: date,
       is_surgery: !!document.getElementById('dep-surgery')?.checked, note: val('dep-note') });
     Toast.show('บันทึกนัดหมายแล้ว ✓ เมื่อลูกค้ามาใช้บริการ ระบบจะจับคู่และคิดค่าคอมให้', 'success', 5000);
     renderDeposits(getPage());
+    depShareOffer(shareText, 'แชร์สรุปนัดหมายนี้เข้ากลุ่ม LINE');
   } catch (e) {
     Toast.show('บันทึกไม่สำเร็จ: ' + (/Could not find the function|PGRST202/.test(e.message || '') ? 'ยังไม่ได้ติดตั้งฐานข้อมูลรอบ 5 (SQL ไฟล์ 21)' : (e.hint || e.message || e)), 'error', 6000);
   } finally { btn.disabled = false; }
@@ -200,6 +227,7 @@ async function depSubmit() {
   btn.disabled = true; btn.classList.add('loading');
   try {
     const program = depositProgramsCache.find(p => p.code === programCode);
+    const shareText = depShareText('deposit', program?.name);   // เก็บก่อนล้างฟอร์ม
     await DB.createDepositSupabase({
       deposit_date: document.getElementById('dep-date').value,
       branch_name: branchName,
@@ -222,6 +250,7 @@ async function depSubmit() {
     });
     Toast.show('ส่งยอดมัดจำแล้ว ✓ รอบัญชียืนยันเงินเข้า', 'success', 4000);
     renderDeposits(getPage());
+    depShareOffer(shareText, 'แชร์สรุปยอดนี้เข้ากลุ่ม LINE');
   } catch (e) {
     console.error(e);
     Toast.show('บันทึกไม่สำเร็จ: ' + (e.message || e), 'error', 5000);
