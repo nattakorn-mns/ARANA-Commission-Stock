@@ -124,6 +124,28 @@ function renderHome(container) {
         <button type="button" class="rd-mode-back" onclick="toggleStaffMode()">กลับโหมดหลังบ้าน</button>
       </div>` : '';
 
+  // ── มือถือของพนักงาน (คุณออม 18/12): โถงไอคอนแทนเมนูด้านข้าง ──
+  if (typeof isMShell === 'function' && isMShell()) {
+    const hub = (onclick, icon, label, extra) => `<button type="button" class="mh-ic" onclick="${onclick}"><span class="mh-ic-box"><i data-lucide="${icon}"></i>${extra || ''}</span><b>${homeEsc(label)}</b></button>`;
+    const icons = [];
+    if (homeCan('opd')) icons.push(hub("navigate('opd')", 'clipboard-plus', 'ส่งค่ามือ / ค่าคอม'));
+    if (homeCan('deposit')) icons.push(hub("navigate('deposit')", 'message-circle', 'มัดจำทางแชท'));
+    if (homeCan('history')) icons.push(hub("navigate('history')", 'bar-chart-3', 'ผลงานของฉัน'));
+    if (homeCan('erp_compare')) icons.push(hub("navigate('erp_compare')", 'git-compare', 'เทียบกับ ERP'));
+    if (hasDraftForms) icons.push(hub('homeOpenDrafts()', 'file-clock', 'แบบร่างของฉัน', '<span class="rd-draft-pill mh-badge" id="rd-home-draft" hidden></span>'));
+    container.innerHTML = `
+      <div class="rd-home mh-home" id="rd-home">${modeHtml}
+        ${earnHtml}
+        <div class="rd-sec">ค่ามือ / ค่าคอม</div>
+        <div class="mh-grid">${icons.join('')}</div>
+      </div>`;
+    lucide.createIcons();
+    homePaintDrafts();
+    homeWatchEarnSize();
+    if (showEarn) homeLoadEarn(seq, false);
+    return;
+  }
+
   const gridCls = ['rd-home-grid', tilesHtml ? 'has-tiles' : 'solo', showEarn ? '' : 'no-earn'].filter(Boolean).join(' ');
   container.innerHTML = `
     <div class="rd-home" id="rd-home">

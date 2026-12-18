@@ -313,6 +313,34 @@ function toggleStaffMode() {
   Toast.show(next ? 'โหมดพนักงาน: ซ่อนเมนูหลังบ้านไว้ก่อน' : 'กลับโหมดหลังบ้านแล้ว', 'info');
 }
 
+// ── มือถือของพนักงาน (คุณออม 18/12) ───────────────────────────
+// จอแคบ + (พนักงานที่ไม่มีเมนูหลังบ้าน หรือ ทีมหลังบ้านที่กดโหมดพนักงาน) → ไม่มีเมนูด้านข้าง
+// หน้าแรกของระบบนี้ = โถง "ค่ามือ/ค่าคอม" เป็นไอคอน · หน้าย่อยมีปุ่มย้อนกลับมุมซ้ายบน · แถบล่างชุดเดียวกับแอป ARANA Staff
+// เปลี่ยนเฉพาะการแสดงผล สิทธิ์เข้าแต่ละหน้ายังตัดสินด้วย canAccess เหมือนเดิม
+const M_SHELL_MQ = (typeof window !== 'undefined' && window.matchMedia) ? window.matchMedia('(max-width: 768px)') : null;
+function isMShell() {
+  if (!currentUser || !M_SHELL_MQ || !M_SHELL_MQ.matches) return false;
+  return !NAV_BACK_ROUTES.some(r => canAccess(r)) || isStaffMode();
+}
+function mShellPaint(route) {
+  const on = isMShell();
+  if (document.body) document.body.classList.toggle('m-shell', on);
+  const back = document.getElementById('m-back');
+  if (back) back.hidden = !(on && route && route !== 'home');
+  if (on && route === 'home') { const t = document.getElementById('page-title'); if (t) t.textContent = 'ค่ามือ / ค่าคอม'; }
+}
+function mShellBack() { navigate(defaultRoute()); }
+// แท็บอื่นของแถบล่างอยู่ในแอป ARANA Staff → พากลับไปเปิดหน้านั้น (ตัวทดลองในเครื่อง: แจ้งเฉย ๆ ไม่ออกจากหน้านี้)
+function mShellGoStaff(tab) {
+  const names = { home: 'หน้าแรก', hr: 'ฝ่ายบุคคล', money: 'เงินของฉัน', noti: 'แจ้งเตือน' };
+  if (location.hostname === 'localhost') { Toast.show('จะพากลับไปแอป ARANA Staff หน้า "' + (names[tab] || tab) + '"', 'info'); return; }
+  location.href = STAFF_APP_URL + '?open=' + encodeURIComponent(tab);
+}
+if (M_SHELL_MQ) {
+  const onMq = () => { if (!currentUser) return; buildNav(); if (currentRoute === 'home') navigate('home'); else mShellPaint(currentRoute); };
+  if (M_SHELL_MQ.addEventListener) M_SHELL_MQ.addEventListener('change', onMq); else if (M_SHELL_MQ.addListener) M_SHELL_MQ.addListener(onMq);
+}
+
 function buildNav() {
   const nav = document.getElementById('sidebar-nav');
   const sections = [
@@ -370,6 +398,7 @@ function buildNav() {
       : '<i data-lucide="smartphone"></i><span>สลับเป็นโหมดพนักงาน</span>';
   }
   if (document.body) document.body.classList.toggle('staff-mode', staffMode);
+  mShellPaint(currentRoute);
 
   lucide.createIcons();
 }
@@ -422,6 +451,7 @@ function navigate(route) {
   }
 
   currentRoute = route;
+  mShellPaint(route);
   // (คุณออม 13/11) บอกหน้าแรกว่าเพิ่งไปหน้าไหน — ใช้ตัดสินว่ากลับมาแล้วต้องโหลดยอดวันนี้ใหม่ไหม (ไม่ได้โหลดอะไรตรงนี้)
   if (typeof homeMarkLeft === 'function') homeMarkLeft(route);
   // เปลี่ยนหน้าแล้วเริ่มที่ด้านบนเสมอ (มือถือเคยค้างตำแหน่งเลื่อนของหน้าก่อน)

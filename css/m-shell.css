@@ -1,0 +1,40 @@
+/* ============================================================
+   มือถือของพนักงาน (คุณออม 18/12) — body.m-shell
+   ไม่มีเมนูด้านข้าง · โถงไอคอน · ปุ่มย้อนกลับมุมซ้ายบน · แถบล่างชุดเดียวกับแอป ARANA Staff
+   ============================================================ */
+.m-back, .m-account, .m-tabbar { display: none; }
+
+body.m-shell .topbar-menu-btn { display: none !important; }
+body.m-shell .sidebar-nav { display: none !important; }            /* เมนูย่อยย้ายไปเป็นไอคอนในโถง */
+body.m-shell #apsx-page-header { display: none !important; }      /* ชื่อหน้าอยู่ที่แถบบนแล้ว */
+body.m-shell .topbar-branch-pill { display: none !important; }
+body.m-shell .rd-hello { display: none; }
+
+body.m-shell .m-back:not([hidden]) { display: inline-flex; align-items: center; gap: 2px; min-height: 44px; padding: 0 12px 0 6px;
+  border: 1px solid var(--brand-soft-2, #fedadc); background: var(--brand-soft, #ffe8e9); color: var(--brand-ink, #842d3e);
+  border-radius: 999px; font: inherit; font-weight: 600; font-size: .86rem; cursor: pointer; flex: none; }
+body.m-shell .m-back svg { width: 18px; height: 18px; }
+body.m-shell .topbar-title { font-size: .98rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+body.m-shell .m-account { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px;
+  border: 0; background: none; color: var(--brand-ink, #842d3e); cursor: pointer; }
+body.m-shell .m-account svg { width: 24px; height: 24px; }
+
+body.m-shell .m-tabbar { display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 60; background: var(--surface, #fff);
+  border-top: 1px solid var(--line, #ece4e9); padding: 6px 4px calc(6px + env(safe-area-inset-bottom, 0px)); }
+body.m-shell .m-tabbar button { flex: 1; min-width: 0; min-height: 50px; border: 0; background: none; font: inherit; cursor: pointer;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: var(--ink-3, #6b7280); }
+body.m-shell .m-tabbar button svg { width: 21px; height: 21px; }
+body.m-shell .m-tabbar button span { font-size: .66rem; font-weight: 600; white-space: nowrap; }
+body.m-shell .m-tabbar button.on { color: var(--brand, #c15c67); }
+body.m-shell .page-content { padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px)) !important; }
+
+/* โถงไอคอน */
+.mh-home { display: flex; flex-direction: column; gap: 12px; }
+.mh-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.mh-ic { border: 1px solid var(--line, #ece4e9); background: var(--surface, #fff); border-radius: 16px; padding: 14px 6px 12px; min-height: 104px;
+  display: flex; flex-direction: column; align-items: center; gap: 8px; font: inherit; cursor: pointer; color: var(--ink, #2f2228); }
+.mh-ic-box { position: relative; width: 48px; height: 48px; border-radius: 14px; background: var(--brand-soft, #ffe8e9); color: var(--brand-ink, #842d3e);
+  display: flex; align-items: center; justify-content: center; }
+.mh-ic-box svg { width: 24px; height: 24px; }
+.mh-ic b { font-size: .8rem; font-weight: 600; line-height: 1.25; text-align: center; }
+.mh-badge { position: absolute; top: -8px; right: -18px; font-size: .68rem; }
