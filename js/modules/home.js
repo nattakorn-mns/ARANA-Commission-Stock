@@ -133,8 +133,10 @@ function renderHome(container) {
     if (homeCan('history')) icons.push(hub("navigate('history')", 'bar-chart-3', 'ผลงานของฉัน'));
     if (homeCan('erp_compare')) icons.push(hub("navigate('erp_compare')", 'git-compare', 'เทียบกับ ERP'));
     if (hasDraftForms) icons.push(hub('homeOpenDrafts()', 'file-clock', 'แบบร่างของฉัน', '<span class="rd-draft-pill mh-badge" id="rd-home-draft" hidden></span>'));
+    // ปุ่มกลับโหมดหลังบ้านเป็นไอคอนตัวสุดท้าย เฉพาะคนที่มีเมนูหลังบ้าน (คุณออม 18/12 · ไม่ใช้แถบด้านบน จอมือถือเล็ก)
+    if (staffMode) icons.push(hub('toggleStaffMode()', 'monitor', 'กลับโหมดหลังบ้าน').replace('class="mh-ic"', 'class="mh-ic mh-ic-alt"'));
     container.innerHTML = `
-      <div class="rd-home mh-home" id="rd-home">${modeHtml}
+      <div class="rd-home mh-home" id="rd-home">
         ${earnHtml}
         <div class="rd-sec">ค่ามือ / ค่าคอม</div>
         <div class="mh-grid">${icons.join('')}</div>

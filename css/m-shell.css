@@ -38,3 +38,4 @@ body.m-shell .page-content { padding-bottom: calc(84px + env(safe-area-inset-bot
 .mh-ic-box svg { width: 24px; height: 24px; }
 .mh-ic b { font-size: .8rem; font-weight: 600; line-height: 1.25; text-align: center; }
 .mh-badge { position: absolute; top: -8px; right: -18px; font-size: .68rem; }
+.mh-ic-alt { border-style: dashed; } .mh-ic-alt .mh-ic-box { background: var(--surface-2, #f4f1f3); color: var(--ink-3, #6b7280); }
