@@ -51,9 +51,9 @@ function renderHandfeeDaily(container) {
           ${opts.map(p => `<option value="${p.from}|${p.to}" ${p.from === hfdState.period.from ? 'selected' : ''}>รอบ ${cmpEsc(p.label)}</option>`).join('')}
         </select>
         <span id="hfd-branch-box"></span>
-        <button class="btn btn-ghost" onclick="hfdLoad()"><i data-lucide="refresh-cw"></i> โหลดใหม่</button>
+        <button class="btn btn-ghost cmp-reload" onclick="hfdLoad()" title="โหลดใหม่" aria-label="โหลดใหม่"><i data-lucide="refresh-cw"></i><span class="cf-long"> โหลดใหม่</span></button>
       </div>
-      <div class="cmp-note">เทียบค่ามือรวมทั้งวันที่น้องส่ง กับค่ามือรวมทั้งวันใน ERP · ยอดใน ERP คือยอดที่ใช้จ่ายเงินเดือน · หน้านี้ดูอย่างเดียว</div>
+      <div class="cmp-note"><span class="cf-long">เทียบค่ามือรวมทั้งวันที่น้องส่ง กับค่ามือรวมทั้งวันใน ERP · ยอดใน ERP คือยอดที่ใช้จ่ายเงินเดือน · หน้านี้ดูอย่างเดียว</span><span class="cf-short">ค่ามือรวมรายวัน เทียบกับ ERP · ดูอย่างเดียว</span></div>
       <div id="hfd-body"><div class="glass-card cmp-off">กำลังโหลด…</div></div>
     </div>`;
   if (typeof lucide !== 'undefined') lucide.createIcons();

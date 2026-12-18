@@ -53,3 +53,9 @@ body.m-shell .rd-mw .rd-mw-seg button { flex: 0 1 auto; padding: 8px 7px; font-s
 body.m-shell .rd-mw .rd-mw-datebtn { flex: 1 1 auto; padding: 8px 6px; font-size: .82rem; gap: 4px; white-space: nowrap; }
 body.m-shell .rd-mw .rd-mw-datebtn svg { width: 16px; height: 16px; }
 body.m-shell .cmp-btn2 .btn { min-height: 40px; white-space: nowrap; padding: 6px 8px; font-size: .88rem; }
+/* (คุณออม 18/12) เทียบกับ ERP มือถือ: ปุ่มโหลดใหม่เป็นไอคอนอยู่ข้างช่องรอบ · หมายเหตุบรรทัดเดียว */
+body.m-shell .cmp-bar { flex-wrap: nowrap; }
+body.m-shell .cmp-bar .form-select { flex: 1 1 auto; min-width: 0; }
+body.m-shell .cmp-bar #cmp-branch-box:empty, body.m-shell .cmp-bar #hfd-branch-box:empty { display: none; }
+body.m-shell .cmp-reload { flex: 0 0 44px; width: 44px; min-height: 44px; padding: 0; justify-content: center; }
+body.m-shell .cmp-note { font-size: 12.5px; padding: 6px 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

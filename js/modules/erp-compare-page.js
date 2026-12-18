@@ -57,9 +57,9 @@ function renderErpCompare(container) {
           ${opts.map(p => `<option value="${p.from}|${p.to}" ${p.from === cmpState.period.from ? 'selected' : ''}>รอบ ${cmpEsc(p.label)}</option>`).join('')}
         </select>
         <span id="cmp-branch-box"></span>
-        <button class="btn btn-ghost" onclick="cmpLoad()"><i data-lucide="refresh-cw"></i> โหลดใหม่</button>
+        <button class="btn btn-ghost cmp-reload" onclick="cmpLoad()" title="โหลดใหม่" aria-label="โหลดใหม่"><i data-lucide="refresh-cw"></i><span class="cf-long"> โหลดใหม่</span></button>
       </div>
-      <div class="cmp-note">เทียบค่าคอมมิชชั่นทีละรายการ · ยอดใน ERP คือยอดที่ใช้จ่ายเงินเดือน ตรวจให้ครบก่อนปิดรอบวันที่ 25 · ค่ามือดูที่แท็บ "ค่ามือ"</div>
+      <div class="cmp-note"><span class="cf-long">เทียบค่าคอมมิชชั่นทีละรายการ · ยอดใน ERP คือยอดที่ใช้จ่ายเงินเดือน ตรวจให้ครบก่อนปิดรอบวันที่ 25 · ค่ามือดูที่แท็บ "ค่ามือ"</span><span class="cf-short">ยอด ERP = ยอดจ่ายเงินเดือน · ตรวจก่อนวันที่ 25</span></div>
       <div id="cmp-body"><div class="glass-card cmp-off">กำลังโหลด…</div></div>
     </div>`;
   if (typeof lucide !== 'undefined') lucide.createIcons();
