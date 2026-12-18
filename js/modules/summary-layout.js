@@ -5,11 +5,15 @@ const sumDate = v => { const d = new Date(v); return isNaN(d) ? '-' : d.toLocale
 const sumEsc = v => String(v ?? '-').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function sumStatusClass(s) { return s === 'อนุมัติแล้ว' ? 'approved' : (s === 'ตีกลับ' || s === 'รอแก้ไข' ? 'revision' : 'pending'); }
 // Deposit commission: status follows the money check (payment_status); a cancelled commission earns nothing.
-// (คุณออม 18/12) ยอดเต็มของมัดจำทางแชท อิงตำแหน่ง: หน้าร้าน/บิวตี้คอนเซาท์ = ราคาเต็มของคอร์สที่ปิดได้ · แอดมิน/CRM = ยอดมัดจำที่รับจริง
+// (คุณออม 18/12 แก้ความเข้าใจ) ยอดเต็มของมัดจำทางแชท อิงตำแหน่ง:
+//   หน้าร้าน/บิวตี้คอนเซาท์ = ยอดมัดจำเต็มที่ลูกค้าโอน (โอน 1,500 ได้ 1,500)
+//   แอดมิน/CRM = ยอดที่ได้ (ฐานคิดค่าคอม เช่น โอน 1,500 แต่ได้ 1,000) — ไม่มีฐานในข้อมูลก็คิดย้อนจากค่าคอม ÷ %
 function sumDepositFull(d, base) {
   const role = typeof currentUser !== 'undefined' && currentUser ? currentUser.role : '';
-  const pkg = Number(d.package_price || 0);
-  return role === 'Frontdesk' && pkg > 0 ? pkg : base;
+  if (role !== 'OnlineSales') return base;
+  const cb = Number(d.commission_base || 0); if (cb > 0) return cb;
+  const pct = Number(d.commission_pct || 0), amt = Number(d.commission_amt || 0);
+  return pct > 0 && amt > 0 ? Math.round(amt / pct * 100 * 100) / 100 : base;
 }
 function sumDepositRows() {
   return (summaryDeposits || []).map(d => {
