@@ -142,8 +142,8 @@ const run = (csLines, erpRows, from = '2026-10-26', to = '2026-11-25', reports =
   }
   const sample = (scope) => ({ scope, from: '2026-10-26', to: '2026-11-25', erp_new_fields: true, erp_last_pull: '2026-11-14T05:00:00Z', me: { id: 'U1', role: scope === 'all' ? 'Audit' : 'Frontdesk' },
     users, reports: [],
-    cs_lines: [cs({ id: 'P1', amount: 100 }), cs({ id: 'P2', hn: 'HN7', amount: 50 })],
-    erp_rows: [erp([hand(80)], { id: 'SCP' }), erp([hand(30, { name: 'มายด์ สวยงาม', emp_code: 'EMP2' })], { id: 'SCQ', customer_hn: 'HN8' })] });
+    cs_lines: [cs({ id: 'P1', amount: 100, fee_kind: 'ค่าคอม' }), cs({ id: 'P2', hn: 'HN7', amount: 50, fee_kind: 'ค่าคอม' }), cs({ id: 'P3', hn: 'HN9', amount: 45 })],
+    erp_rows: [erp([comm(80, { program: 'Botox' })], { id: 'SCP' }), erp([comm(30, { name: 'มายด์ สวยงาม', emp_code: 'EMP2' })], { id: 'SCQ', customer_hn: 'HN8' })] });
 
   await check('หน้าเว็บ: ยังไม่รันไฟล์ 33 → "ยังไม่เปิดใช้" ไม่ขึ้น error', async () => {
     const p = page(null); await p.render();
@@ -160,7 +160,8 @@ const run = (csLines, erpRows, from = '2026-10-26', to = '2026-11-25', reports =
     await vm.runInContext(`cmpSendReport(${idx}, 'erp_wrong')`, p.ctx);
     const [kind, pl] = p.ctx.DB.calls[0];
     assert.equal(kind, 'report'); assert.equal(pl.erp_sc_id, 'SCP'); assert.equal(pl.cs_amount, 100); assert.equal(pl.erp_amount, 80);
-    assert.equal(pl.staff_user_id, 'U1'); assert.equal(pl.fee_kind, 'ค่ามือ'); assert.equal(pl.note, 'ยอดตั้งต้นผิด');
+    assert.equal(pl.staff_user_id, 'U1'); assert.equal(pl.fee_kind, 'ค่าคอม'); assert.equal(pl.note, 'ยอดตั้งต้นผิด');
+    assert.equal(vm.runInContext("cmpState.items.filter(i => i.fee_kind !== 'ค่าคอม').length", p.ctx), 0);   // ค่ามือไม่ปนในแท็บค่าคอม
   });
   await check('หน้าเว็บ พนักงาน: "ฉันส่งผิดเอง" ต้องใส่เหตุผล · ส่งขอแก้ไขบิลแบบเดิมด้วย', async () => {
     const p = page(sample('own')); await p.render();

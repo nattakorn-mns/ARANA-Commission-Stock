@@ -6,7 +6,10 @@
 //   ยังไม่รันไฟล์ 33 → ขึ้น "ยังไม่เปิดใช้" ไม่ขึ้น error
 // ERP คือยอดที่ใช้จ่ายเงินเดือน หน้านี้แค่ตรวจทาน
 // ============================================================
-const cmpState = { period: null, data: null, res: null, view: 'problem', branch: '', open: {}, items: [], people: [], seq: 0 };
+// (คุณออม 18/12) แบ่ง 2 แท็บ: ค่าคอมมิชชั่น (เทียบทีละรายการ) · ค่ามือ (เทียบยอดรวมรายวัน — น้องยังส่งค่ามือเป็นยอดรวมทั้งวัน)
+//   พนักงานเห็นเฉพาะของตัวเองทั้งสองแท็บ · ทีมตรวจเห็นทุกคน
+const cmpState = { period: null, data: null, res: null, view: 'problem', branch: '', open: {}, items: [], people: [], seq: 0, tab: 'comm' };
+const CMP_KIND_COMM = 'ค่าคอม';
 
 function cmpEsc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 function cmpMoney(n) { return (typeof formatCurrency === 'function') ? formatCurrency(n) : String(n); }
@@ -23,8 +26,19 @@ function renderErpCompare(container) {
   if (typeof ErpCompare === 'undefined') { container.innerHTML = '<div class="glass-card cmp-off">โหลดหน้าไม่ครบ กรุณารีเฟรช</div>'; return; }
   const opts = ErpCompare.periodOptions(todayISO(), 6);
   if (!cmpState.period || !opts.some(p => p.from === cmpState.period.from)) cmpState.period = opts[0];
+  const tabs = `<div class="cmp-tabs" role="tablist">
+      <button role="tab" class="${cmpState.tab === 'comm' ? 'on' : ''}" onclick="cmpPickTab('comm')">ค่าคอมมิชชั่น</button>
+      <button role="tab" class="${cmpState.tab === 'hand' ? 'on' : ''}" onclick="cmpPickTab('hand')">ค่ามือ</button></div>`;
+  if (cmpState.tab === 'hand' && typeof renderHandfeeDaily === 'function') {
+    // แท็บค่ามือ: ใช้หน้าจอเทียบค่ามือรวมรายวันตัวเดียวกับห้องตรวจ (รอบเดียวกับที่เลือกไว้)
+    container.innerHTML = `<div class="cmp-wrap" id="cmp-root">${tabs}<div id="cmp-hand"></div></div>`;
+    hfdState.period = cmpState.period;
+    renderHandfeeDaily(document.getElementById('cmp-hand'));
+    return;
+  }
   container.innerHTML = `
     <div class="cmp-wrap" id="cmp-root">
+      ${tabs}
       <div class="cmp-bar">
         <select class="form-select" id="cmp-period" onchange="cmpPickPeriod(this.value)" aria-label="รอบเงินเดือน">
           ${opts.map(p => `<option value="${p.from}|${p.to}" ${p.from === cmpState.period.from ? 'selected' : ''}>รอบ ${cmpEsc(p.label)}</option>`).join('')}
@@ -32,11 +46,19 @@ function renderErpCompare(container) {
         <span id="cmp-branch-box"></span>
         <button class="btn btn-ghost" onclick="cmpLoad()"><i data-lucide="refresh-cw"></i> โหลดใหม่</button>
       </div>
-      <div class="cmp-note">ยอดใน ERP คือยอดที่ใช้จ่ายเงินเดือน ตรวจให้ครบก่อนปิดรอบวันที่ 25 · ข้อมูล ERP อัปเดตทุกเช้า 05:00</div>
+      <div class="cmp-note">เทียบค่าคอมมิชชั่นทีละรายการ · ยอดใน ERP คือยอดที่ใช้จ่ายเงินเดือน ตรวจให้ครบก่อนปิดรอบวันที่ 25 · ค่ามือดูที่แท็บ "ค่ามือ"</div>
       <div id="cmp-body"><div class="glass-card cmp-off">กำลังโหลด…</div></div>
     </div>`;
   if (typeof lucide !== 'undefined') lucide.createIcons();
   cmpLoad();
+}
+
+function cmpPickTab(tab) {
+  // เปลี่ยนแท็บแล้วคงรอบเงินเดือนที่เลือกไว้
+  if (cmpState.tab === 'hand' && typeof hfdState !== 'undefined' && hfdState.period) cmpState.period = hfdState.period;
+  cmpState.tab = tab === 'hand' ? 'hand' : 'comm';
+  const root = document.getElementById('cmp-root');
+  if (root && root.parentElement) renderErpCompare(root.parentElement);
 }
 
 function cmpPickPeriod(v) {
@@ -71,7 +93,8 @@ async function cmpLoad() {
 }
 
 function cmpVisibleItems() {
-  const items = (cmpState.res && cmpState.res.items) || [];
+  // แท็บนี้เฉพาะค่าคอม — ค่ามือเทียบเป็นยอดรวมรายวันในอีกแท็บ
+  const items = ((cmpState.res && cmpState.res.items) || []).filter(it => it.fee_kind === CMP_KIND_COMM);
   return cmpState.branch ? items.filter(it => it.branch === cmpState.branch) : items;
 }
 
@@ -89,7 +112,7 @@ function cmpPaint() {
   const bbox = document.getElementById('cmp-branch-box');
   if (bbox) {
     if (cmpIsAll()) {
-      const brs = Array.from(new Set(cmpState.res.items.map(it => it.branch).filter(Boolean))).sort();
+      const brs = Array.from(new Set(cmpState.res.items.filter(it => it.fee_kind === CMP_KIND_COMM).map(it => it.branch).filter(Boolean))).sort();
       bbox.innerHTML = `<select class="form-select" onchange="cmpState.branch=this.value;cmpPaint()" aria-label="สาขา">
         <option value="">ทุกสาขา</option>${brs.map(b => `<option ${b === cmpState.branch ? 'selected' : ''}>${cmpEsc(b)}</option>`).join('')}</select>`;
     } else bbox.innerHTML = '';

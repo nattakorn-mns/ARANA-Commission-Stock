@@ -47,3 +47,8 @@
   .cmp-kpis { grid-template-columns: repeat(2, 1fr); }
   .cmp-tablebox { overflow-x: auto; }
 }
+
+/* (คุณออม 18/12) แท็บ ค่าคอมมิชชั่น / ค่ามือ */
+.cmp-tabs { display: flex; gap: 6px; border-bottom: 1px solid var(--line); }
+.cmp-tabs button { border: 0; background: none; font: inherit; font-weight: 600; padding: 10px 16px; min-height: 44px; cursor: pointer; color: var(--ink3, #6b7280); border-bottom: 3px solid transparent; margin-bottom: -1px; }
+.cmp-tabs button.on { color: var(--brand); border-bottom-color: var(--brand); }

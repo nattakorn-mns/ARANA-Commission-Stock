@@ -4,7 +4,7 @@
 //   ยอดที่น้องส่ง: กดยืนยันยอดรายวันในระบบนี้ (ถ้ามี) · ไม่มีใช้ยอดจากชีตสรุปรายวันเดิม (นำเข้าย้อนหลัง)
 //   ฐานข้อมูล: arana_cs.daily_handfee_compare · หน้านี้ดูอย่างเดียว ไม่มีปุ่มบันทึก
 // ============================================================
-const hfdState = { period: null, rows: [], people: [], view: 'problem', branch: '', open: {}, seq: 0, lastPull: null };
+const hfdState = { period: null, rows: [], people: [], view: 'problem', branch: '', open: {}, seq: 0, lastPull: null, own: false };
 const HFD_TOL = 0.01;
 
 // คำนวณล้วน (ทดสอบด้วย node ได้): 1 แถว = 1 คน 1 วัน
@@ -82,6 +82,7 @@ async function hfdLoad() {
   if (seq !== hfdState.seq) return;
   if (!data) { body.innerHTML = '<div class="glass-card cmp-off"><h4>ยังไม่เปิดใช้</h4><p>หน้านี้จะใช้ได้หลังผู้ดูแลระบบเปิดใช้</p></div>'; return; }
   hfdState.lastPull = data.erp_last_pull || null;
+  hfdState.own = data.scope === 'own';   // พนักงาน: ฐานข้อมูลส่งมาเฉพาะของตัวเอง (คุณออม 18/12)
   hfdState.rows = (data.rows || []).map(hfdJudge);
   hfdPaint();
 }
@@ -91,13 +92,14 @@ function hfdPaint() {
   if (!body) return;
   const branches = [...new Set(hfdState.rows.map(r => r.branch).filter(Boolean))].sort();
   const box = document.getElementById('hfd-branch-box');
-  if (box) box.innerHTML = `<select class="form-select" onchange="hfdState.branch=this.value;hfdPaint()" aria-label="สาขา">
+  if (box) box.innerHTML = hfdState.own ? '' : `<select class="form-select" onchange="hfdState.branch=this.value;hfdPaint()" aria-label="สาขา">
       <option value="">ทุกสาขา</option>${branches.map(b => `<option ${b === hfdState.branch ? 'selected' : ''}>${cmpEsc(b)}</option>`).join('')}</select>`;
   const rows = hfdState.branch ? hfdState.rows.filter(r => r.branch === hfdState.branch) : hfdState.rows;
   const people = hfdGroup(rows);
   const n = (s) => rows.filter(r => r.status === s).length;
   const sent = rows.reduce((s, r) => s + (r.sent || 0), 0), erp = rows.reduce((s, r) => s + r.erp, 0);
-  const shown = hfdState.view === 'problem' ? people.filter(p => p.bad + p.nosend > 0) : people;
+  const shown = hfdState.own || hfdState.view !== 'problem' ? people : people.filter(p => p.bad + p.nosend > 0);
+  if (hfdState.own) people.forEach(p => { if (hfdState.open[p.key] === undefined) hfdState.open[p.key] = true; });
   hfdState.people = shown;
   const pull = hfdState.lastPull ? new Date(hfdState.lastPull).toLocaleString('th-TH', { dateStyle: 'short', timeStyle: 'short' }) : '-';
   body.innerHTML = `
@@ -108,14 +110,14 @@ function hfdPaint() {
       <div><small>น้องส่งรวม / ERP รวม</small><b>${cmpMoney(sent)} / ${cmpMoney(erp)}</b></div>
     </div>
     <div class="cmp-bar">
-      <button class="btn ${hfdState.view === 'problem' ? 'btn-primary' : 'btn-ghost'}" onclick="hfdState.view='problem';hfdPaint()">เฉพาะคนที่มีวันไม่ตรง</button>
-      <button class="btn ${hfdState.view === 'all' ? 'btn-primary' : 'btn-ghost'}" onclick="hfdState.view='all';hfdPaint()">ทุกคน</button>
+      ${hfdState.own ? '' : `<button class="btn ${hfdState.view === 'problem' ? 'btn-primary' : 'btn-ghost'}" onclick="hfdState.view='problem';hfdPaint()">เฉพาะคนที่มีวันไม่ตรง</button>
+      <button class="btn ${hfdState.view === 'all' ? 'btn-primary' : 'btn-ghost'}" onclick="hfdState.view='all';hfdPaint()">ทุกคน</button>`}
       <span style="font-size:12.5px;color:var(--ink3,#6b7280)">ดึงจาก ERP ล่าสุด: ${cmpEsc(pull)}</span>
     </div>
     <div class="glass-card cmp-tablebox">
       <table class="cmp-table">
         <thead><tr><th>พนักงาน / วันที่</th><th>สาขา</th><th class="n">น้องส่ง</th><th class="n">ERP</th><th class="n">ต่าง (ERP − น้องส่ง)</th><th>ผล</th><th>หมายเหตุ</th></tr></thead>
-        <tbody>${shown.length ? shown.map(hfdPersonRows).join('') : '<tr><td colspan="7" style="text-align:center;padding:18px">ไม่มีวันที่ยอดไม่ตรงในช่วงนี้</td></tr>'}</tbody>
+        <tbody>${shown.length ? shown.map(hfdPersonRows).join('') : `<tr><td colspan="7" style="text-align:center;padding:18px">${hfdState.own ? 'ยังไม่มีข้อมูลค่ามือในรอบนี้' : 'ไม่มีวันที่ยอดไม่ตรงในช่วงนี้'}</td></tr>`}</tbody>
       </table>
     </div>`;
   if (typeof lucide !== 'undefined') lucide.createIcons();
