@@ -41,3 +41,14 @@ body.m-shell .page-content { padding-bottom: calc(84px + env(safe-area-inset-bot
 .mh-ic-alt { border-style: dashed; } .mh-ic-alt .mh-ic-box { background: var(--surface-2, #f4f1f3); color: var(--ink-3, #6b7280); }
 .sum-main-tabs[hidden] { display: none !important; }   /* แท็บเดียว (ยังไม่เปิดคลังสินค้า) ไม่ต้องโชว์แถบแท็บ */
 body.m-shell .rd-mw-head { display: none; }             /* ชื่อหน้าอยู่ที่แถบบนแล้ว */
+/* (คุณออม 18/12) ผลงานของฉัน บนมือถือ: แถบยืนยันยอด และ แถวช่วงเวลา อย่างละบรรทัดเดียว */
+.cf-short { display: none; }
+body.m-shell .cf-long { display: none; }
+body.m-shell .cf-short { display: inline; }
+body.m-shell .sum-confirm { flex-wrap: nowrap; gap: 8px; padding: 6px 6px 6px 12px; border-width: 1px; margin-bottom: 10px; }
+body.m-shell .sum-confirm-text { font-size: .86rem; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+body.m-shell .sum-confirm .btn { flex-shrink: 0; min-height: 40px; padding: 6px 12px; font-size: .86rem; white-space: nowrap; }
+body.m-shell .rd-mw .rd-mw-period { display: flex; flex-wrap: nowrap; gap: 2px; }
+body.m-shell .rd-mw .rd-mw-seg button { flex: 0 1 auto; padding: 8px 7px; font-size: .82rem; }
+body.m-shell .rd-mw .rd-mw-datebtn { flex: 1 1 auto; padding: 8px 6px; font-size: .82rem; gap: 4px; white-space: nowrap; }
+body.m-shell .rd-mw .rd-mw-datebtn svg { width: 16px; height: 16px; }

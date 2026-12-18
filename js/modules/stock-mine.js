@@ -351,10 +351,12 @@ async function mineConfirmBar() {
   try { st = await DB.myDailyConfirmSupabase(); } catch (e) { if (mineMissing(e) || /my_daily_confirm/.test(e.message || '')) { el.remove(); return; } }
   const waiting = st.some(x => x.status === 'รออนุมัติแก้ไข'), sent = st.length > 0, changed = st.some(x => x.changed);
   const time = sent ? new Date(st.map(x => x.at).sort().at(-1)).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Bangkok' }) : '';
-  el.innerHTML = `<div class="sum-confirm-text">${waiting ? '⏳ ขอแก้ไขสรุปรายวันแล้ว — รอผู้ตรวจอนุมัติ ระบบจะส่งยอดใหม่ให้เอง'
-      : sent ? (changed ? `⚠️ ส่งสรุปไปแล้วเมื่อ ${time} แต่ยอดเปลี่ยน — กดยืนยันอีกครั้งเพื่อส่งฉบับแก้ไข` : `✓ ยืนยันยอดวันนี้แล้ว (${time})`)
-      : 'เลิกงานแล้ว ตรวจยอดวันนี้ให้ครบ แล้วกดยืนยัน — ระบบส่งสรุปเข้ากลุ่มให้'}</div>
-    <button class="btn ${sent && !changed ? 'btn-ghost' : 'btn-primary'}" onclick="mineConfirmAsk()"${waiting ? ' disabled' : ''}><i data-lucide="send-horizontal"></i> ยืนยันยอด ส่งสรุปรายวัน</button>`;
+  // (คุณออม 18/12) มือถือ: ข้อความสั้น + ปุ่ม อยู่บรรทัดเดียว · จอกว้างใช้ข้อความเต็มเหมือนเดิม (สลับด้วย .cf-long / .cf-short)
+  const two = (long, short) => `<span class="cf-long">${long}</span><span class="cf-short">${short}</span>`;
+  el.innerHTML = `<div class="sum-confirm-text">${waiting ? two('⏳ ขอแก้ไขสรุปรายวันแล้ว — รอผู้ตรวจอนุมัติ ระบบจะส่งยอดใหม่ให้เอง', '⏳ รอผู้ตรวจอนุมัติแก้ไข')
+      : sent ? (changed ? two(`⚠️ ส่งสรุปไปแล้วเมื่อ ${time} แต่ยอดเปลี่ยน — กดยืนยันอีกครั้งเพื่อส่งฉบับแก้ไข`, '⚠️ ยอดเปลี่ยน กดส่งใหม่') : two(`✓ ยืนยันยอดวันนี้แล้ว (${time})`, `✓ ยืนยันแล้ว ${time}`))
+      : two('เลิกงานแล้ว ตรวจยอดวันนี้ให้ครบ แล้วกดยืนยัน — ระบบส่งสรุปเข้ากลุ่มให้', 'เลิกงาน ตรวจยอดให้ครบ')}</div>
+    <button class="btn ${sent && !changed ? 'btn-ghost' : 'btn-primary'}" onclick="mineConfirmAsk()"${waiting ? ' disabled' : ''}><i data-lucide="send-horizontal"></i> ${two('ยืนยันยอด ส่งสรุปรายวัน', 'ยืนยันส่งสรุป')}</button>`;
   el.classList.toggle('done', sent && !changed && !waiting);
   lucide.createIcons();
 }
