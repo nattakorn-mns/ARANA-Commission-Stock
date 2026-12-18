@@ -209,15 +209,15 @@ function cmpActions(it, idx, rep) {
   }
   if (!canReport) return it.staff_user_id ? '' : '<div class="l2">ไม่พบชื่อพนักงานคนนี้ในระบบนี้ — แจ้งผู้ดูแลระบบ</div>';
   if (it.status === 'mismatch') {
-    return `<div class="cmp-btn2"><button class="btn btn-primary" onclick="cmpOpenReport(${idx},'erp_wrong')">ERP ผิด แจ้งหน้าร้านแก้</button>
-      <button class="btn btn-ghost" onclick="cmpOpenReport(${idx},'me_wrong')">ฉันส่งผิดเอง แจ้งผู้ตรวจ</button></div>`;
+    return `<div class="cmp-btn2"><button class="btn btn-primary" onclick="cmpOpenReport(${idx},'erp_wrong')"><span class="cmp-2l">ERP ผิด<br>แจ้งหน้าร้านแก้</span></button>
+      <button class="btn btn-ghost" onclick="cmpOpenReport(${idx},'me_wrong')"><span class="cmp-2l">ฉันส่งผิดเอง<br>แจ้งผู้ตรวจ</span></button></div>`;
   }
   if (it.status === 'cs_only') {
     return `<div class="cmp-btn2"><button class="btn btn-primary" onclick="cmpOpenReport(${idx},'erp_wrong')">แจ้งหน้าร้านให้ลง</button>
-      <button class="btn btn-ghost" onclick="cmpOpenReport(${idx},'me_wrong')">ฉันส่งผิดเอง แจ้งผู้ตรวจ</button></div>`;
+      <button class="btn btn-ghost" onclick="cmpOpenReport(${idx},'me_wrong')"><span class="cmp-2l">ฉันส่งผิดเอง<br>แจ้งผู้ตรวจ</span></button></div>`;
   }
   return `<div class="cmp-btn2"><button class="btn btn-ghost" onclick="cmpSendMore(${idx})">ส่งรายการนี้เพิ่ม</button>
-    <button class="btn btn-primary" onclick="cmpOpenReport(${idx},'erp_wrong')">ERP ลงผิด แจ้งหน้าร้าน</button></div>`;
+    <button class="btn btn-primary" onclick="cmpOpenReport(${idx},'erp_wrong')"><span class="cmp-2l">ERP ลงผิด<br>แจ้งหน้าร้าน</span></button></div>`;
 }
 
 // ── ผู้ตรวจ (s-pc3) ──
