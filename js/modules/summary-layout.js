@@ -123,7 +123,7 @@ function sumRender() {
   // (คุณออม 13/11 แก้หลังตรวจ) ตัวเลขในการ์ดสรุป: แยก "฿" กับ ".00" ไว้ให้ CSS ซ่อนบนมือถือ ตัวเลขหลักจะได้ใหญ่พอ — ยอดเท่าเดิมทุกบาท
   const set = (id,v) => { const e = document.getElementById(id); if (e) e.innerHTML = sumMoneyHtml(v); };
   const sumBox = document.querySelector('.rd-mw-sum'); if (sumBox) sumBox.classList.remove('is-loading');
-  const setOk = (id,v) => { const e = document.getElementById(id); if (e) e.textContent = 'อนุมัติแล้ว ' + sumFmt(v); };
+  const setOk = (id,v) => { const e = document.getElementById(id); if (e) e.textContent = 'ตรวจแล้ว ' + sumFmt(v); };
   const bySource = s => x => x.source === s;
   set('sum-fee',total('fee')); setOk('sum-fee-ok',total('fee',null,approved));
   [['sum-upsell','อัพเซลส์'],['sum-cross','ขายเพิ่ม'],['sum-product','ขายสินค้า'],['sum-deposit','มัดจำทางแชท']].forEach(([id,s]) => { set(id,total('earned',bySource(s))); setOk(id+'-ok',total('earned',bySource(s),approved)); });
@@ -226,7 +226,7 @@ renderHistory = function(container) {
   // ทุกบล็อกต้องเป็นลูกตรงของ .summary-preview (แท็บคลังสินค้าใน stock-mine.js ซ่อนตามนั้น) และ id เดิมของตัวเลขคงไว้ทั้งหมด
   // (คุณออม 18/12) เหลือ วันนี้ (เปิดมาเจอก่อน) / เมื่อวาน / รอบจ่ายปัจจุบัน + ปุ่มเลือกวันที่ (วันเดียวหรือช่วงวัน)
   const periods = [['today','วันนี้'],['yesterday','เมื่อวาน'],['cycle','รอบจ่ายปัจจุบัน']];
-  const bkRow = (label, countId, fullCell, moneyId, okId) => `<div class="r" role="row"><span class="c" role="rowheader">${label}</span><span class="c" role="cell" id="${countId}">–</span><span class="c" role="cell">${fullCell}</span><span class="c" role="cell"><b id="${moneyId}">–</b><small id="${okId}">อนุมัติแล้ว –</small></span></div>`;
+  const bkRow = (label, countId, fullCell, moneyId, okId) => `<div class="r" role="row"><span class="c" role="rowheader">${label}</span><span class="c" role="cell" id="${countId}">–</span><span class="c" role="cell">${fullCell}</span><span class="c" role="cell"><b id="${moneyId}">–</b><small id="${okId}">ตรวจแล้ว –</small></span></div>`;
   container.innerHTML = `<div class="summary-preview rd-mw">
     <div class="summary-welcome">
       <div class="rd-mw-head"><h1>ผลงานของฉัน</h1><p>ค่ามือ ค่าคอม และสถานะการตรวจของแต่ละรายการ</p></div>
@@ -244,9 +244,9 @@ renderHistory = function(container) {
     <div id="hist-db-status" style="display:none;margin:0 0 14px;padding:9px 14px;font-size:.82rem;border-radius:8px;background:var(--gray-100);"></div>
     <div class="rd-mw-sum is-loading">
       <div class="rd-mw-hero">
-        <div><span class="lb">ค่ามือ</span><b id="sum-fee">–</b><small id="sum-fee-ok">อนุมัติแล้ว –</small></div>
-        <div><span class="lb">ค่าคอม</span><b id="sum-total-comm">–</b><small id="sum-comm-ok">อนุมัติแล้ว –</small></div>
-        <div class="money"><span class="lb">รวมได้</span><b id="sum-grand">–</b><small id="sum-grand-ok">อนุมัติแล้ว –</small></div>
+        <div><span class="lb">ค่ามือ</span><b id="sum-fee">–</b><small id="sum-fee-ok">ตรวจแล้ว –</small></div>
+        <div><span class="lb">ค่าคอม</span><b id="sum-total-comm">–</b><small id="sum-comm-ok">ตรวจแล้ว –</small></div>
+        <div class="money"><span class="lb">รวมได้</span><b id="sum-grand">–</b><small id="sum-grand-ok">ตรวจแล้ว –</small></div>
       </div>
       <div class="rd-mw-bk" role="table" aria-label="แยกตามประเภท">
         <div class="r hd" role="row"><span class="c" role="columnheader">ประเภท</span><span class="c" role="columnheader">รายการ</span><span class="c" role="columnheader">ยอดเต็ม</span><span class="c" role="columnheader">ได้เงิน</span></div>
