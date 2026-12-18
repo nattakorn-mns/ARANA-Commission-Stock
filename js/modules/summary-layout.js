@@ -13,7 +13,7 @@ function sumDepositRows() {
     const base = Number(d.deposit_amount || 0), earned = cancelled ? 0 : Number(d.commission_amt || 0);
     // (คุณออม 14/11) ขอแก้ไขมัดจำ: ระหว่างรอผู้ตรวจ ป้ายสถานะขึ้น "รออนุมัติแก้ไข"
     const editing = d.edit_status === 'รออนุมัติ';
-    return { id:d.id, kind:'deposit', raw:d, date:d.deposit_date, branch:d.branch_name, customer:d.customer_name, program:d.program_name || '-', source:'มัดจำทางแชท', fee:0, pct:Number(d.commission_pct || 0), base, earned, full:0, status: editing && !cancelled ? 'รออนุมัติแก้ไข' : status };
+    return { id:d.id, kind:'deposit', raw:d, date:d.deposit_date, branch:d.branch_name, customer:d.customer_name, program:d.program_name || '-', source:'มัดจำทางแชท', fee:0, pct:Number(d.commission_pct || 0), base, earned, full: cancelled ? 0 : base, status: editing && !cancelled ? 'รออนุมัติแก้ไข' : status };
   });
 }
 function sumRows() {
@@ -127,7 +127,7 @@ function sumRender() {
   const bySource = s => x => x.source === s;
   set('sum-fee',total('fee')); setOk('sum-fee-ok',total('fee',null,approved));
   [['sum-upsell','อัพเซลส์'],['sum-cross','ขายเพิ่ม'],['sum-product','ขายสินค้า'],['sum-deposit','มัดจำทางแชท']].forEach(([id,s]) => { set(id,total('earned',bySource(s))); setOk(id+'-ok',total('earned',bySource(s),approved)); });
-  set('sum-total-fee',total('fee')); set('sum-total-comm',total('earned')); set('sum-perf-upsell',total('full',bySource('อัพเซลส์'))); set('sum-perf-cross',total('full',bySource('ขายเพิ่ม'))); set('sum-perf-product',total('full',bySource('ขายสินค้า'))); set('sum-perf-total',total('full'));
+  set('sum-total-fee',total('fee')); set('sum-total-comm',total('earned')); set('sum-perf-upsell',total('full',bySource('อัพเซลส์'))); set('sum-perf-cross',total('full',bySource('ขายเพิ่ม'))); set('sum-perf-product',total('full',bySource('ขายสินค้า'))); set('sum-perf-deposit',total('full',bySource('มัดจำทางแชท'))); set('sum-perf-total',total('full'));
   // (คุณออม 13/11) กล่อง ค่าคอม / รวมได้ + จำนวนรายการแต่ละประเภท — ตามตัวกรองบนจอเหมือนยอดอื่น
   const put = (id,t) => { const e = document.getElementById(id); if (e) e.textContent = t; };
   const feeAll = total('fee'), commAll = total('earned'), feeOk = total('fee',null,approved), commOk = total('earned',null,approved);
@@ -253,11 +253,11 @@ renderHistory = function(container) {
         ${bkRow('อัพเซลส์', 'sum-n-upsell', '<span id="sum-perf-upsell">–</span>', 'sum-upsell', 'sum-upsell-ok')}
         ${bkRow('ขายเพิ่ม', 'sum-n-cross', '<span id="sum-perf-cross">–</span>', 'sum-cross', 'sum-cross-ok')}
         ${bkRow('ขายสินค้า', 'sum-n-product', '<span id="sum-perf-product">–</span>', 'sum-product', 'sum-product-ok')}
-        ${bkRow('มัดจำทางแชท', 'sum-n-deposit', '—', 'sum-deposit', 'sum-deposit-ok')}
+        ${bkRow('มัดจำทางแชท', 'sum-n-deposit', '<span id="sum-perf-deposit">–</span>', 'sum-deposit', 'sum-deposit-ok')}
         ${bkRow('ค่ามือ', 'sum-n-fee', '—', 'sum-total-fee', 'sum-bk-fee-ok')}
         <div class="r tot" role="row"><span class="c" role="rowheader">รวม</span><span class="c" role="cell"></span><span class="c" role="cell" id="sum-perf-total">–</span><span class="c" role="cell"><b id="sum-bk-total">–</b></span></div>
       </div>
-      <p class="rd-mw-hint"><span class="rd-mw-unit">หน่วย: บาท · </span>ยอดนี้รวมรายการที่รอผู้ตรวจด้วย · ยอดเต็มไม่นับมัดจำทางแชท</p>
+      <p class="rd-mw-hint"><span class="rd-mw-unit">หน่วย: บาท · </span>ยอดนี้รวมรายการที่รอผู้ตรวจด้วย</p>
     </div>
     <div class="summary-toolbar">
       <div class="summary-tabs" id="sum-layout-tabs"><button class="active" data-status="all" onclick="sumTab(this.dataset.status,this)">ทั้งหมด</button><button data-status="รอตรวจสอบ" onclick="sumTab(this.dataset.status,this)">รอตรวจสอบ</button><button data-status="อนุมัติแล้ว" onclick="sumTab(this.dataset.status,this)">อนุมัติแล้ว</button><button data-status="ตีกลับ" onclick="sumTab(this.dataset.status,this)">รอแก้ไข</button></div>
