@@ -3,6 +3,8 @@ let summaryLayoutStatus = 'all', summaryLayoutPeriod = 'all', summaryLayoutBranc
 const sumFmt = v => '฿' + Number(v || 0).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const sumDate = v => { const d = new Date(v); return isNaN(d) ? '-' : d.toLocaleDateString('th-TH', { day:'2-digit', month:'2-digit', year:'numeric' }); };
 const sumEsc = v => String(v ?? '-').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+// (คุณออม 18/12) คำที่โชว์บนจอ: อนุมัติแล้ว → ตรวจแล้ว (ค่าสถานะในฐานข้อมูลคงเดิม)
+function sumStatusText(s) { return s === 'อนุมัติแล้ว' ? 'ตรวจแล้ว' : s; }
 function sumStatusClass(s) { return s === 'อนุมัติแล้ว' ? 'approved' : (s === 'ตีกลับ' || s === 'รอแก้ไข' ? 'revision' : 'pending'); }
 // Deposit commission: status follows the money check (payment_status); a cancelled commission earns nothing.
 // (คุณออม 18/12 แก้ความเข้าใจ) ยอดเต็มของมัดจำทางแชท อิงตำแหน่ง:
@@ -87,7 +89,7 @@ function sumCard(x, act) {
     <div class="l2"><span class="summary-type">${sumEsc(x.source)}</span><span>${sumEsc(x.program)}</span></div>
     ${amount ? `<div class="l3">${amount}</div>` : ''}
     <div class="l3">${calc}</div>
-    <div class="ft"><span class="summary-status ${sumStatusCls(x.status)}">${sumEsc(x.status)}</span><span class="br">${sumEsc(x.branch)}</span><span class="act">${act || ''}</span></div>
+    <div class="ft"><span class="summary-status ${sumStatusCls(x.status)}">${sumEsc(sumStatusText(x.status))}</span><span class="br">${sumEsc(x.branch)}</span><span class="act">${act || ''}</span></div>
   </div>`;
 }
 // (คุณออม 13/11 แก้หลังตรวจ) ตัวเลขเงินในการ์ดสรุป เช่น ฿1,250.50 — มีแต่ตัวเลขจากการคำนวณ ไม่มีข้อความจากผู้ใช้
@@ -154,7 +156,7 @@ function sumRender() {
   const seenBills = new Set();
   const acts = rows.map(x => x.kind === 'deposit' ? sumDepositMenu(x) : sumBillMenu(x, seenBills));   // (คุณออม 14/11) เมนูมัดจำแบบใหม่
   // จอใหญ่: ตารางคอลัมน์เดิมครบ ลำดับเดิม
-  const table = `<div class="summary-table-scroll rd-mw-desk"><table><thead><tr><th>วันที่</th><th>สาขา</th><th>ชื่อลูกค้า</th><th>ชื่อโปรแกรม</th><th class="num">ค่ามือ</th><th>คอมมิชชั่น</th><th class="num">คิด %</th><th class="num">ยอดที่ได้</th><th class="num">%ค่าคอมที่ได้</th><th>สถานะ</th><th>จัดการ</th></tr></thead><tbody>${rows.map((x, i) => `<tr><td data-label="วันที่">${sumDate(x.date)}</td><td data-label="สาขา">${sumEsc(x.branch)}</td><td data-label="ชื่อลูกค้า"><strong>${sumEsc(x.customer)}</strong></td><td data-label="ชื่อโปรแกรม"><small>${sumEsc(x.program)}</small></td><td data-label="ค่ามือ" class="num">${x.fee ? sumFmt(x.fee) : '—'}</td><td data-label="คอมมิชชั่น"><span class="summary-type">${sumEsc(x.source)}</span></td><td data-label="คิด %" class="num">${x.pct == null ? '—' : sumEsc(x.pct + '%')}</td><td data-label="ยอดที่ได้" class="num">${x.source === 'ค่ามือ' ? '—' : sumFmt(x.base) + sumWarnHtml(x.warn)}</td><td data-label="%ค่าคอมที่ได้" class="num emphasis">${x.source === 'ค่ามือ' ? '—' : sumFmt(x.earned)}</td><td data-label="สถานะ"><span class="summary-status ${sumStatusCls(x.status)}">${sumEsc(x.status)}</span></td><td>${acts[i]}</td></tr>`).join('')}</tbody></table></div>`;
+  const table = `<div class="summary-table-scroll rd-mw-desk"><table><thead><tr><th>วันที่</th><th>สาขา</th><th>ชื่อลูกค้า</th><th>ชื่อโปรแกรม</th><th class="num">ค่ามือ</th><th>คอมมิชชั่น</th><th class="num">คิด %</th><th class="num">ยอดที่ได้</th><th class="num">%ค่าคอมที่ได้</th><th>สถานะ</th><th>จัดการ</th></tr></thead><tbody>${rows.map((x, i) => `<tr><td data-label="วันที่">${sumDate(x.date)}</td><td data-label="สาขา">${sumEsc(x.branch)}</td><td data-label="ชื่อลูกค้า"><strong>${sumEsc(x.customer)}</strong></td><td data-label="ชื่อโปรแกรม"><small>${sumEsc(x.program)}</small></td><td data-label="ค่ามือ" class="num">${x.fee ? sumFmt(x.fee) : '—'}</td><td data-label="คอมมิชชั่น"><span class="summary-type">${sumEsc(x.source)}</span></td><td data-label="คิด %" class="num">${x.pct == null ? '—' : sumEsc(x.pct + '%')}</td><td data-label="ยอดที่ได้" class="num">${x.source === 'ค่ามือ' ? '—' : sumFmt(x.base) + sumWarnHtml(x.warn)}</td><td data-label="%ค่าคอมที่ได้" class="num emphasis">${x.source === 'ค่ามือ' ? '—' : sumFmt(x.earned)}</td><td data-label="สถานะ"><span class="summary-status ${sumStatusCls(x.status)}">${sumEsc(sumStatusText(x.status))}</span></td><td>${acts[i]}</td></tr>`).join('')}</tbody></table></div>`;
   // มือถือ: การ์ดแยกตามวัน (วันล่าสุดอยู่บน) พร้อมยอดรวมของวันนั้น
   const days = [], byDay = {};
   rows.forEach((x, i) => { const k = String(x.date || '').slice(0, 10); if (!byDay[k]) { byDay[k] = []; days.push(k); } byDay[k].push(i); });
@@ -270,7 +272,7 @@ renderHistory = function(container) {
       <p class="rd-mw-hint"><span class="rd-mw-unit">หน่วย: บาท · </span>ยอดนี้รวมรายการที่รอผู้ตรวจด้วย</p>
     </div>
     <div class="summary-toolbar">
-      <div class="summary-tabs" id="sum-layout-tabs"><button class="active" data-status="all" onclick="sumTab(this.dataset.status,this)">ทั้งหมด</button><button data-status="รอตรวจสอบ" onclick="sumTab(this.dataset.status,this)">รอตรวจสอบ</button><button data-status="อนุมัติแล้ว" onclick="sumTab(this.dataset.status,this)">อนุมัติแล้ว</button><button data-status="ตีกลับ" onclick="sumTab(this.dataset.status,this)">รอแก้ไข</button></div>
+      <div class="summary-tabs" id="sum-layout-tabs"><button class="active" data-status="all" onclick="sumTab(this.dataset.status,this)">ทั้งหมด</button><button data-status="รอตรวจสอบ" onclick="sumTab(this.dataset.status,this)">รอตรวจสอบ</button><button data-status="อนุมัติแล้ว" onclick="sumTab(this.dataset.status,this)">ตรวจแล้ว</button><button data-status="ตีกลับ" onclick="sumTab(this.dataset.status,this)">รอแก้ไข</button></div>
       <label class="summary-branch"><i data-lucide="map-pin"></i><select aria-label="สาขา" onchange="sumBranch(this.value)"><option value="">ทุกสาขา</option><option>พิษณุโลก</option><option>กำแพงเพชร</option><option>แม่สอด</option><option>นครสวรรค์</option></select></label>
     </div>
     <div id="sum-layout-table" class="summary-table-wrap"></div>
