@@ -52,3 +52,15 @@
 .cmp-tabs { display: flex; gap: 6px; border-bottom: 1px solid var(--line); }
 .cmp-tabs button { border: 0; background: none; font: inherit; font-weight: 600; padding: 10px 16px; min-height: 44px; cursor: pointer; color: var(--ink3, #6b7280); border-bottom: 3px solid transparent; margin-bottom: -1px; }
 .cmp-tabs button.on { color: var(--brand); border-bottom-color: var(--brand); }
+/* (คุณออม 18/12) การ์ดรายการ: วันที่คั่น · บรรทัดแรก วันที่+ชื่อ+ป้าย อยู่บรรทัดเดียว · รายละเอียดแยกบรรทัด */
+.cmp-date { margin: 14px 2px 6px; font-size: 13px; font-weight: 700; color: var(--brand-ink, #842d3e); display: flex; align-items: center; gap: 8px; }
+.cmp-date::after { content: ''; flex: 1; height: 1px; background: var(--line, #ece4e9); }
+.cmp-bill + .cmp-bill { margin-top: 8px; }
+.cmp-bill .l1 { align-items: center; flex-wrap: nowrap; }
+.cmp-bill .l1 .nm { min-width: 0; flex: 1 1 auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cmp-bill .l1 .nm i { font-style: normal; font-weight: 400; color: var(--ink3, #6b7280); font-size: 12.5px; margin-right: 4px; font-variant-numeric: tabular-nums; }
+.cmp-bill .l1 .cmp-st { flex-shrink: 0; }
+.cmp-rows { margin-top: 6px; display: grid; gap: 2px; text-align: left; }
+.cmp-row { display: grid; grid-template-columns: 62px 1fr; gap: 8px; font-size: 13px; font-weight: 400; line-height: 1.45; }
+.cmp-row small { color: var(--ink3, #6b7280); font-size: 12.5px; }
+.cmp-row span { min-width: 0; overflow-wrap: anywhere; }

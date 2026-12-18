@@ -16,6 +16,19 @@ function cmpMoney(n) { return (typeof formatCurrency === 'function') ? formatCur
 function cmpSigned(n) { const v = Math.round(Number(n || 0) * 100) / 100; return (v > 0 ? '+' : v < 0 ? '−' : '') + cmpMoney(Math.abs(v)); }
 const CMP_TH_MON = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
 function cmpDay(d) { const p = String(d || '').slice(0, 10).split('-').map(Number); return p.length === 3 && p[1] ? `${p[2]} ${CMP_TH_MON[p[1] - 1]}` : '-'; }
+// วันที่แบบ 17/12/2569
+function cmpDateBE(d) { const p = String(d || '').slice(0, 10).split('-'); return p.length === 3 && p[0] ? `${p[2]}/${p[1]}/${Number(p[0]) + 543}` : '-'; }
+// (คุณออม 18/12) เรียงรายการตามวันที่ ใหม่ → เก่า และคั่นหัวข้อวันที่ทุกครั้งที่ขึ้นวันใหม่
+function cmpCards(list, actions) {
+  const sorted = list.slice().sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+  let last = null, out = '';
+  sorted.forEach(it => {
+    const d = String(it.date || '').slice(0, 10);
+    if (d !== last) { last = d; out += `<div class="cmp-date">${cmpDateBE(d)} · ${sorted.filter(x => String(x.date || '').slice(0, 10) === d).length} รายการ</div>`; }
+    out += cmpCard(it, actions);
+  });
+  return out;
+}
 function cmpIsAll() { return !!(cmpState.data && cmpState.data.scope === 'all'); }
 function cmpUserLabel(id, fallback) {
   const u = ((cmpState.data && cmpState.data.users) || []).find(x => x.id === id);
@@ -89,6 +102,13 @@ async function cmpLoad() {
   }
   cmpState.data = data;
   cmpState.res = ErpCompare.run(data);
+  // ตัวทดลองในเครื่องเท่านั้น: ?preview_as=ชื่อเล่น = ผู้ดูแลดูหน้าจอแบบพนักงานคนนั้นคนเดียว (กรองฝั่งหน้าจอ ไม่แก้ข้อมูล)
+  const pv = typeof location !== 'undefined' && location.hostname === 'localhost' ? new URLSearchParams(location.search).get('preview_as') : null;
+  if (pv && data.scope === 'all') {
+    const n = id => cmpState.res.items.filter(it => it.staff_user_id === id).length;
+    const u = (data.users || []).filter(x => String(x.nickname || '').includes(pv) || String(x.name || '').includes(pv)).sort((x, y) => n(y.id) - n(x.id))[0];   // ชื่อซ้ำ 2 บัญชี → เอาบัญชีที่มีรายการ
+    if (u) { data.scope = 'own'; data.me = Object.assign({}, data.me, { id: u.id }); cmpState.res.items = cmpState.res.items.filter(it => it.staff_user_id === u.id); cmpState.previewName = u.nickname || u.name; }
+  }
   cmpPaint();
 }
 
@@ -134,14 +154,14 @@ function cmpPaintOwn(items) {
     <button class="c ${cmpState.view === 'problem' ? 'on' : ''}" onclick="cmpState.view='problem';cmpPaint()"><b>${one}</b><small>มีฝั่งเดียว</small></button></div>`;
   if (cmpState.view === 'match') {
     const m = items.filter(it => it.status === 'match');
-    return sum3 + `<div class="cmp-sec">ตรงกัน (${m.length})</div>` + (m.length ? m.map(it => cmpCard(it, false)).join('') : '<div class="glass-card cmp-off">ยังไม่มีรายการที่ตรงกันในรอบนี้</div>');
+    return sum3 + `<div class="cmp-sec">ตรงกัน (${m.length})</div>` + (m.length ? cmpCards(m, false) : '<div class="glass-card cmp-off">ยังไม่มีรายการที่ตรงกันในรอบนี้</div>');
   }
   const mis = items.filter(it => it.status === 'mismatch');
   const ones = items.filter(it => it.status === 'cs_only' || it.status === 'erp_only');
   if (!mis.length && !ones.length) return sum3 + '<div class="glass-card cmp-off"><h4>ตรงกันทั้งหมด</h4><p>รอบนี้ยอดที่ส่งตรงกับ ERP ทุกรายการ</p></div>';
   return sum3 +
-    (mis.length ? `<div class="cmp-sec">ยอดไม่ตรง (${mis.length})</div>` + mis.map(it => cmpCard(it, true)).join('') : '') +
-    (ones.length ? `<div class="cmp-sec">มีฝั่งเดียว (${ones.length})</div>` + ones.map(it => cmpCard(it, true)).join('') : '');
+    (mis.length ? `<div class="cmp-sec">ยอดไม่ตรง (${mis.length})</div>` + cmpCards(mis, true) : '') +
+    (ones.length ? `<div class="cmp-sec">มีฝั่งเดียว (${ones.length})</div>` + cmpCards(ones, true) : '');
 }
 
 function cmpSideText(lines, kind) {
@@ -159,16 +179,17 @@ function cmpCard(it, actions) {
   const st = lb ? `<span class="cmp-st ${lb.tone}">${cmpEsc(lb.text)}</span>`
     : it.status === 'match' ? `<span class="cmp-st ok">ตรงกัน${it.dayShift ? ` (ERP ลงห่าง ${Math.abs(it.dayShift)} วัน)` : ''}</span>`
     : it.status === 'mismatch' ? `<span class="cmp-st bad">ต่าง ${cmpMoney(Math.abs(it.diff))}</span>`
-    : it.status === 'cs_only' ? '<span class="cmp-st wait">ERP ยังไม่ลง</span>' : '<span class="cmp-st wait">ฉันยังไม่ส่ง</span>';
+    : it.status === 'cs_only' ? '<span class="cmp-st wait">ERP ยังไม่ลง</span>' : `<span class="cmp-st wait">${cmpIsAll() ? 'พนักงานยังไม่ส่ง' : 'ฉันยังไม่ส่ง'}</span>`;
   const me = !cmpIsAll();
-  const l2 = [it.fee_kind + (it.program ? ' ' + it.program : ''), e0.bill_ref ? 'บิล ' + e0.bill_ref : '',
-    e0.keyed_by_name ? 'คนคีย์ ERP: ' + e0.keyed_by_name : '', cmpIsAll() ? 'พนักงาน: ' + cmpUserLabel(it.staff_user_id, e0.staff_name) : '']
-    .filter(Boolean).map(cmpEsc).join(' · ');
+  // (คุณออม 18/12) รายละเอียดแยก 3 บรรทัด: รายการ / เลขบิล / คนคีย์ ERP (+พนักงาน ในมุมผู้ตรวจ)
+  const row = (k, v) => v ? `<div class="cmp-row"><small>${k}</small><span>${cmpEsc(v)}</span></div>` : '';
+  const who = [e0.keyed_by_name || '', cmpIsAll() ? 'พนักงาน: ' + cmpUserLabel(it.staff_user_id, e0.staff_name) : ''].filter(Boolean).join(' · ');
+  const l2 = row(it.fee_kind, it.program || '-') + row('บิล', e0.bill_ref) + row('คีย์ ERP', e0.keyed_by_name ? who : '') + (!e0.keyed_by_name && cmpIsAll() ? row('พนักงาน', cmpUserLabel(it.staff_user_id, e0.staff_name)) : '');
   const repNote = rep && (rep.erp_note || rep.ack_note || rep.error)
     ? `<div class="l2">${cmpEsc(rep.erp_note ? 'หน้าร้าน: ' + rep.erp_note : rep.ack_note ? 'ผู้ตรวจ: ' + rep.ack_note : rep.error)}</div>` : '';
   return `<div class="cmp-bill">
-    <div class="l1"><span>${cmpDay(it.date)} · ${cmpEsc(it.customer_name || it.hn || '-')}</span>${st}</div>
-    <div class="l2">${l2}</div>${repNote}
+    <div class="l1"><span class="nm"><i>${cmpDateBE(it.date)}</i> ${cmpEsc(it.customer_name || it.hn || '-')}</span>${st}</div>
+    <div class="cmp-rows">${l2}</div>${repNote}
     <div class="cmp-two"><div><small>${me ? 'ที่ฉันส่ง' : 'พนักงานส่ง'}</small>${cmpSideText(it.cs, it.fee_kind)}</div>
       <div class="${it.status === 'mismatch' ? 'diff' : ''}"><small>ใน ERP</small>${cmpSideText(it.erp, it.fee_kind)}</div></div>
     ${actions ? cmpActions(it, idx, rep) : ''}
@@ -222,7 +243,7 @@ function cmpPaintAll(items) {
       <td class="n">${cmpMoney(p.csTotal)}</td><td class="n">${cmpMoney(p.erpTotal)}</td>
       <td class="n ${p.diff ? 'cmp-neg' : ''}">${p.diff ? cmpSigned(p.diff) : '0'}</td>
       <td class="n">${p.mismatch}</td><td class="n">${p.cs_only}</td><td class="n">${p.erp_only}</td><td>${cmpEsc(stuck)}</td></tr>`;
-    const sub = open ? `<tr class="sub"><td colspan="9">${p.items.length ? p.items.map(it => cmpCard(it, true)).join('') : 'ตรงกันทั้งหมด'}</td></tr>` : '';
+    const sub = open ? `<tr class="sub"><td colspan="9">${p.items.length ? cmpCards(p.items, true) : 'ตรงกันทั้งหมด'}</td></tr>` : '';
     return head + sub;
   }).join('');
   return kpis + `<div class="glass-card cmp-tablebox" style="padding:0;"><table class="cmp-table">

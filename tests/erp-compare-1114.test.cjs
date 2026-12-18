@@ -183,7 +183,7 @@ const run = (csLines, erpRows, from = '2026-10-26', to = '2026-11-25', reports =
     const i = vm.runInContext("cmpState.people.findIndex(p => p.staffKey === 'u:U1')", p.ctx);
     vm.runInContext(`cmpToggle(${i})`, p.ctx);
     h = p.el('cmp-body').innerHTML;
-    assert.match(h, /ส่งแล้ว รอหน้าร้านแก้/); assert.match(h, /ยกเลิกเรื่องนี้/); assert.match(h, /บิล RC-1/);
+    assert.match(h, /ส่งแล้ว รอหน้าร้านแก้/); assert.match(h, /ยกเลิกเรื่องนี้/); assert.match(h, /บิล<\/small><span>RC-1/);
     await vm.runInContext("cmpCancel('R9')", p.ctx);
     assert.deepEqual(p.ctx.DB.calls[0], ['cancel', 'R9']);
   });
