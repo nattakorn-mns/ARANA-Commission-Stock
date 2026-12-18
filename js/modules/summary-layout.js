@@ -103,8 +103,11 @@ function sumRender() {
   let rows = sumRows(), today = todayISO();
   if (summaryLayoutPeriod === 'today') rows = rows.filter(x => x.date === today);
   if (summaryLayoutPeriod === 'yesterday') { const y = sumShiftDay(today, -1); rows = rows.filter(x => x.date === y); }
+  // (คุณออม 18/12) รอบจ่ายปัจจุบัน = วันที่ 26 ถึง 25 รอบเดียวกับเงินเดือน
+  if (summaryLayoutPeriod === 'cycle') { const c = sumCycle(today); rows = rows.filter(x => { const d = String(x.date || '').slice(0, 10); return d >= c.from && d <= c.to; }); }
   if (summaryLayoutPeriod === 'custom') {
     let a = summaryLayoutFrom, b = summaryLayoutTo;
+    if (a && !b) b = a; else if (b && !a) a = b;   // ใส่ช่องเดียว = ดูวันเดียว (คุณออม 18/12)
     if (a && b && a > b) { const t = a; a = b; b = t; }
     rows = rows.filter(x => { const d = String(x.date || '').slice(0, 10); return (!a || d >= a) && (!b || d <= b); });
   }
@@ -165,6 +168,15 @@ function sumBillMenu(x, seen) {
     : `<button class="btn btn-ghost btn-icon btn-sm" onclick="histViewBill('${x.id}')"><i data-lucide="eye"></i></button>`;
   return (first && pending ? '<span class="badge badge-pending" title="แก้ไขแล้ว รอคุณออมอนุมัติ" style="margin-right:4px;">รออนุมัติแก้ไข</span>' : '') + menu;
 }
+// รอบจ่าย 26–25 ของวันที่ให้มา (ใช้ตัวคำนวณเดียวกับหน้าเทียบกับ ERP ถ้าโหลดแล้ว)
+function sumCycle(today) {
+  if (typeof ErpCompare !== 'undefined' && ErpCompare.payrollPeriod) return ErpCompare.payrollPeriod(today);
+  const [y, m, d] = String(today).slice(0, 10).split('-').map(Number);
+  let sy = y, sm = m; if (d < 26) { sm = m - 1; if (sm < 1) { sm = 12; sy = y - 1; } }
+  let ey = sy, em = sm + 1; if (em > 12) { em = 1; ey = sy + 1; }
+  const p2 = n => String(n).padStart(2, '0');
+  return { from: `${sy}-${p2(sm)}-26`, to: `${ey}-${p2(em)}-25` };
+}
 // ปุ่มช่วงเวลา: กดช่วงสำเร็จรูป = ล้างช่วงวันที่ที่เลือกเองและปิดแถวปฏิทิน (คุณออม 13/11)
 function sumPeriod(v) {
   summaryLayoutPeriod = v; summaryLayoutFrom = ''; summaryLayoutTo = '';
@@ -183,11 +195,11 @@ function sumRangeToggle() {
   const row = document.getElementById('sum-range');
   sumRangeShow(!(row && row.classList.contains('open')));
 }
-// เลือกวันเองจากปฏิทิน: ใส่วันเดียวก็ได้ (ตั้งแต่… / ถึง…) · ลบวันออกหมด = กลับไป "ทั้งหมด"
+// เลือกวันเองจากปฏิทิน: ใส่วันเดียวก็ได้ (ตั้งแต่… / ถึง…) · ลบวันออกหมด = กลับไป "วันนี้" (คุณออม 18/12)
 function sumRange() {
   summaryLayoutFrom = (document.getElementById('sum-from') || {}).value || '';
   summaryLayoutTo = (document.getElementById('sum-to') || {}).value || '';
-  summaryLayoutPeriod = summaryLayoutFrom || summaryLayoutTo ? 'custom' : 'all';
+  summaryLayoutPeriod = summaryLayoutFrom || summaryLayoutTo ? 'custom' : 'today';
   sumPeriodPaint();
   sumRender();
   if (typeof mineSumStockRender === 'function') mineSumStockRender();
@@ -199,6 +211,7 @@ function sumPeriodPaint() {
   if (btn) btn.classList.toggle('on', custom);
   if (label) {
     let a = summaryLayoutFrom, b = summaryLayoutTo;
+    if (a && !b) b = a; else if (b && !a) a = b;
     if (a && b && a > b) { const t = a; a = b; b = t; }
     label.textContent = !custom ? 'เลือกวันที่' : a && b ? (a === b ? sumShortDate(a) : sumShortDate(a).slice(0, 5) + ' – ' + sumShortDate(b)) : a ? 'ตั้งแต่ ' + sumShortDate(a) : 'ถึง ' + sumShortDate(b);
   }
@@ -211,19 +224,20 @@ function sumTab(v,b) { summaryLayoutStatus = v; document.querySelectorAll('#sum-
 renderHistory = function(container) {
   // (คุณออม 13/11) หน้า "ผลงานของฉัน": หัวหน้า + ช่วงเวลา → สรุป 3 กล่อง + ตารางแยกประเภท → ตัวกรองสถานะ/สาขา → รายการ
   // ทุกบล็อกต้องเป็นลูกตรงของ .summary-preview (แท็บคลังสินค้าใน stock-mine.js ซ่อนตามนั้น) และ id เดิมของตัวเลขคงไว้ทั้งหมด
-  const periods = [['today','วันนี้'],['yesterday','เมื่อวาน'],['week','สัปดาห์นี้'],['month','เดือนนี้'],['year','ปีนี้'],['all','ทั้งหมด']];
+  // (คุณออม 18/12) เหลือ วันนี้ (เปิดมาเจอก่อน) / เมื่อวาน / รอบจ่ายปัจจุบัน + ปุ่มเลือกวันที่ (วันเดียวหรือช่วงวัน)
+  const periods = [['today','วันนี้'],['yesterday','เมื่อวาน'],['cycle','รอบจ่ายปัจจุบัน']];
   const bkRow = (label, countId, fullCell, moneyId, okId) => `<div class="r" role="row"><span class="c" role="rowheader">${label}</span><span class="c" role="cell" id="${countId}">–</span><span class="c" role="cell">${fullCell}</span><span class="c" role="cell"><b id="${moneyId}">–</b><small id="${okId}">อนุมัติแล้ว –</small></span></div>`;
   container.innerHTML = `<div class="summary-preview rd-mw">
     <div class="summary-welcome">
       <div class="rd-mw-head"><h1>ผลงานของฉัน</h1><p>ค่ามือ ค่าคอม และสถานะการตรวจของแต่ละรายการ</p></div>
       <div class="rd-mw-period">
-        <div class="rd-mw-seg" id="sum-period-seg" role="group" aria-label="ช่วงเวลา">${periods.map(([v, t]) => `<button type="button" data-period="${v}"${v === 'all' ? ' class="on"' : ''} onclick="sumPeriod(this.dataset.period)">${t}</button>`).join('')}</div>
+        <div class="rd-mw-seg" id="sum-period-seg" role="group" aria-label="ช่วงเวลา">${periods.map(([v, t]) => `<button type="button" data-period="${v}"${v === 'today' ? ' class="on"' : ''} onclick="sumPeriod(this.dataset.period)">${t}</button>`).join('')}</div>
         <button type="button" class="rd-mw-datebtn" id="sum-range-btn" aria-expanded="false" aria-controls="sum-range" title="เลือกช่วงวันที่เอง" onclick="sumRangeToggle()"><i data-lucide="calendar-days"></i><span id="sum-range-label">เลือกวันที่</span></button>
       </div>
       <div class="rd-mw-range" id="sum-range">
-        <label>ตั้งแต่<input type="date" id="sum-from" onchange="sumRange()"></label>
-        <label>ถึง<input type="date" id="sum-to" onchange="sumRange()"></label>
-        <button type="button" class="rd-mw-clear" onclick="sumPeriod('all')">ล้างวันที่</button>
+        <label>วันที่ / ตั้งแต่<input type="date" id="sum-from" onchange="sumRange()"></label>
+        <label>ถึง (เว้นว่างได้ถ้าดูวันเดียว)<input type="date" id="sum-to" onchange="sumRange()"></label>
+        <button type="button" class="rd-mw-clear" onclick="sumPeriod('today')">ล้างวันที่</button>
       </div>
       <div class="rd-mw-stocknote" id="sum-stock-note">แท็บคลังสินค้ายังกรองตามช่วงนี้ไม่ได้ — แสดงย้อนหลัง 7 วัน</div>
     </div>
@@ -251,7 +265,7 @@ renderHistory = function(container) {
     </div>
     <div id="sum-layout-table" class="summary-table-wrap"></div>
   </div>`;
-  summaryLayoutPeriod = 'all'; summaryLayoutStatus = 'all'; summaryLayoutBranch = ''; summaryDeposits = [];
+  summaryLayoutPeriod = 'today'; summaryLayoutStatus = 'all'; summaryLayoutBranch = ''; summaryDeposits = [];
   summaryLayoutFrom = ''; summaryLayoutTo = '';
   histLoadRemote();
   DB.getMyDepositsSupabase().then(d => { summaryDeposits = d; if (historyRemote) sumRender(); });

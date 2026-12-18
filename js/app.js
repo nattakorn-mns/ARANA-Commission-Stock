@@ -296,6 +296,8 @@ function isStaffMode() {
   if (!(key in staffModeMemory)) {
     let saved = null;
     try { saved = localStorage.getItem(key); } catch (e) { /* ignore */ }
+    // ตัวทดลองในเครื่องเท่านั้น: เปิดด้วย ?preview_staff=1 = เริ่มที่โหมดพนักงานเสมอ (ใช้ดูหน้าจอมือถือของพนักงาน)
+    if (location.hostname === 'localhost' && /[?&]preview_staff=1/.test(location.search)) saved = '1';
     staffModeMemory[key] = saved === '1';
   }
   return staffModeMemory[key];

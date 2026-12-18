@@ -39,3 +39,5 @@ body.m-shell .page-content { padding-bottom: calc(84px + env(safe-area-inset-bot
 .mh-ic b { font-size: .8rem; font-weight: 600; line-height: 1.25; text-align: center; }
 .mh-badge { position: absolute; top: -8px; right: -18px; font-size: .68rem; }
 .mh-ic-alt { border-style: dashed; } .mh-ic-alt .mh-ic-box { background: var(--surface-2, #f4f1f3); color: var(--ink-3, #6b7280); }
+.sum-main-tabs[hidden] { display: none !important; }   /* แท็บเดียว (ยังไม่เปิดคลังสินค้า) ไม่ต้องโชว์แถบแท็บ */
+body.m-shell .rd-mw-head { display: none; }             /* ชื่อหน้าอยู่ที่แถบบนแล้ว */

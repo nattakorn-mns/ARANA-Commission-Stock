@@ -248,6 +248,8 @@ async function mineJoinBill(id) {
 
 // ---------- สรุปยอดของฉัน: แท็บ "ค่ามือ / ค่าคอม" กับ "คลังสินค้า" (คุณออม 29/10) ----------
 let mineSumTab = 'comm';
+// (คุณออม 18/12) แท็บคลังสินค้าในหน้า "ผลงานของฉัน" ยังไม่ต้องขึ้น — เปิดเมื่อเริ่มใช้สต๊อก (เปลี่ยนเป็น true)
+const MINE_SHOW_STOCK_TAB = false;
 let mineSumRows = [];
 if (typeof renderHistory === 'function') {
   const mineOrigRenderHistory = renderHistory;
@@ -257,9 +259,9 @@ if (typeof renderHistory === 'function') {
     const welcome = page && page.querySelector('.summary-welcome');
     if (welcome && !page.querySelector('.sum-main-tabs')) {
       // แท็บคลังสินค้า: แอดมินออนไลน์/CRM ไม่มีงานคลัง ไม่ต้องเห็นแท็บนี้ · คนอื่นเหมือนเดิม (คุณออม 14/11)
-      const showStock = !(typeof currentUser !== 'undefined' && currentUser && currentUser.role === 'OnlineSales');
+      const showStock = MINE_SHOW_STOCK_TAB && !(typeof currentUser !== 'undefined' && currentUser && currentUser.role === 'OnlineSales');
       if (!showStock) mineSumTab = 'comm';
-      welcome.insertAdjacentHTML('afterend', `<div class="sum-main-tabs">
+      welcome.insertAdjacentHTML('afterend', `<div class="sum-main-tabs"${showStock ? '' : ' hidden'}>
           <button data-tab="comm" onclick="mineSumSwitch('comm')"><i data-lucide="badge-dollar-sign"></i> ค่ามือ / ค่าคอม</button>
           ${showStock ? `<button data-tab="stock" onclick="mineSumSwitch('stock')"><i data-lucide="package"></i> คลังสินค้า</button>` : ''}</div>`);
       page.insertAdjacentHTML('beforeend', '<div id="sum-stock" class="sum-stock"></div>');
@@ -282,7 +284,7 @@ function mineSumSwitch(tab) {
 async function mineSumStockRender() {
   const el = document.getElementById('sum-stock');
   if (!el || mineSumTab !== 'stock') return;
-  const days = { today: 1, week: 7, month: 31, year: 31, all: 31 }[summaryLayoutPeriod] || 7;
+  const days = { today: 1, yesterday: 2, cycle: 31, week: 7, month: 31, year: 31, all: 31 }[summaryLayoutPeriod] || 7;
   el.innerHTML = '<div class="glass-card" style="padding:24px;text-align:center;color:var(--gray-400);">กำลังโหลด...</div>';
   let rows = [];
   try {
