@@ -17,7 +17,7 @@
   --bad: #dc2626; --bad-soft: #fdecec;
   --warn: #b45309; --warn-soft: #fdf3e1;
   /* แบบร่าง: ใช้สีเดิมที่คุณออมเลือก 29/10 (เหลืองสด ตัวแดง) — ยังไม่เปลี่ยนจนกว่าคุณออมจะเลือกแบบใหม่ */
-  --draft-bg: #ffff00; --draft-ink: #dc2626;
+  --draft-bg: #f8cf6a; --draft-ink: #5b3a00;
 }
 h1, h2, h3, h4,
 .topbar-title, .section-title, .modal-title, .apsx-header-title, .stat-value,

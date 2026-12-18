@@ -658,17 +658,17 @@ body { font-size: 16px; }
 [style*="font-size:0.81"], [style*="font-size:.81"], [style*="font-size: 0.81"] { font-size: .82rem !important; }
 small, .opd-hint, .form-hint, .badge, .trf-card-sub, .ntf-tpl-when, .ntf-kv, .ntf-chip { font-size: max(.82rem, 13.5px); }
 
-/* แบบร่างค้าง: เหลืองสด #ffff00 ตัวอักษรสีแดง (คุณออม 29/10) */
-.draft-pill { background: #ffff00; border-color: #dc2626; color: #dc2626; }
-.draft-pill-late { background: #ffff00; }
-.draft-card { border-color: #dc2626 !important; background: #ffff00 !important; }
-.draft-card-head { background: #ffff00; color: #dc2626; }
-tr.draft-row, tr.draft-row td { background: #ffff00 !important; color: #dc2626 !important; font-weight: 600; }
-tr.draft-row td { border-bottom: 1px solid #e5e500; }
-.draft-tag { background: #dc2626; color: #ffff00; }
-.btn.draft-btn { border-color: #dc2626 !important; color: #dc2626 !important; background: #ffff00 !important; }
+/* แบบร่างค้าง: เหลืองน้ำผึ้ง #f8cf6a ตัวอักษรน้ำตาล #5b3a00 (แบบ ข · คุณออม 18/12 · เดิมเหลืองสด-แดง 29/10) */
+.draft-pill { background: #f8cf6a; border-color: #5b3a00; color: #5b3a00; }
+.draft-pill-late { background: #f8cf6a; }
+.draft-card { border-color: #5b3a00 !important; background: #f8cf6a !important; }
+.draft-card-head { background: #f8cf6a; color: #5b3a00; }
+tr.draft-row, tr.draft-row td { background: #f8cf6a !important; color: #5b3a00 !important; font-weight: 600; }
+tr.draft-row td { border-bottom: 1px solid #e0b040; }
+.draft-tag { background: #5b3a00; color: #f8cf6a; }
+.btn.draft-btn { border-color: #5b3a00 !important; color: #5b3a00 !important; background: #f8cf6a !important; }
 
-.draft-nav-badge { margin-left: auto; padding: 1px 8px; border-radius: 999px; background: #ffff00; color: #dc2626; border: 1px solid #dc2626; font-size: .75rem; font-weight: 700; white-space: nowrap; }
+.draft-nav-badge { margin-left: auto; padding: 1px 8px; border-radius: 999px; background: #f8cf6a; color: #5b3a00; border: 1px solid #5b3a00; font-size: .75rem; font-weight: 700; white-space: nowrap; }
 
 /* ใบของฉัน + การแชร์ (SQL ไฟล์ 26) */
 .mine-card { padding: 0; margin-top: 16px; overflow: hidden; }
