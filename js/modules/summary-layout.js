@@ -5,6 +5,12 @@ const sumDate = v => { const d = new Date(v); return isNaN(d) ? '-' : d.toLocale
 const sumEsc = v => String(v ?? '-').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function sumStatusClass(s) { return s === 'อนุมัติแล้ว' ? 'approved' : (s === 'ตีกลับ' || s === 'รอแก้ไข' ? 'revision' : 'pending'); }
 // Deposit commission: status follows the money check (payment_status); a cancelled commission earns nothing.
+// (คุณออม 18/12) ยอดเต็มของมัดจำทางแชท อิงตำแหน่ง: หน้าร้าน/บิวตี้คอนเซาท์ = ราคาเต็มของคอร์สที่ปิดได้ · แอดมิน/CRM = ยอดมัดจำที่รับจริง
+function sumDepositFull(d, base) {
+  const role = typeof currentUser !== 'undefined' && currentUser ? currentUser.role : '';
+  const pkg = Number(d.package_price || 0);
+  return role === 'Frontdesk' && pkg > 0 ? pkg : base;
+}
 function sumDepositRows() {
   return (summaryDeposits || []).map(d => {
     const paid = d.payment_status === 'ยืนยันแล้ว' || d.payment_status === 'เชื่อม OPD แล้ว';
@@ -13,7 +19,7 @@ function sumDepositRows() {
     const base = Number(d.deposit_amount || 0), earned = cancelled ? 0 : Number(d.commission_amt || 0);
     // (คุณออม 14/11) ขอแก้ไขมัดจำ: ระหว่างรอผู้ตรวจ ป้ายสถานะขึ้น "รออนุมัติแก้ไข"
     const editing = d.edit_status === 'รออนุมัติ';
-    return { id:d.id, kind:'deposit', raw:d, date:d.deposit_date, branch:d.branch_name, customer:d.customer_name, program:d.program_name || '-', source:'มัดจำทางแชท', fee:0, pct:Number(d.commission_pct || 0), base, earned, full: cancelled ? 0 : base, status: editing && !cancelled ? 'รออนุมัติแก้ไข' : status };
+    return { id:d.id, kind:'deposit', raw:d, date:d.deposit_date, branch:d.branch_name, customer:d.customer_name, program:d.program_name || '-', source:'มัดจำทางแชท', fee:0, pct:Number(d.commission_pct || 0), base, earned, full: cancelled ? 0 : sumDepositFull(d, base), status: editing && !cancelled ? 'รออนุมัติแก้ไข' : status };
   });
 }
 function sumRows() {

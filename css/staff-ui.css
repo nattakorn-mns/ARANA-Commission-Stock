@@ -658,17 +658,17 @@ body { font-size: 16px; }
 [style*="font-size:0.81"], [style*="font-size:.81"], [style*="font-size: 0.81"] { font-size: .82rem !important; }
 small, .opd-hint, .form-hint, .badge, .trf-card-sub, .ntf-tpl-when, .ntf-kv, .ntf-chip { font-size: max(.82rem, 13.5px); }
 
-/* แบบร่างค้าง: เหลืองน้ำผึ้ง #f8cf6a ตัวอักษรน้ำตาล #5b3a00 (แบบ ข · คุณออม 18/12 · เดิมเหลืองสด-แดง 29/10) */
-.draft-pill { background: #f8cf6a; border-color: #5b3a00; color: #5b3a00; }
-.draft-pill-late { background: #f8cf6a; }
-.draft-card { border-color: #5b3a00 !important; background: #f8cf6a !important; }
-.draft-card-head { background: #f8cf6a; color: #5b3a00; }
-tr.draft-row, tr.draft-row td { background: #f8cf6a !important; color: #5b3a00 !important; font-weight: 600; }
-tr.draft-row td { border-bottom: 1px solid #e0b040; }
-.draft-tag { background: #5b3a00; color: #f8cf6a; }
-.btn.draft-btn { border-color: #5b3a00 !important; color: #5b3a00 !important; background: #f8cf6a !important; }
+/* แบบร่างค้าง: เหลืองน้ำผึ้ง #e8d5bf ตัวอักษรน้ำตาล #5a3b1f (แบบ ข · คุณออม 18/12 · เดิมเหลืองสด-แดง 29/10) */
+.draft-pill { background: #e8d5bf; border-color: #5a3b1f; color: #5a3b1f; }
+.draft-pill-late { background: #e8d5bf; }
+.draft-card { border-color: #5a3b1f !important; background: #e8d5bf !important; }
+.draft-card-head { background: #e8d5bf; color: #5a3b1f; }
+tr.draft-row, tr.draft-row td { background: #e8d5bf !important; color: #5a3b1f !important; font-weight: 600; }
+tr.draft-row td { border-bottom: 1px solid #c9a67e; }
+.draft-tag { background: #5a3b1f; color: #e8d5bf; }
+.btn.draft-btn { border-color: #5a3b1f !important; color: #5a3b1f !important; background: #e8d5bf !important; }
 
-.draft-nav-badge { margin-left: auto; padding: 1px 8px; border-radius: 999px; background: #f8cf6a; color: #5b3a00; border: 1px solid #5b3a00; font-size: .75rem; font-weight: 700; white-space: nowrap; }
+.draft-nav-badge { margin-left: auto; padding: 1px 8px; border-radius: 999px; background: #e8d5bf; color: #5a3b1f; border: 1px solid #5a3b1f; font-size: .75rem; font-weight: 700; white-space: nowrap; }
 
 /* ใบของฉัน + การแชร์ (SQL ไฟล์ 26) */
 .mine-card { padding: 0; margin-top: 16px; overflow: hidden; }

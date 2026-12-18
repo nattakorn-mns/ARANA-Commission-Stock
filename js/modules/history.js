@@ -35,6 +35,8 @@ async function histLoadRemote() {
   const ns = (historyRemote.services || []).length;
   const nl = (historyRemote.sales || []).length;
   histSetStatus(`เชื่อมต่อฐานข้อมูลสำเร็จ · บิล ${nb} · ค่ามือ ${ns} · รายการขาย ${nl}`, nb === 0 ? 'var(--gray-500)' : 'var(--burgundy-700)');
+  // (คุณออม 18/12) โหลดสำเร็จไม่ต้องโชว์บรรทัดนี้ (รกจอ) — แสดงเฉพาะตอนกำลังโหลดหรือโหลดไม่สำเร็จ
+  { const okEl = document.getElementById('hist-db-status'); if (okEl) okEl.style.display = 'none'; }
   if (document.getElementById('sum-layout-table') && typeof sumRender === 'function') sumRender();
   else histRender();
 }

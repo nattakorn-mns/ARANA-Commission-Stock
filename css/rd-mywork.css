@@ -80,7 +80,7 @@
 .rd-mw .summary-status.approved { background: #e9f7ee; color: #16a34a; }
 .rd-mw .summary-status.revision { background: #fdecec; color: #dc2626; }
 .rd-mw .summary-status.pending { background: #fdf3e1; color: #b45309; }
-.rd-mw .summary-status.draft { background: #f8cf6a; color: #5b3a00; border: 1px solid #5b3a00; }
+.rd-mw .summary-status.draft { background: #e8d5bf; color: #5a3b1f; border: 1px solid #5a3b1f; }
 .rd-mw .summary-status.cancelled { background: #f1eaee; color: var(--ink-3, #6b5863); }
 
 /* ── 5) จอใหญ่: ตารางรายการ (คอลัมน์เดิมครบ) — ตัวเลขชิดขวาทั้งหัวและข้อมูล ── */

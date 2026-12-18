@@ -4,7 +4,7 @@
    ============================================================ */
 
 /* สีแถว/การ์ดแบบร่าง — เปลี่ยนสีได้ที่ตัวแปร 2 ตัวนี้ (ค่าเดิม เหลืองสด + ตัวแดง คุณออม 29/10) */
-:root { --draft-bg: #f8cf6a; --draft-ink: #5b3a00; --draft-line: #e0b040; }
+:root { --draft-bg: #e8d5bf; --draft-ink: #5a3b1f; --draft-line: #c9a67e; }
 .draft-pill { background: var(--draft-bg); border-color: var(--draft-ink); color: var(--draft-ink); }
 .draft-pill-late { background: var(--draft-bg); }
 .draft-card { border-color: var(--draft-ink) !important; background: var(--draft-bg) !important; }
