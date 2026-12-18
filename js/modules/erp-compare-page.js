@@ -209,15 +209,15 @@ function cmpActions(it, idx, rep) {
   }
   if (!canReport) return it.staff_user_id ? '' : '<div class="l2">ไม่พบชื่อพนักงานคนนี้ในระบบนี้ — แจ้งผู้ดูแลระบบ</div>';
   if (it.status === 'mismatch') {
-    return `<div class="cmp-btn2"><button class="btn btn-primary" onclick="cmpOpenReport(${idx},'erp_wrong')"><span class="cmp-2l">ERP ผิด<br>แจ้งหน้าร้านแก้</span></button>
-      <button class="btn btn-ghost" onclick="cmpOpenReport(${idx},'me_wrong')"><span class="cmp-2l">ฉันส่งผิดเอง<br>แจ้งผู้ตรวจ</span></button></div>`;
+    return `<div class="cmp-btn2"><button class="btn btn-primary" onclick="cmpOpenReport(${idx},'erp_wrong')"><span class="cf-long">ERP ผิด แจ้งหน้าร้านแก้</span><span class="cf-short">แจ้ง ERP ผิด</span></button>
+      <button class="btn btn-ghost" onclick="cmpOpenReport(${idx},'me_wrong')"><span class="cf-long">ฉันส่งผิดเอง แจ้งผู้ตรวจ</span><span class="cf-short">ฉันส่งผิดเอง</span></button></div>`;
   }
   if (it.status === 'cs_only') {
-    return `<div class="cmp-btn2"><button class="btn btn-primary" onclick="cmpOpenReport(${idx},'erp_wrong')">แจ้งหน้าร้านให้ลง</button>
-      <button class="btn btn-ghost" onclick="cmpOpenReport(${idx},'me_wrong')"><span class="cmp-2l">ฉันส่งผิดเอง<br>แจ้งผู้ตรวจ</span></button></div>`;
+    return `<div class="cmp-btn2"><button class="btn btn-primary" onclick="cmpOpenReport(${idx},'erp_wrong')"><span class="cf-long">แจ้งหน้าร้านให้ลง</span><span class="cf-short">แจ้งให้ลง ERP</span></button>
+      <button class="btn btn-ghost" onclick="cmpOpenReport(${idx},'me_wrong')"><span class="cf-long">ฉันส่งผิดเอง แจ้งผู้ตรวจ</span><span class="cf-short">ฉันส่งผิดเอง</span></button></div>`;
   }
-  return `<div class="cmp-btn2"><button class="btn btn-ghost" onclick="cmpSendMore(${idx})">ส่งรายการนี้เพิ่ม</button>
-    <button class="btn btn-primary" onclick="cmpOpenReport(${idx},'erp_wrong')"><span class="cmp-2l">ERP ลงผิด<br>แจ้งหน้าร้าน</span></button></div>`;
+  return `<div class="cmp-btn2"><button class="btn btn-ghost" onclick="cmpSendMore(${idx})"><span class="cf-long">ส่งรายการนี้เพิ่ม</span><span class="cf-short">ส่งเพิ่ม</span></button>
+    <button class="btn btn-primary" onclick="cmpOpenReport(${idx},'erp_wrong')"><span class="cf-long">ERP ลงผิด แจ้งหน้าร้าน</span><span class="cf-short">แจ้ง ERP ผิด</span></button></div>`;
 }
 
 // ── ผู้ตรวจ (s-pc3) ──

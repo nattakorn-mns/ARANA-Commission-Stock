@@ -152,7 +152,7 @@ const run = (csLines, erpRows, from = '2026-10-26', to = '2026-11-25', reports =
   await check('หน้าเว็บ พนักงาน: 3 ช่องสรุป + ปุ่ม 2 ทางเท่ากัน · แจ้ง "ERP ผิด" ส่ง payload ครบ', async () => {
     const p = page(sample('own')); await p.render();
     const h = p.el('cmp-body').innerHTML;
-    assert.match(h, /ยอดไม่ตรง/); assert.match(h, /ERP ผิด<br>แจ้งหน้าร้านแก้/); assert.match(h, /ฉันส่งผิดเอง<br>แจ้งผู้ตรวจ/); assert.match(h, /แจ้งหน้าร้านให้ลง/);
+    assert.match(h, /ยอดไม่ตรง/); assert.match(h, /ERP ผิด แจ้งหน้าร้านแก้/); assert.match(h, /ฉันส่งผิดเอง แจ้งผู้ตรวจ/); assert.match(h, /แจ้งหน้าร้านให้ลง/);
     const idx = vm.runInContext("cmpState.items.findIndex(i => i.status === 'mismatch')", p.ctx);
     vm.runInContext(`cmpOpenReport(${idx}, 'erp_wrong')`, p.ctx);
     assert.equal(p.modals.length, 1);

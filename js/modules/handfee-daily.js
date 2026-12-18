@@ -82,6 +82,14 @@ async function hfdLoad() {
   if (seq !== hfdState.seq) return;
   if (!data) { body.innerHTML = '<div class="glass-card cmp-off"><h4>ยังไม่เปิดใช้</h4><p>หน้านี้จะใช้ได้หลังผู้ดูแลระบบเปิดใช้</p></div>'; return; }
   hfdState.lastPull = data.erp_last_pull || null;
+  // ตัวทดลองในเครื่องเท่านั้น: ?preview_as=ชื่อเล่น = ดูแบบพนักงานคนนั้นคนเดียว (กรองฝั่งหน้าจอ)
+  const pv = typeof location !== 'undefined' && location.hostname === 'localhost' ? new URLSearchParams(location.search).get('preview_as') : null;
+  if (pv && data.scope !== 'own' && Array.isArray(data.rows)) {
+    const mine = data.rows.filter(r => String(r.staff || '').includes(pv) || String(r.staff_name || '').includes(pv));
+    const cnt = {}; mine.forEach(r => { cnt[r.user_id] = (cnt[r.user_id] || 0) + 1; });
+    const uid = Object.keys(cnt).sort((x, y) => cnt[y] - cnt[x])[0];
+    data.rows = mine.filter(r => String(r.user_id) === uid); data.scope = 'own';
+  }
   hfdState.own = data.scope === 'own';   // พนักงาน: ฐานข้อมูลส่งมาเฉพาะของตัวเอง (คุณออม 18/12)
   hfdState.rows = (data.rows || []).map(hfdJudge);
   hfdPaint();

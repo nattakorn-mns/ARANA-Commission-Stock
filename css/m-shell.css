@@ -52,3 +52,4 @@ body.m-shell .rd-mw .rd-mw-period { display: flex; flex-wrap: nowrap; gap: 2px; 
 body.m-shell .rd-mw .rd-mw-seg button { flex: 0 1 auto; padding: 8px 7px; font-size: .82rem; }
 body.m-shell .rd-mw .rd-mw-datebtn { flex: 1 1 auto; padding: 8px 6px; font-size: .82rem; gap: 4px; white-space: nowrap; }
 body.m-shell .rd-mw .rd-mw-datebtn svg { width: 16px; height: 16px; }
+body.m-shell .cmp-btn2 .btn { min-height: 40px; white-space: nowrap; padding: 6px 8px; font-size: .88rem; }
