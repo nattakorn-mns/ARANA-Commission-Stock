@@ -12,7 +12,7 @@
 .cmp-sum3 button b { display: block; font-size: 22px; font-family: var(--font-head); }
 .cmp-sum3 button small { color: var(--ink3, #6b7280); font-size: 13px; }
 .cmp-sum3 .a b { color: var(--ok); } .cmp-sum3 .b b { color: var(--bad); } .cmp-sum3 .c b { color: var(--warn); }
-.cmp-sum3 button.on { outline: 2px solid var(--brand); }
+.cmp-sum3 button.on { outline: 2px solid var(--brand); background: #ffedd5; }   /* (คุณออม 19/12) กล่องที่กำลังดูอยู่ = พื้นส้มอ่อน */
 .cmp-sec { font-weight: 700; font-size: 14px; margin-top: 4px; }
 .cmp-bill { border: 1px solid var(--line); background: var(--surface); border-radius: 12px; padding: 12px; }
 .cmp-bill .l1 { display: flex; justify-content: space-between; gap: 8px; font-weight: 600; font-size: 14px; }
