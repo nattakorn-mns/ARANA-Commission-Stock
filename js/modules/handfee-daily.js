@@ -219,7 +219,7 @@ function hfdOpenReport(idx, kind) {
   if (!r) return;
   const erpWrong = kind === 'erp_wrong', noErp = Math.abs(r.erp) < HFD_TOL;
   const title = erpWrong ? (noErp ? 'แจ้งหน้าร้านให้ลงค่ามือใน ERP' : 'ค่ามือใน ERP ผิด แจ้งหน้าร้านแก้') : 'ฉันส่งค่ามือผิดเอง แจ้งผู้ตรวจ';
-  const hint = erpWrong ? 'ส่งไปที่เมนู "พนักงานแจ้งแก้ค่ามือ/ค่าคอม" ใน ERP ให้หน้าร้านตรวจค่ามือของวันนี้ · ยกเลิกได้จนกว่าหน้าร้านจะจัดการ'
+  const hint = erpWrong ? 'ส่งไปที่เมนู "แจ้งแก้ค่ามือ/ค่าคอม" ใน ERP (ใต้รายการขาย) ให้หน้าร้านตรวจค่ามือของวันนี้ · ยกเลิกได้จนกว่าหน้าร้านจะจัดการ'
     : 'ผู้ตรวจจะเห็นเรื่องนี้ และเป็นคนแก้ยอดค่ามือรวมของวันนี้ให้';
   openModal(`<div class="modal"><div class="modal-header"><h3 class="modal-title">${cmpEsc(title)}</h3></div>
     <div class="modal-body">
