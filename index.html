@@ -31,6 +31,10 @@
   <!-- เข้าจาก ARANA Staff: ไม่โชว์หน้าเข้าสู่ระบบระหว่างรอ โชว์ "กำลังเปิด" แทน (คุณออม 19/12) -->
   <style>html.sso-wait #login-screen{display:none !important;} #sso-wait{display:none;} html.sso-wait #sso-wait{display:flex;position:fixed;inset:0;z-index:9999;align-items:center;justify-content:center;flex-direction:column;gap:14px;background:#FFF5FA;color:#B0306F;font-family:"IBM Plex Sans Thai",sans-serif;font-size:15px;font-weight:500;} #sso-wait i{width:34px;height:34px;border-radius:50%;border:3px solid #F7B8D3;border-top-color:#D6488C;animation:ssoSpin .8s linear infinite;} @keyframes ssoSpin{to{transform:rotate(360deg);}}</style>
   <script>if(/[?&](erp_login_code=[^&]|from_staff=1(&|$))/.test(location.search)) document.documentElement.classList.add('sso-wait');</script>
+  <!-- (คุณออม 20/12) หน้าเข้าสู่ระบบไม่มีช่องชื่อผู้ใช้/รหัสผ่านแล้ว — พนักงานเข้าจาก ARANA Staff · ทีมตรวจเข้าด้วยบัญชี ERP
+       ช่องเดิมยังอยู่สำหรับผู้ดูแลระบบกรณีฉุกเฉิน: เปิดด้วย ?login=form -->
+  <style>html:not(.login-form-on) #login-form .form-group, html:not(.login-form-on) #login-btn, html:not(.login-form-on) .login-or{display:none !important;} html.login-form-on #login-staff-btn{display:none !important;}</style>
+  <script>if(/[?&]login=form(&|$)/.test(location.search)) document.documentElement.classList.add('login-form-on');</script>
 </head>
 <body>
   <div id="sso-wait"><i></i><span>กำลังเปิดหน้าค่ามือ/ค่าคอม…</span></div>
@@ -81,12 +85,16 @@
           <i data-lucide="arrow-right"></i>
         </button>
       </form>
+      <a id="login-staff-btn" class="btn btn-primary btn-full" href="https://arana-aesthetic.github.io/teletest-arana-time/teletest-arana-time.html" style="text-decoration:none;margin-bottom:12px;">
+        <i data-lucide="smartphone"></i>
+        <span>พนักงาน: เข้าจากแอป ARANA Staff</span>
+      </a>
       <div class="login-or"><span>หรือ</span></div>
       <button id="login-erp-btn" type="button" class="btn btn-secondary btn-full" onclick="loginWithErp()">
         <i data-lucide="log-in"></i>
         <span>เข้าสู่ระบบด้วยบัญชี ERP</span>
       </button>
-      <p class="login-hint">ใช้อีเมลและรหัสผ่านเดียวกับ ERP · ยังไม่มีบัญชี ERP ใช้รหัสพนักงานด้านบน</p>
+      <p class="login-hint">พนักงานเข้าจากแอป ARANA Staff แล้วกดแท็บ "ค่ามือ/ค่าคอม" · ทีมตรวจใช้อีเมลและรหัสผ่านเดียวกับ ERP</p>
 
     </div>
   </div>
