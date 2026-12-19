@@ -1,5 +1,5 @@
 /* Approved full presentation adapter for the real "สรุปยอดของฉัน" data. */
-let summaryLayoutStatus = 'all', summaryLayoutPeriod = 'all', summaryLayoutBranch = '', summaryDeposits = [];
+let summaryLayoutStatus = 'all', summaryLayoutPeriod = 'all', summaryLayoutBranch = '', summaryDeposits = [], summaryLegacyFee = [];
 const sumFmt = v => '฿' + Number(v || 0).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const sumDate = v => { const d = new Date(v); return isNaN(d) ? '-' : d.toLocaleDateString('th-TH', { day:'2-digit', month:'2-digit', year:'numeric' }); };
 const sumEsc = v => String(v ?? '-').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -48,7 +48,13 @@ function sumRows() {
       rows.push({ es:b.editState, id:b.id, date:b.date, branch:b.branch, customer:b.customerName, program:x.newProgram || programs.join(', ') || '-', source:x.type === 'upsell' ? 'อัพเซลส์' : x.type === 'crosssell' ? 'ขายเพิ่ม' : 'ขายสินค้า', fee:0, pct, base, earned, full:Number(x.amountPaid || x.commissionBase || 0), status, warn });
     });
   });
-  return rows.concat(sumDepositRows());
+  return rows.concat(sumDepositRows(), sumLegacyFeeRows(rows));
+}
+// (คุณออม 19/12) ค่ามือรวมรายวันจากชีต: 1 แถวต่อวัน · วันไหนมีค่ามือรายเคสในระบบแล้ว ไม่เอายอดชีตมาซ้ำ
+function sumLegacyFeeRows(billRows) {
+  const has = new Set(billRows.filter(r => r.source === 'ค่ามือ' && Number(r.fee) > 0).map(r => String(r.date || '').slice(0, 10)));
+  const branch = typeof currentUser !== 'undefined' && currentUser ? (currentUser.branch || '') : '';
+  return (summaryLegacyFee || []).filter(l => !has.has(String(l.date).slice(0, 10))).map(l => ({ id:'legacy-' + l.date, kind:'legacy', date:String(l.date).slice(0, 10), branch, customer:'ค่ามือรวมทั้งวัน', program:'จากชีต', source:'ค่ามือ', fee:Number(l.fee || 0), pct:null, base:0, earned:0, full:0, status:'รอตรวจสอบ' }));
 }
 // "รอแก้ไข" tab covers both the old and the new name for sent-back items.
 const SUM_REVISION = ['ตีกลับ', 'รอแก้ไข'];
@@ -145,7 +151,8 @@ function sumRender() {
   const feeAll = total('fee'), commAll = total('earned'), feeOk = total('fee',null,approved), commOk = total('earned',null,approved);
   setOk('sum-comm-ok',commOk); set('sum-grand',feeAll + commAll); setOk('sum-grand-ok',feeOk + commOk); setOk('sum-bk-fee-ok',feeOk); set('sum-bk-total',feeAll + commAll);
   [['sum-n-upsell','อัพเซลส์'],['sum-n-cross','ขายเพิ่ม'],['sum-n-product','ขายสินค้า'],['sum-n-deposit','มัดจำทางแชท']].forEach(([id,s]) => put(id, rows.filter(bySource(s)).length.toLocaleString('th-TH')));
-  put('sum-n-fee', rows.filter(bySource('ค่ามือ')).length.toLocaleString('th-TH') + ' เคส');
+  { const fr = rows.filter(bySource('ค่ามือ')), lg = fr.filter(x => x.kind === 'legacy').length, cs = fr.length - lg;
+    put('sum-n-fee', lg && !cs ? lg.toLocaleString('th-TH') + ' วัน' : cs.toLocaleString('th-TH') + ' เคส' + (lg ? ' + ' + lg + ' วัน' : '')); }
   sumFitHero();
   if (!rows.length) {
     el.innerHTML = `<div class="empty-state"><i data-lucide="inbox"></i><h4>ยังไม่มีรายการในตัวกรองนี้</h4><p>ลองเปลี่ยนช่วงเวลา สาขา หรือสถานะ</p></div>`;
@@ -154,7 +161,7 @@ function sumRender() {
   }
   // ปุ่มจัดการสร้างครั้งเดียวต่อแถว แล้วใช้ซ้ำทั้งในตาราง (จอใหญ่) และการ์ด (มือถือ)
   const seenBills = new Set();
-  const acts = rows.map(x => x.kind === 'deposit' ? sumDepositMenu(x) : sumBillMenu(x, seenBills));   // (คุณออม 14/11) เมนูมัดจำแบบใหม่
+  const acts = rows.map(x => x.kind === 'legacy' ? '' : x.kind === 'deposit' ? sumDepositMenu(x) : sumBillMenu(x, seenBills));   // (คุณออม 14/11) เมนูมัดจำแบบใหม่
   // จอใหญ่: ตารางคอลัมน์เดิมครบ ลำดับเดิม
   const table = `<div class="summary-table-scroll rd-mw-desk"><table><thead><tr><th>วันที่</th><th>สาขา</th><th>ชื่อลูกค้า</th><th>ชื่อโปรแกรม</th><th class="num">ค่ามือ</th><th>คอมมิชชั่น</th><th class="num">คิด %</th><th class="num">ยอดที่ได้</th><th class="num">%ค่าคอมที่ได้</th><th>สถานะ</th><th>จัดการ</th></tr></thead><tbody>${rows.map((x, i) => `<tr><td data-label="วันที่">${sumDate(x.date)}</td><td data-label="สาขา">${sumEsc(x.branch)}</td><td data-label="ชื่อลูกค้า"><strong>${sumEsc(x.customer)}</strong></td><td data-label="ชื่อโปรแกรม"><small>${sumEsc(x.program)}</small></td><td data-label="ค่ามือ" class="num">${x.fee ? sumFmt(x.fee) : '—'}</td><td data-label="คอมมิชชั่น"><span class="summary-type">${sumEsc(x.source)}</span></td><td data-label="คิด %" class="num">${x.pct == null ? '—' : sumEsc(x.pct + '%')}</td><td data-label="ยอดที่ได้" class="num">${x.source === 'ค่ามือ' ? '—' : sumFmt(x.base) + sumWarnHtml(x.warn)}</td><td data-label="%ค่าคอมที่ได้" class="num emphasis">${x.source === 'ค่ามือ' ? '—' : sumFmt(x.earned)}</td><td data-label="สถานะ"><span class="summary-status ${sumStatusCls(x.status)}">${sumEsc(sumStatusText(x.status))}</span></td><td>${acts[i]}</td></tr>`).join('')}</tbody></table></div>`;
   // มือถือ: การ์ดแยกตามวัน (วันล่าสุดอยู่บน) พร้อมยอดรวมของวันนั้น
@@ -282,6 +289,7 @@ renderHistory = function(container) {
   summaryLayoutFrom = ''; summaryLayoutTo = '';
   histLoadRemote();
   DB.getMyDepositsSupabase().then(d => { summaryDeposits = d; if (historyRemote) sumRender(); });
+  DB.myLegacyHandfeeSupabase().then(d => { summaryLegacyFee = d; if (historyRemote) sumRender(); });
   lucide.createIcons();
 };
 
