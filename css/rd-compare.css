@@ -102,3 +102,5 @@
 /* (คุณออม 20/12) บรรทัดยอดเงินของสองฝั่งอยู่ระดับเดียวกันเสมอ แม้ฝั่งหนึ่งมีบรรทัดรายละเอียดน้อยกว่า */
 .cmp-two > div { display: flex; flex-direction: column; }
 .cmp-two > div > b { margin-top: auto; padding-top: 3px; }
+/* (คุณออม 20/12) ตารางค่ามือผู้ตรวจ: ช่อง 'ผิดจากอะไร' กว้างพออ่าน */
+@media (min-width: 900px) { #hfd-body .cmp-table td.col-text { min-width: 240px; } }

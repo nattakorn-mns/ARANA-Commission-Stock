@@ -135,8 +135,8 @@ function hfdPaint() {
     </div>
     <div class="glass-card cmp-tablebox">
       <table class="cmp-table">
-        <thead><tr><th>พนักงาน / วันที่</th><th>สาขา</th><th class="n">พนักงานส่ง</th><th class="n">ERP</th><th class="n">ต่าง (ERP − พนักงานส่ง)</th><th>ผล</th><th>หมายเหตุ</th></tr></thead>
-        <tbody>${shown.length ? shown.map(hfdPersonRows).join('') : `<tr><td colspan="7" style="text-align:center;padding:18px">${hfdState.own ? 'ยังไม่มีข้อมูลค่ามือในรอบนี้' : 'ไม่มีวันที่ยอดไม่ตรงในช่วงนี้'}</td></tr>`}</tbody>
+        <thead><tr><th>พนักงาน / วันที่</th><th>สาขา</th><th class="n">พนักงานส่ง</th><th class="n">ERP</th><th class="n">ต่าง (ERP − พนักงานส่ง)</th><th>ผล</th><th>หมายเหตุ</th><th>สถานะแจ้งแก้</th><th>ผิดจากอะไร (พนักงานแจ้ง)</th></tr></thead>
+        <tbody>${shown.length ? shown.map(hfdPersonRows).join('') : `<tr><td colspan="9" style="text-align:center;padding:18px">${hfdState.own ? 'ยังไม่มีข้อมูลค่ามือในรอบนี้' : 'ไม่มีวันที่ยอดไม่ตรงในช่วงนี้'}</td></tr>`}</tbody>
       </table>
     </div>`;
   if (typeof lucide !== 'undefined') lucide.createIcons();
@@ -260,13 +260,16 @@ async function hfdAck(reportId, undo) {
   catch (e) { Toast.show((e && e.hint) || (e && e.message) || 'บันทึกไม่สำเร็จ', 'error', 6000); }
   hfdState.reportsDirty = true; hfdLoad();
 }
-function hfdAuditReportCell(r) {
-  const rp = hfdFindReport(r); if (!rp) return '';
+// (คุณออม 20/12) ตารางผู้ตรวจ: แยกเป็น 2 ช่อง — สถานะแจ้งแก้ (+ปุ่มรับเรื่อง) และ ผิดจากอะไร (ข้อความที่พนักงานพิมพ์ + คำตอบจากหน้าร้าน/ผู้ตรวจ)
+function hfdAuditReportCells(r) {
+  const rp = hfdFindReport(r); if (!rp) return '<td></td><td></td>';
   const lb = ErpCompare.reportLabel(rp);
-  const note = rp.note ? `<div style="font-size:12.5px">พนักงานแจ้ง: ${cmpEsc(rp.note)}</div>` : '';
-  const btn = rp.kind === 'me_wrong' && rp.status === 'ส่งแล้ว' ? `<button class="btn btn-primary btn-sm" onclick="event.stopPropagation();hfdAck('${rp.id}',false)">รับเรื่อง</button>`
-    : rp.kind === 'me_wrong' && rp.status === 'ผู้ตรวจรับเรื่อง' ? `<button class="btn btn-ghost btn-sm" onclick="event.stopPropagation();hfdAck('${rp.id}',true)">ยกเลิกการรับเรื่อง</button>` : '';
-  return `<div style="margin-top:4px">${lb ? `<span class="cmp-st ${lb.tone}">${cmpEsc(lb.text)}</span>` : ''}${note}${btn}</div>`;
+  const who = rp.kind === 'erp_wrong' ? 'แจ้ง ERP ผิด' : 'พนักงานส่งผิดเอง';
+  const btn = rp.kind === 'me_wrong' && rp.status === 'ส่งแล้ว' ? `<button class="btn btn-primary btn-sm" style="margin-top:4px" onclick="event.stopPropagation();hfdAck('${rp.id}',false)">รับเรื่อง</button>`
+    : rp.kind === 'me_wrong' && rp.status === 'ผู้ตรวจรับเรื่อง' ? `<button class="btn btn-ghost btn-sm" style="margin-top:4px" onclick="event.stopPropagation();hfdAck('${rp.id}',true)">ยกเลิกการรับเรื่อง</button>` : '';
+  const reply = rp.erp_note ? `<div style="color:var(--ink3,#6b7280)">หน้าร้านตอบ: ${cmpEsc(rp.erp_note)}</div>` : rp.ack_note ? `<div style="color:var(--ink3,#6b7280)">ผู้ตรวจ: ${cmpEsc(rp.ack_note)}</div>` : rp.error ? `<div class="cmp-neg">${cmpEsc(rp.error)}</div>` : '';
+  return `<td>${lb ? `<span class="cmp-st ${lb.tone}">${cmpEsc(lb.text)}</span>` : cmpEsc(rp.status || '')}<div>${btn}</div></td>
+    <td class="col-text" style="font-size:13px"><b>${who}</b>${rp.note ? ' — ' + cmpEsc(rp.note) : ''}${reply}</td>`;
 }
 
 function hfdOwnToggle(d, wasOpen) { const o = hfdState.ownOpen || (hfdState.ownOpen = {}); o[d] = !wasOpen; hfdPaint(); }
@@ -284,7 +287,7 @@ function hfdPersonRows(p, i) {
   const head = `<tr class="person ${open ? 'open' : ''}" onclick="hfdToggle(${i})">
       <td><b>${open ? '▾' : '▸'} ${cmpEsc(p.staff)}</b> <small style="color:var(--ink3,#6b7280)">${cmpEsc(p.staff_name)}</small></td>
       <td>${cmpEsc(p.branch)}</td><td class="n">${cmpMoney(p.sent)}</td><td class="n">${cmpMoney(p.erp)}</td>
-      <td class="n ${Math.abs(p.diff) >= HFD_TOL ? 'cmp-neg' : ''}">${cmpSigned(p.diff)}</td><td>${badge}</td><td>${p.days.length} วัน</td></tr>`;
+      <td class="n ${Math.abs(p.diff) >= HFD_TOL ? 'cmp-neg' : ''}">${cmpSigned(p.diff)}</td><td>${badge}</td><td>${p.days.length} วัน</td><td>${(() => { const n = p.days.filter(d => hfdFindReport(d)).length; return n ? `<span class="cmp-st wait">แจ้งแก้ ${n} วัน</span>` : ''; })()}</td><td></td></tr>`;
   if (!open) return head;
   const days = p.days.slice().sort((a, b) => String(a.date).localeCompare(String(b.date))).map((r) => {
     const notes = [r.note, r.sent != null ? r.source : '', r.erp_n ? `ERP ${r.erp_n} รายการ · ${r.erp_customers || 0} ลูกค้า` : '',
@@ -293,7 +296,7 @@ function hfdPersonRows(p, i) {
       <td class="n">${r.sent == null ? '<span style="color:var(--ink3,#6b7280)">ไม่ได้ส่ง</span>' : cmpMoney(r.sent)}</td>
       <td class="n">${cmpMoney(r.erp)}</td>
       <td class="n ${r.status !== 'ok' ? 'cmp-neg' : ''}">${r.status === 'ok' ? '-' : cmpSigned(r.diff)}</td>
-      <td>${hfdStatus(r)}</td><td style="font-size:12.5px;color:var(--ink3,#6b7280)">${cmpEsc(notes)}${hfdAuditReportCell(r)}</td></tr>`;
+      <td>${hfdStatus(r)}</td><td style="font-size:12.5px;color:var(--ink3,#6b7280)">${cmpEsc(notes)}</td>${hfdAuditReportCells(r)}</tr>`;
   }).join('');
   return head + days;
 }
