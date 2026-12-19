@@ -23,7 +23,7 @@ function sumBkGate(root) {
   const u = typeof currentUser !== 'undefined' && currentUser ? currentUser : {};
   const floor = u.role === 'Frontdesk', bc = u.position === 'Beauty Consult';
   const show = { deposit: !floor || bc, visit: floor && bc };
-  (root || document).querySelectorAll('.rd-mw-bk [data-bk]').forEach(r => { r.style.display = show[r.dataset.bk] ? '' : 'none'; });
+  (root || document).querySelectorAll('.rd-mw-bk [data-bk]').forEach(r => { if (r.dataset.bk in show) r.style.display = show[r.dataset.bk] ? '' : 'none'; });
 }
 // ลูกค้าเคสแชทมาใช้บริการแล้วจ่ายเพิ่มหน้าร้าน (ผู้ตรวจยืนยันแล้ว) → 1 แถวแยกจากมัดจำ · ก้อนออนไลน์ ไม่ปนยอดหน้าร้าน
 function sumVisitRows() {
@@ -69,7 +69,7 @@ function sumRows() {
 function sumLegacyFeeRows(billRows) {
   const has = new Set(billRows.filter(r => r.source === 'ค่ามือ' && Number(r.fee) > 0).map(r => String(r.date || '').slice(0, 10)));
   const branch = typeof currentUser !== 'undefined' && currentUser ? (currentUser.branch || '') : '';
-  return (summaryLegacyFee || []).filter(l => !has.has(String(l.date).slice(0, 10))).map(l => ({ id:'legacy-' + l.date, kind:'legacy', date:String(l.date).slice(0, 10), branch, customer:'ค่ามือรวมทั้งวัน', program:'จากชีต', source:'ค่ามือ', fee:Number(l.fee || 0), pct:null, base:0, earned:0, full:0, status:'รอตรวจสอบ' }));
+  return (summaryLegacyFee || []).filter(l => !has.has(String(l.date).slice(0, 10))).map(l => ({ id:'legacy-' + l.date, kind:'legacy', date:String(l.date).slice(0, 10), branch, customer:'ค่ามือรวมทั้งวัน', program:'ยังไม่แยกรายการ', source:'ค่ามือ-จากชีต', fee:Number(l.fee || 0), pct:null, base:0, earned:0, full:0, status:'รอตรวจสอบ' }));
 }
 // "รอแก้ไข" tab covers both the old and the new name for sent-back items.
 const SUM_REVISION = ['ตีกลับ', 'รอแก้ไข'];
@@ -97,7 +97,7 @@ function sumDepositMenu(x) {
   return typeof rowMenu === 'function' ? rowMenu(items) : items.map(i => `<button class="btn btn-sm" onclick="${i[2]}">${i[1]}</button>`).join(' ');
 }
 function sumCard(x, act) {
-  const isFee = x.source === 'ค่ามือ', isDeposit = x.kind === 'deposit';
+  const isFee = x.source === 'ค่ามือ' || x.kind === 'legacy', isDeposit = x.kind === 'deposit';
   const got = Number(x.fee || 0) + Number(x.earned || 0);
   const pct = x.pct == null ? '' : ' ' + sumEsc(x.pct + '%');
   let amount = '', calc;
@@ -160,14 +160,16 @@ function sumRender() {
   const bySource = s => x => x.source === s;
   set('sum-fee',total('fee')); setOk('sum-fee-ok',total('fee',null,approved));
   [['sum-upsell','อัพเซลส์'],['sum-cross','ขายเพิ่ม'],['sum-product','ขายสินค้า'],['sum-deposit','มัดจำทางแชท'],['sum-visit','มาจ่ายเพิ่ม-แชท']].forEach(([id,s]) => { set(id,total('earned',bySource(s))); setOk(id+'-ok',total('earned',bySource(s),approved)); });
-  set('sum-total-fee',total('fee')); set('sum-total-comm',total('earned')); set('sum-perf-upsell',total('full',bySource('อัพเซลส์'))); set('sum-perf-cross',total('full',bySource('ขายเพิ่ม'))); set('sum-perf-product',total('full',bySource('ขายสินค้า'))); set('sum-perf-deposit',total('full',bySource('มัดจำทางแชท'))); set('sum-perf-visit',total('full',bySource('มาจ่ายเพิ่ม-แชท'))); set('sum-perf-total',total('full'));
+  set('sum-total-fee',total('fee',bySource('ค่ามือ'))); set('sum-legacy-fee',total('fee',bySource('ค่ามือ-จากชีต'))); set('sum-total-comm',total('earned')); set('sum-perf-upsell',total('full',bySource('อัพเซลส์'))); set('sum-perf-cross',total('full',bySource('ขายเพิ่ม'))); set('sum-perf-product',total('full',bySource('ขายสินค้า'))); set('sum-perf-deposit',total('full',bySource('มัดจำทางแชท'))); set('sum-perf-visit',total('full',bySource('มาจ่ายเพิ่ม-แชท'))); set('sum-perf-total',total('full'));
   // (คุณออม 13/11) กล่อง ค่าคอม / รวมได้ + จำนวนรายการแต่ละประเภท — ตามตัวกรองบนจอเหมือนยอดอื่น
   const put = (id,t) => { const e = document.getElementById(id); if (e) e.textContent = t; };
   const feeAll = total('fee'), commAll = total('earned'), feeOk = total('fee',null,approved), commOk = total('earned',null,approved);
-  setOk('sum-comm-ok',commOk); set('sum-grand',feeAll + commAll); setOk('sum-grand-ok',feeOk + commOk); setOk('sum-bk-fee-ok',feeOk); set('sum-bk-total',feeAll + commAll);
+  setOk('sum-comm-ok',commOk); set('sum-grand',feeAll + commAll); setOk('sum-grand-ok',feeOk + commOk); setOk('sum-bk-fee-ok',total('fee',bySource('ค่ามือ'),approved)); set('sum-bk-total',feeAll + commAll);
   [['sum-n-upsell','อัพเซลส์'],['sum-n-cross','ขายเพิ่ม'],['sum-n-product','ขายสินค้า'],['sum-n-deposit','มัดจำทางแชท'],['sum-n-visit','มาจ่ายเพิ่ม-แชท']].forEach(([id,s]) => put(id, rows.filter(bySource(s)).length.toLocaleString('th-TH')));
-  { const fr = rows.filter(bySource('ค่ามือ')), lg = fr.filter(x => x.kind === 'legacy').length, cs = fr.length - lg;
-    put('sum-n-fee', lg && !cs ? lg.toLocaleString('th-TH') + ' วัน' : cs.toLocaleString('th-TH') + ' เคส' + (lg ? ' + ' + lg + ' วัน' : '')); }
+  put('sum-n-fee', rows.filter(bySource('ค่ามือ')).length.toLocaleString('th-TH') + ' เคส');
+  // (คุณออม 19/12) ค่ามือ-จากชีต: แถวแยก + หมายเหตุแดง — แสดงเมื่อมียอดจากชีตของคนนี้เท่านั้น
+  { const on = (summaryLegacyFee || []).length > 0;
+    document.querySelectorAll('.rd-mw-bk [data-bk="legacy"], #sum-legacy-note').forEach(e => { e.style.display = on ? '' : 'none'; }); }
   sumFitHero();
   if (!rows.length) {
     el.innerHTML = `<div class="empty-state"><i data-lucide="inbox"></i><h4>ยังไม่มีรายการในตัวกรองนี้</h4><p>ลองเปลี่ยนช่วงเวลา สาขา หรือสถานะ</p></div>`;
@@ -178,7 +180,7 @@ function sumRender() {
   const seenBills = new Set();
   const acts = rows.map(x => x.kind === 'legacy' || x.kind === 'visit' ? '' : x.kind === 'deposit' ? sumDepositMenu(x) : sumBillMenu(x, seenBills));   // (คุณออม 14/11) เมนูมัดจำแบบใหม่
   // จอใหญ่: ตารางคอลัมน์เดิมครบ ลำดับเดิม
-  const table = `<div class="summary-table-scroll rd-mw-desk"><table><thead><tr><th>วันที่</th><th>สาขา</th><th>ชื่อลูกค้า</th><th>ชื่อโปรแกรม</th><th class="num">ค่ามือ</th><th>คอมมิชชั่น</th><th class="num">คิด %</th><th class="num">ยอดที่ได้</th><th class="num">%ค่าคอมที่ได้</th><th>สถานะ</th><th>จัดการ</th></tr></thead><tbody>${rows.map((x, i) => `<tr><td data-label="วันที่">${sumDate(x.date)}</td><td data-label="สาขา">${sumEsc(x.branch)}</td><td data-label="ชื่อลูกค้า"><strong>${sumEsc(x.customer)}</strong></td><td data-label="ชื่อโปรแกรม"><small>${sumEsc(x.program)}</small></td><td data-label="ค่ามือ" class="num">${x.fee ? sumFmt(x.fee) : '—'}</td><td data-label="คอมมิชชั่น"><span class="summary-type">${sumEsc(x.source)}</span></td><td data-label="คิด %" class="num">${x.pct == null ? '—' : sumEsc(x.pct + '%')}</td><td data-label="ยอดที่ได้" class="num">${x.source === 'ค่ามือ' ? '—' : sumFmt(x.base) + sumWarnHtml(x.warn)}</td><td data-label="%ค่าคอมที่ได้" class="num emphasis">${x.source === 'ค่ามือ' ? '—' : sumFmt(x.earned)}</td><td data-label="สถานะ"><span class="summary-status ${sumStatusCls(x.status)}">${sumEsc(sumStatusText(x.status))}</span></td><td>${acts[i]}</td></tr>`).join('')}</tbody></table></div>`;
+  const table = `<div class="summary-table-scroll rd-mw-desk"><table><thead><tr><th>วันที่</th><th>สาขา</th><th>ชื่อลูกค้า</th><th>ชื่อโปรแกรม</th><th class="num">ค่ามือ</th><th>คอมมิชชั่น</th><th class="num">คิด %</th><th class="num">ยอดที่ได้</th><th class="num">%ค่าคอมที่ได้</th><th>สถานะ</th><th>จัดการ</th></tr></thead><tbody>${rows.map((x, i) => `<tr><td data-label="วันที่">${sumDate(x.date)}</td><td data-label="สาขา">${sumEsc(x.branch)}</td><td data-label="ชื่อลูกค้า"><strong>${sumEsc(x.customer)}</strong></td><td data-label="ชื่อโปรแกรม"><small>${sumEsc(x.program)}</small></td><td data-label="ค่ามือ" class="num">${x.fee ? sumFmt(x.fee) : '—'}</td><td data-label="คอมมิชชั่น"><span class="summary-type">${sumEsc(x.source)}</span></td><td data-label="คิด %" class="num">${x.pct == null ? '—' : sumEsc(x.pct + '%')}</td><td data-label="ยอดที่ได้" class="num">${x.source === 'ค่ามือ' || x.kind === 'legacy' ? '—' : sumFmt(x.base) + sumWarnHtml(x.warn)}</td><td data-label="%ค่าคอมที่ได้" class="num emphasis">${x.source === 'ค่ามือ' || x.kind === 'legacy' ? '—' : sumFmt(x.earned)}</td><td data-label="สถานะ"><span class="summary-status ${sumStatusCls(x.status)}">${sumEsc(sumStatusText(x.status))}</span></td><td>${acts[i]}</td></tr>`).join('')}</tbody></table></div>`;
   // มือถือ: การ์ดแยกตามวัน (วันล่าสุดอยู่บน) พร้อมยอดรวมของวันนั้น
   const days = [], byDay = {};
   rows.forEach((x, i) => { const k = String(x.date || '').slice(0, 10); if (!byDay[k]) { byDay[k] = []; days.push(k); } byDay[k].push(i); });
@@ -291,8 +293,10 @@ renderHistory = function(container) {
         ${bkRow('มัดจำทางแชท', 'sum-n-deposit', '<span id="sum-perf-deposit">–</span>', 'sum-deposit', 'sum-deposit-ok', 'deposit')}
         ${bkRow('มาจ่ายเพิ่ม-แชท', 'sum-n-visit', '<span id="sum-perf-visit">–</span>', 'sum-visit', 'sum-visit-ok', 'visit')}
         ${bkRow('ค่ามือ', 'sum-n-fee', '—', 'sum-total-fee', 'sum-bk-fee-ok')}
+        <div class="r" role="row" data-bk="legacy" style="display:none;"><span class="c" role="rowheader">ค่ามือ-จากชีต</span><span class="c" role="cell">– เคส</span><span class="c" role="cell">—</span><span class="c" role="cell"><b id="sum-legacy-fee">–</b></span></div>
         <div class="r tot" role="row"><span class="c" role="rowheader">รวม</span><span class="c" role="cell"></span><span class="c" role="cell" id="sum-perf-total">–</span><span class="c" role="cell"><b id="sum-bk-total">–</b></span></div>
       </div>
+      <p class="rd-mw-hint" id="sum-legacy-note" style="display:none;color:var(--red-600,#dc2626);font-weight:600;">ค่ามือ-จากชีต ยังไม่แยกรายการ อ้างอิงยอดรวมรายวันตามรายงานสรุปประจำวัน</p>
       <p class="rd-mw-hint"><span class="rd-mw-unit">หน่วย: บาท · </span>ยอดนี้รวมรายการที่รอผู้ตรวจด้วย</p>
     </div>
     <div class="summary-toolbar">
