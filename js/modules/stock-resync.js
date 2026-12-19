@@ -14,7 +14,7 @@ function rsyRender(body) {
   rsyHost = body; rsyData = null;
   body.innerHTML = `<div class="alert-box alert-info" style="margin-bottom:14px;"><i data-lucide="info"></i>
     <span>ใช้ตั้งยอดสต๊อกในเว็บพนักงานให้ตรงกับ ERP เช่น สาขาเปิดใหม่ หรือหลังบัญชีแก้รายการย้อนหลังใน ERP เสร็จ
-    <br><b>ยอดใหม่ = ยอดคงเหลือ ERP ล่าสุด + รายการที่บันทึกในเว็บพนักงาน (อนุมัติแล้ว) ที่ยังไม่ได้ส่งเข้า ERP</b> — รายการที่น้องบันทึกไว้ไม่หาย ไม่นับซ้ำ
+    <br><b>ยอดใหม่ = ยอดคงเหลือ ERP ล่าสุด + รายการที่บันทึกในเว็บพนักงาน (อนุมัติแล้ว) ที่ยังไม่ได้ส่งเข้า ERP</b> — รายการที่พนักงานบันทึกไว้ไม่หาย ไม่นับซ้ำ
     <br>เบิกจาก OPD ไม่นับเพิ่ม (ERP บันทึกการจ่ายยา/อุปกรณ์ของบิลเอง) · ยอด ERP ดึงอัตโนมัติทุกเช้า 05:00 หรือกด "ดึงจาก ERP ตอนนี้" ที่แท็บสถานะซิงก์ ERP</span></div>
   <div class="glass-card" style="padding:14px 16px;margin-bottom:14px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
     <span style="font-weight:700;color:var(--gray-700);">สาขา</span>

@@ -53,7 +53,7 @@ function renderHandfeeDaily(container) {
         <span id="hfd-branch-box"></span>
         <button class="btn btn-ghost cmp-reload" onclick="hfdLoad()" title="โหลดใหม่" aria-label="โหลดใหม่"><i data-lucide="refresh-cw"></i><span class="cf-long"> โหลดใหม่</span></button>
       </div>
-      <div class="cmp-note"><span class="cf-long">เทียบค่ามือรวมทั้งวันที่น้องส่ง กับค่ามือรวมทั้งวันใน ERP · ยอดใน ERP คือยอดที่ใช้จ่ายเงินเดือน · หน้านี้ดูอย่างเดียว</span><span class="cf-short">ค่ามือรวมรายวัน เทียบกับ ERP · ดูอย่างเดียว</span></div>
+      <div class="cmp-note"><span class="cf-long">เทียบค่ามือรวมทั้งวันที่พนักงานส่ง กับค่ามือรวมทั้งวันใน ERP · ยอดใน ERP คือยอดที่ใช้จ่ายเงินเดือน · หน้านี้ดูอย่างเดียว</span><span class="cf-short">ค่ามือรวมรายวัน เทียบกับ ERP · ดูอย่างเดียว</span></div>
       <div id="hfd-body"><div class="glass-card cmp-off">กำลังโหลด…</div></div>
     </div>`;
   if (typeof lucide !== 'undefined') lucide.createIcons();
@@ -63,7 +63,7 @@ function renderHandfeeDaily(container) {
 function hfdPickPeriod(v) {
   const [from, to] = String(v).split('|');
   hfdState.period = { from, to, label: ErpCompare.periodLabel(from, to) };
-  hfdState.open = {};
+  hfdState.open = {}; hfdState.ownOpen = {}; hfdState.ownView = null;
   hfdLoad();
 }
 
@@ -110,12 +110,13 @@ function hfdPaint() {
   if (hfdState.own) people.forEach(p => { if (hfdState.open[p.key] === undefined) hfdState.open[p.key] = true; });
   hfdState.people = shown;
   const pull = hfdState.lastPull ? new Date(hfdState.lastPull).toLocaleString('th-TH', { dateStyle: 'short', timeStyle: 'short' }) : '-';
+  if (hfdState.own) { body.innerHTML = hfdPaintOwn(rows, pull); return; }
   body.innerHTML = `
     <div class="cmp-kpis">
       <div><small>ตรงกัน (คน-วัน)</small><b style="color:var(--ok)">${n('ok')}</b></div>
       <div><small>ยอดไม่ตรง (คน-วัน)</small><b style="color:var(--bad)">${n('diff')}</b></div>
-      <div><small>ERP มีค่ามือ แต่น้องไม่ได้ส่ง</small><b style="color:var(--warn)">${n('nosend')}</b></div>
-      <div><small>น้องส่งรวม / ERP รวม</small><b>${cmpMoney(sent)} / ${cmpMoney(erp)}</b></div>
+      <div><small>ERP มีค่ามือ แต่พนักงานไม่ได้ส่ง</small><b style="color:var(--warn)">${n('nosend')}</b></div>
+      <div><small>พนักงานส่งรวม / ERP รวม</small><b>${cmpMoney(sent)} / ${cmpMoney(erp)}</b></div>
     </div>
     <div class="cmp-bar">
       ${hfdState.own ? '' : `<button class="btn ${hfdState.view === 'problem' ? 'btn-primary' : 'btn-ghost'}" onclick="hfdState.view='problem';hfdPaint()">เฉพาะคนที่มีวันไม่ตรง</button>
@@ -124,16 +125,54 @@ function hfdPaint() {
     </div>
     <div class="glass-card cmp-tablebox">
       <table class="cmp-table">
-        <thead><tr><th>พนักงาน / วันที่</th><th>สาขา</th><th class="n">น้องส่ง</th><th class="n">ERP</th><th class="n">ต่าง (ERP − น้องส่ง)</th><th>ผล</th><th>หมายเหตุ</th></tr></thead>
+        <thead><tr><th>พนักงาน / วันที่</th><th>สาขา</th><th class="n">พนักงานส่ง</th><th class="n">ERP</th><th class="n">ต่าง (ERP − พนักงานส่ง)</th><th>ผล</th><th>หมายเหตุ</th></tr></thead>
         <tbody>${shown.length ? shown.map(hfdPersonRows).join('') : `<tr><td colspan="7" style="text-align:center;padding:18px">${hfdState.own ? 'ยังไม่มีข้อมูลค่ามือในรอบนี้' : 'ไม่มีวันที่ยอดไม่ตรงในช่วงนี้'}</td></tr>`}</tbody>
       </table>
     </div>`;
   if (typeof lucide !== 'undefined') lucide.createIcons();
 }
 
+// ── มุมพนักงาน (คุณออม 20/12): แบบเดียวกับแท็บค่าคอม — กล่องสรุป 3 กล่อง → บรรทัดวันที่ (ยอดค่ามือทั้งวัน + ตรง/ไม่ตรง) → กดวันที่เห็นการ์ดสองฝั่ง
+//    โทนสีฟ้า (ค่าคอมโทนชมพู) ให้จำแยกกันได้จากสี · วันที่ไม่มีค่ามือทั้งสองฝั่งไม่แสดง
+function hfdPaintOwn(rows, pull) {
+  const days = rows.filter(r => r.status !== 'ok' || Math.abs(r.erp) >= HFD_TOL || Math.abs(r.sent || 0) >= HFD_TOL);
+  const n = (s) => days.filter(r => r.status === s).length;
+  const view = hfdState.ownView || (n('diff') ? 'diff' : n('nosend') ? 'nosend' : 'ok');
+  const box = (k, cls, num, label) => `<button class="${cls} ${view === k ? 'on' : ''}" onclick="hfdState.ownView='${k}';hfdPaint()"><b>${num}</b><small>${label}</small></button>`;
+  const list = days.filter(r => r.status === view).sort((a, b) => String(b.date).localeCompare(String(a.date)));
+  const title = view === 'ok' ? 'ตรงกัน' : view === 'diff' ? 'ยอดไม่ตรง' : 'ERP มีค่ามือ แต่ฉันยังไม่ส่ง';
+  const openD = hfdState.ownOpen || (hfdState.ownOpen = {});
+  const line = (r) => {
+    const d = String(r.date).slice(0, 10), open = view !== 'ok' ? openD[d] !== false : !!openD[d];   // วันที่มีปัญหากางไว้ให้เลย
+    const amt = r.sent != null ? r.sent : r.erp;
+    const head = `<button type="button" class="cmp-day ${open ? 'open' : ''}" onclick="hfdOwnToggle('${d}', ${open})">
+      <span class="d">${open ? '▾' : '▸'} ${cmpDateBE(d)}</span><span class="a">${cmpMoney(amt)}</span>${hfdStatus(r).replace('พนักงานไม่ได้ส่ง', 'ฉันยังไม่ส่ง')}</button>`;
+    if (!open) return head;
+    const src = r.sent == null ? '' : `<span class="cmp-kv">ที่มา <i>${cmpEsc(r.source)}</i></span>`;
+    const cnt = r.erp_n ? `<span class="cmp-kv">จำนวน <i>${r.erp_n} รายการ · ${r.erp_customers || 0} ลูกค้า</i></span>` : '';
+    const hints = [];
+    if (r.status === 'diff') hints.push(`ยอดรวมทั้งวันต่างกัน ${cmpMoney(Math.abs(r.diff))} (${r.diff > 0 ? 'ERP มากกว่าที่ส่ง' : 'ที่ส่งมากกว่า ERP'})`);
+    if (r.status === 'nosend') hints.push('ใน ERP มีค่ามือของวันนี้ แต่ยังไม่มียอดที่ส่ง');
+    if (r.note) hints.push(r.note);
+    if (r.erp_branch && r.erp_branch !== r.branch) hints.push('ERP ลงที่สาขา ' + r.erp_branch);
+    return head + `<div class="cmp-bill">
+      <div class="cmp-two"><div><small>ที่ฉันส่ง</small>${src}${r.sent == null ? '<b class="none">— ไม่มี —</b>' : `<b>ค่ามือ ${cmpMoney(r.sent)}</b>`}</div>
+        <div class="${r.status !== 'ok' ? 'diff' : ''}"><small>ใน ERP</small>${cnt}${Math.abs(r.erp) < HFD_TOL ? '<b class="none">— ไม่มี —</b>' : `<b>ค่ามือ ${cmpMoney(r.erp)}</b>`}</div></div>
+      ${hints.length ? `<div class="cmp-hint"><b>${r.status === 'ok' ? 'หมายเหตุ' : 'คาดว่า'}</b>${hints.map(x => `<span>${cmpEsc(x)}</span>`).join('')}</div>` : ''}
+    </div>`;
+  };
+  return `<div class="hfd-own">
+    <div style="font-size:12.5px;color:var(--ink3,#6b7280);">ดึงจาก ERP ล่าสุด: ${cmpEsc(pull)}</div>
+    <div class="cmp-sum3">${box('ok', 'a', n('ok'), 'ตรงกัน (วัน)')}${box('diff', 'b', n('diff'), 'ยอดไม่ตรง')}${box('nosend', 'c', n('nosend'), 'ฉันยังไม่ส่ง')}</div>
+    <div class="cmp-sec">${title} (${list.length})</div>
+    ${list.length ? '<div class="cmp-days">' + list.map(line).join('') + '</div>' : `<div class="glass-card cmp-off">${days.length ? 'ไม่มีวันในกล่องนี้' : 'ยังไม่มีข้อมูลค่ามือในรอบนี้'}</div>`}
+  </div>`;
+}
+function hfdOwnToggle(d, wasOpen) { const o = hfdState.ownOpen || (hfdState.ownOpen = {}); o[d] = !wasOpen; hfdPaint(); }
+
 function hfdStatus(r) {
   if (r.status === 'ok') return '<span class="cmp-st ok">ตรง</span>';
-  if (r.status === 'nosend') return '<span class="cmp-st wait">น้องไม่ได้ส่ง</span>';
+  if (r.status === 'nosend') return '<span class="cmp-st wait">พนักงานไม่ได้ส่ง</span>';
   return '<span class="cmp-st bad">ไม่ตรง</span>';
 }
 

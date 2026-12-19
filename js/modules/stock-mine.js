@@ -174,7 +174,7 @@ async function mineRenderShareReport(body, from, to, branch) {
   rows.forEach(r => { const k = r.staff || '-'; by[k] = by[k] || { branch: r.branch, total: 0, shared: 0 }; by[k].total++; if (r.times) by[k].shared++; });
   const people = Object.entries(by).sort((a, b) => (b[1].total - b[1].shared) - (a[1].total - a[1].shared));
   el.innerHTML = `<div class="alert-box alert-info" style="margin-bottom:14px;"><i data-lucide="info"></i>
-      <span>นับจากการกดปุ่ม "แชร์เข้า LINE" หรือ "คัดลอก" หลังบันทึก — ระบบรู้ว่าน้องกดแชร์แล้ว แต่ส่งเข้ากลุ่มจริงหรือไม่ ให้ดูในกลุ่ม LINE · ใบที่น้องยกเลิกเองไม่นับ</span></div>
+      <span>นับจากการกดปุ่ม "แชร์เข้า LINE" หรือ "คัดลอก" หลังบันทึก — ระบบรู้ว่าพนักงานกดแชร์แล้ว แต่ส่งเข้ากลุ่มจริงหรือไม่ ให้ดูในกลุ่ม LINE · ใบที่พนักงานยกเลิกเองไม่นับ</span></div>
     <div class="glass-card" style="padding:0;overflow:hidden;margin-bottom:14px;"><div class="table-wrap" style="border:none;border-radius:0;"><table>
       <thead><tr><th>พนักงาน</th><th>สาขา</th><th class="num">ใบทั้งหมด</th><th class="num">แชร์แล้ว</th><th class="num">ยังไม่แชร์</th></tr></thead>
       <tbody>${people.length ? people.map(([n, p]) => `<tr class="${p.total > p.shared ? 'mine-row-miss' : ''}"><td><b>${mineEsc(n)}</b></td><td>${mineEsc(p.branch)}</td><td class="num">${p.total}</td><td class="num">${p.shared}</td><td class="num"><b>${p.total - p.shared || ''}</b></td></tr>`).join('')

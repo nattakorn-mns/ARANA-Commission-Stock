@@ -89,3 +89,13 @@
 .cmp-mini .nm { flex: 1 1 auto; min-width: 0; }
 .cmp-mini.open { border-style: solid; background: #fffaf5; }
 .cmp-days > .cmp-bill { margin-left: 12px; }
+/* (คุณออม 20/12) แท็บค่ามือมุมพนักงาน: รูปแบบเดียวกับค่าคอม แต่โทนฟ้า */
+.hfd-own { display: grid; gap: 8px; }
+.hfd-own .cmp-sum3 button.on { outline-color: #0e7490; background: #cffafe; }
+.hfd-own .cmp-day { border-color: #bae6fd; }
+.hfd-own .cmp-day.open { background: #e0f2fe; }
+.hfd-own .cmp-day .cmp-st { flex-shrink: 0; }
+.hfd-own .cmp-bill { border-color: #bae6fd; }
+.hfd-own .cmp-two > div { background: #e0f2fe; }
+.hfd-own .cmp-two > div.diff { background: #fee2e2; }
+.hfd-own .cmp-sec { color: #0e7490; }

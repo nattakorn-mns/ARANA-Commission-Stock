@@ -1162,7 +1162,7 @@ function ntfTopicsHtml() {
   const { channels, rooms } = ntfData;
   return `<div class="alert-box alert-info" style="margin-bottom:14px;"><i data-lucide="info"></i>
     <span>ติ๊กเลือกห้องที่จะให้ส่งแต่ละเรื่อง เลือกได้หลายห้อง (เช่น ช่วงทดลองส่งทั้งกลุ่มเทสและกลุ่มจริง) · ไม่เลือกห้อง = ไม่ส่ง · แก้แล้วกด <b>บันทึก</b> ของเรื่องนั้น
-    <br>เวลาส่ง: ข้อความทันทีภายใน 2 นาที · สรุปรายคน = น้องกดยืนยันยอดเอง · สรุปสต็อก + สรุปสิ้นวัน 23:30</span></div>
+    <br>เวลาส่ง: ข้อความทันทีภายใน 2 นาที · สรุปรายคน = พนักงานกดยืนยันยอดเอง · สรุปสต็อก + สรุปสิ้นวัน 23:30</span></div>
   <div class="ntf-grid">${channels.map(c => `
     <div class="glass-card ntf-card${c.is_active ? '' : ' ntf-off'}">
       <div class="ntf-card-head"><strong>${ntfEsc(c.label)}</strong></div>
