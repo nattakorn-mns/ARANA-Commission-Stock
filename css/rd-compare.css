@@ -103,4 +103,6 @@
 .cmp-two > div { display: flex; flex-direction: column; }
 .cmp-two > div > b { margin-top: auto; padding-top: 3px; }
 /* (คุณออม 20/12) ตารางค่ามือผู้ตรวจ: ช่อง 'ผิดจากอะไร' กว้างพออ่าน */
-@media (min-width: 900px) { #hfd-body .cmp-table td.col-text { min-width: 240px; } }
+#hfd-body .cmp-tablebox { overflow-x: auto; }
+#hfd-body .cmp-table td.hfd-why { min-width: 200px; font-size: 13px; }
+#hfd-body .cmp-table th { white-space: normal; }

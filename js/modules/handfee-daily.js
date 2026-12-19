@@ -269,7 +269,7 @@ function hfdAuditReportCells(r) {
     : rp.kind === 'me_wrong' && rp.status === 'ผู้ตรวจรับเรื่อง' ? `<button class="btn btn-ghost btn-sm" style="margin-top:4px" onclick="event.stopPropagation();hfdAck('${rp.id}',true)">ยกเลิกการรับเรื่อง</button>` : '';
   const reply = rp.erp_note ? `<div style="color:var(--ink3,#6b7280)">หน้าร้านตอบ: ${cmpEsc(rp.erp_note)}</div>` : rp.ack_note ? `<div style="color:var(--ink3,#6b7280)">ผู้ตรวจ: ${cmpEsc(rp.ack_note)}</div>` : rp.error ? `<div class="cmp-neg">${cmpEsc(rp.error)}</div>` : '';
   return `<td>${lb ? `<span class="cmp-st ${lb.tone}">${cmpEsc(lb.text)}</span>` : cmpEsc(rp.status || '')}<div>${btn}</div></td>
-    <td class="col-text" style="font-size:13px"><b>${who}</b>${rp.note ? ' — ' + cmpEsc(rp.note) : ''}${reply}</td>`;
+    <td class="hfd-why"><b>${who}</b>${rp.note ? ' — ' + cmpEsc(rp.note) : ''}${reply}</td>`;
 }
 
 function hfdOwnToggle(d, wasOpen) { const o = hfdState.ownOpen || (hfdState.ownOpen = {}); o[d] = !wasOpen; hfdPaint(); }
