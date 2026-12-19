@@ -66,6 +66,7 @@ function sumRows() {
   return rows.concat(sumDepositRows(), sumVisitRows(), sumLegacyFeeRows(rows));
 }
 // (คุณออม 19/12) ค่ามือรวมรายวันจากชีต: 1 แถวต่อวัน · วันไหนมีค่ามือรายเคสในระบบแล้ว ไม่เอายอดชีตมาซ้ำ
+const SUM_FEE_CUTOVER = '2026-12-26';   // (คุณออม 19/12) วันเริ่มส่งค่ามือ/อัพเซลส์ในระบบใหม่
 function sumLegacyFeeRows(billRows) {
   const has = new Set(billRows.filter(r => r.source === 'ค่ามือ' && Number(r.fee) > 0).map(r => String(r.date || '').slice(0, 10)));
   const branch = typeof currentUser !== 'undefined' && currentUser ? (currentUser.branch || '') : '';
@@ -168,8 +169,13 @@ function sumRender() {
   [['sum-n-upsell','อัพเซลส์'],['sum-n-cross','ขายเพิ่ม'],['sum-n-product','ขายสินค้า'],['sum-n-deposit','มัดจำทางแชท'],['sum-n-visit','มาจ่ายเพิ่ม-แชท']].forEach(([id,s]) => put(id, rows.filter(bySource(s)).length.toLocaleString('th-TH')));
   put('sum-n-fee', rows.filter(bySource('ค่ามือ')).length.toLocaleString('th-TH') + ' เคส');
   // (คุณออม 19/12) ค่ามือ-จากชีต: แถวแยก + หมายเหตุแดง — แสดงเมื่อมียอดจากชีตของคนนี้เท่านั้น
-  { const on = (summaryLegacyFee || []).length > 0;
-    document.querySelectorAll('.rd-mw-bk [data-bk="legacy"], #sum-legacy-note').forEach(e => { e.style.display = on ? '' : 'none'; }); }
+  // 26/12 เริ่มส่งค่ามือในระบบใหม่ (เริ่มรอบใหม่): ก่อนวันนั้นซ่อนแถว "ค่ามือ" · ตั้งแต่วันนั้นซ่อนแถว "ค่ามือ-จากชีต"
+  // แต่ช่วงที่เลือกดูมีข้อมูลจากทางไหน แถวของทางนั้นขึ้นเสมอ (ดูย้อนหลังต้องตรงกับฐานข้อมูล)
+  { const after = today >= SUM_FEE_CUTOVER;
+    const hasCase = rows.some(x => x.source === 'ค่ามือ' && Number(x.fee) > 0), hasSheet = rows.some(x => x.kind === 'legacy');
+    const showSheet = hasSheet || (!after && (summaryLegacyFee || []).length > 0);
+    document.querySelectorAll('.rd-mw-bk [data-bk="fee"]').forEach(e => { e.style.display = after || hasCase ? '' : 'none'; });
+    document.querySelectorAll('.rd-mw-bk [data-bk="legacy"], #sum-legacy-note').forEach(e => { e.style.display = showSheet ? '' : 'none'; }); }
   sumFitHero();
   if (!rows.length) {
     el.innerHTML = `<div class="empty-state"><i data-lucide="inbox"></i><h4>ยังไม่มีรายการในตัวกรองนี้</h4><p>ลองเปลี่ยนช่วงเวลา สาขา หรือสถานะ</p></div>`;
@@ -292,7 +298,7 @@ renderHistory = function(container) {
         ${bkRow('ขายสินค้า', 'sum-n-product', '<span id="sum-perf-product">–</span>', 'sum-product', 'sum-product-ok')}
         ${bkRow('มัดจำทางแชท', 'sum-n-deposit', '<span id="sum-perf-deposit">–</span>', 'sum-deposit', 'sum-deposit-ok', 'deposit')}
         ${bkRow('มาจ่ายเพิ่ม-แชท', 'sum-n-visit', '<span id="sum-perf-visit">–</span>', 'sum-visit', 'sum-visit-ok', 'visit')}
-        ${bkRow('ค่ามือ', 'sum-n-fee', '—', 'sum-total-fee', 'sum-bk-fee-ok')}
+        ${bkRow('ค่ามือ', 'sum-n-fee', '—', 'sum-total-fee', 'sum-bk-fee-ok', 'fee')}
         <div class="r" role="row" data-bk="legacy" style="display:none;"><span class="c" role="rowheader">ค่ามือ-จากชีต</span><span class="c" role="cell">– เคส</span><span class="c" role="cell">—</span><span class="c" role="cell"><b id="sum-legacy-fee">–</b></span></div>
         <div class="r tot" role="row"><span class="c" role="rowheader">รวม</span><span class="c" role="cell"></span><span class="c" role="cell" id="sum-perf-total">–</span><span class="c" role="cell"><b id="sum-bk-total">–</b></span></div>
       </div>
