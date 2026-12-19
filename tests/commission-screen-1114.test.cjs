@@ -181,7 +181,7 @@ const BILLS = [
       return m ? m[1].split(',').map(x => x.trim().replace(/'/g, '')) : null;
     };
     assert.deepEqual(roles('history'), ['Frontdesk', 'Audit', 'OnlineSales', 'Admin']);
-    assert.deepEqual(roles('deposit'), ['Frontdesk', 'OnlineSales', 'Admin']);
+    assert.deepEqual(roles('deposit'), []);   // (คุณออม 19/12) ซ่อนเมนูมัดจำทางแชท — ย้ายไปทำที่ ERP
     assert.deepEqual(roles('audit'), ['Audit', 'CommissionAudit', 'StockAudit', 'Admin']);
     assert.deepEqual(roles('settings'), ['Admin', 'Audit', 'CommissionAudit']);
     assert.deepEqual(roles('inventory-out'), ['Frontdesk', 'Audit', 'Admin']);

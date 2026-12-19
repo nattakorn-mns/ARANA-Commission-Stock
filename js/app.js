@@ -241,7 +241,9 @@ async function showApp() {
 const ROUTES = {
   home: { label: 'หน้าแรก', icon: 'home', roles: ['Frontdesk', 'Audit', 'OnlineSales', 'CommissionAudit', 'StockAudit', 'Admin'], render: () => renderHome(getPage()) },
   opd: { label: 'ส่งค่าคอม ค่ามือ (OPD)', icon: 'clipboard-plus', roles: ['Frontdesk', 'Audit', 'OnlineSales', 'Admin'], render: () => renderOPD(getPage()) },
-  deposit: { label: 'มัดจำทางแชท', icon: 'message-circle', roles: ['Frontdesk', 'OnlineSales', 'Admin'], render: () => renderDeposits(getPage()) },
+  // (คุณออม 19/12) ซ่อนเมนูมัดจำทางแชททุกตำแหน่ง — ผู้บริหารให้ทำฟังก์ชันแอดมินใหม่ที่ ERP, BC ที่ปิดมัดจำออนไลน์จะส่งทางเดียวกัน
+  // เปิดกลับ: ใส่ roles เดิม ['Frontdesk', 'OnlineSales', 'Admin']
+  deposit: { label: 'มัดจำทางแชท', icon: 'message-circle', roles: [], render: () => renderDeposits(getPage()) },
   // OnlineSales (แอดมินออนไลน์ + CRM) เปิดได้แล้ว (คุณออม 14/11) — ฐานข้อมูลส่งมาเฉพาะรายการของตัวเอง (arana_my_bills)
   history: { label: 'ผลงานของฉัน', icon: 'history', roles: ['Frontdesk', 'Audit', 'OnlineSales', 'Admin'], render: () => renderHistory(getPage()) },
   // เทียบค่าคอมกับ ERP (คุณออม 14/11, SQL ไฟล์ 33): พนักงานเห็นของตัวเอง · ผู้ตรวจ/บัญชี/ผู้ดูแลระบบเห็นทุกคน (ฐานข้อมูลคัดให้)
