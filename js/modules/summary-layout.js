@@ -217,6 +217,7 @@ function sumRange() {
   if (typeof mineSumStockRender === 'function') mineSumStockRender();
 }
 function sumPeriodPaint() {
+  if (typeof mineConfirmBar === 'function') mineConfirmBar();   // แถบยืนยันส่งสรุป: เฉพาะวันนี้/เมื่อวาน (19/12)
   const custom = summaryLayoutPeriod === 'custom';
   document.querySelectorAll('#sum-period-seg button').forEach(b => b.classList.toggle('on', b.dataset.period === summaryLayoutPeriod));
   const btn = document.getElementById('sum-range-btn'), label = document.getElementById('sum-range-label');

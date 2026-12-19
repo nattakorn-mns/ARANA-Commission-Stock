@@ -344,28 +344,41 @@ function mineView(id, kind) {
 }
 
 // ---------- ยืนยันยอด ส่งสรุปรายวัน (SQL ไฟล์ 27) ----------
+// (คุณออม 19/12) แถบนี้ขึ้นเฉพาะแท็บ "วันนี้" กับ "เมื่อวาน" — ให้ส่งภายในวัน ยืดได้อีก 1 วัน (เลิกดึก/ปิดยอดทางแชทช่วงดึก) · แท็บอื่นซ่อน
+// วันที่ที่ยืนยัน = วันของแท็บที่เปิดอยู่ (null = วันนี้)
+function mineConfirmDay() {
+  const p = typeof summaryLayoutPeriod !== 'undefined' ? summaryLayoutPeriod : 'today';
+  if (p === 'today') return { ok: true, date: null, word: 'วันนี้' };
+  if (p === 'yesterday') return { ok: true, date: sumShiftDay(todayISO(), -1), word: 'เมื่อวาน' };
+  return { ok: false };
+}
+let mineConfirmSeq = 0;
 async function mineConfirmBar() {
   const el = document.getElementById('sum-confirm');
   if (!el) return;
+  const day = mineConfirmDay(), seq = ++mineConfirmSeq;
+  el.style.display = day.ok ? '' : 'none';
+  if (!day.ok) return;
   let st = [];
-  try { st = await DB.myDailyConfirmSupabase(); } catch (e) { if (mineMissing(e) || /my_daily_confirm/.test(e.message || '')) { el.remove(); return; } }
+  try { st = await DB.myDailyConfirmSupabase(day.date); if (seq !== mineConfirmSeq) return; } catch (e) { if (mineMissing(e) || /my_daily_confirm/.test(e.message || '')) { el.remove(); return; } }
   const waiting = st.some(x => x.status === 'รออนุมัติแก้ไข'), sent = st.length > 0, changed = st.some(x => x.changed);
   const time = sent ? new Date(st.map(x => x.at).sort().at(-1)).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Bangkok' }) : '';
   // (คุณออม 18/12) มือถือ: ข้อความสั้น + ปุ่ม อยู่บรรทัดเดียว · จอกว้างใช้ข้อความเต็มเหมือนเดิม (สลับด้วย .cf-long / .cf-short)
   const two = (long, short) => `<span class="cf-long">${long}</span><span class="cf-short">${short}</span>`;
   el.innerHTML = `<div class="sum-confirm-text">${waiting ? two('⏳ ขอแก้ไขสรุปรายวันแล้ว — รอผู้ตรวจอนุมัติ ระบบจะส่งยอดใหม่ให้เอง', '⏳ รอผู้ตรวจอนุมัติแก้ไข')
-      : sent ? (changed ? two(`⚠️ ส่งสรุปไปแล้วเมื่อ ${time} แต่ยอดเปลี่ยน — กดยืนยันอีกครั้งเพื่อส่งฉบับแก้ไข`, '⚠️ ยอดเปลี่ยน กดส่งใหม่') : two(`✓ ยืนยันยอดวันนี้แล้ว (${time})`, `✓ ยืนยันแล้ว ${time}`))
-      : two('เลิกงานแล้ว ตรวจยอดวันนี้ให้ครบ แล้วกดยืนยัน — ระบบส่งสรุปเข้ากลุ่มให้', 'เลิกงาน ตรวจยอดให้ครบ')}</div>
+      : sent ? (changed ? two(`⚠️ ส่งสรุปไปแล้วเมื่อ ${time} แต่ยอดเปลี่ยน — กดยืนยันอีกครั้งเพื่อส่งฉบับแก้ไข`, '⚠️ ยอดเปลี่ยน กดส่งใหม่') : two(`✓ ยืนยันยอด${day.word}แล้ว (${time})`, `✓ ยืนยันแล้ว ${time}`))
+      : (day.date ? two('ยังไม่ได้ส่งสรุปของเมื่อวาน — ตรวจยอดเมื่อวานให้ครบ แล้วกดยืนยัน', 'ยังไม่ส่งของเมื่อวาน') : two('เลิกงานแล้ว ตรวจยอดวันนี้ให้ครบ แล้วกดยืนยัน — ระบบส่งสรุปเข้ากลุ่มให้', 'เลิกงาน ตรวจยอดให้ครบ'))}</div>
     <button class="btn ${sent && !changed ? 'btn-ghost' : 'btn-primary'}" onclick="mineConfirmAsk()"${waiting ? ' disabled' : ''}><i data-lucide="send-horizontal"></i> ${two('ยืนยันยอด ส่งสรุปรายวัน', 'ยืนยันส่งสรุป')}</button>`;
   el.classList.toggle('done', sent && !changed && !waiting);
   lucide.createIcons();
 }
 function mineConfirmAsk() {
-  confirmDialog('ยืนยันยอดค่ามือ/ค่าคอมของวันนี้ แล้วส่งสรุปเข้ากลุ่ม?<br><small>ถ้าแก้รายการทีหลัง กดยืนยันอีกครั้งได้ — ถ้ามีคำขอแก้ไขรออนุมัติ กลุ่มจะเห็นแค่ "ขอแก้ไข" จนกว่าจะอนุมัติ</small>', () => mineConfirmSend());
+  const day = mineConfirmDay(); if (!day.ok) return;
+  confirmDialog('ยืนยันยอดค่ามือ/ค่าคอมของ' + day.word + ' แล้วส่งสรุปเข้ากลุ่ม?<br><small>ถ้าแก้รายการทีหลัง กดยืนยันอีกครั้งได้ — ถ้ามีคำขอแก้ไขรออนุมัติ กลุ่มจะเห็นแค่ "ขอแก้ไข" จนกว่าจะอนุมัติ</small>', () => mineConfirmSend(day.date));
 }
-async function mineConfirmSend() {
+async function mineConfirmSend(date) {
   try {
-    const res = await DB.confirmDailySummarySupabase();
+    const res = await DB.confirmDailySummarySupabase(date);
     const word = { sent: 'ส่งสรุปเข้ากลุ่มแล้ว ✓', resent: 'ส่งสรุปฉบับแก้ไขแล้ว ✓', unchanged: 'ยอดไม่เปลี่ยน — ไม่ได้ส่งซ้ำ', requested: 'ส่ง "ขอแก้ไขสรุปรายวัน" แล้ว — รออนุมัติ', waiting: 'ยังรออนุมัติการแก้ไขอยู่' };
     Toast.show(res.map(r => (res.length > 1 ? r.branch + ': ' : '') + (word[r.result] || r.result)).join(' · '), 'success', 6000);
   } catch (e) { Toast.show((e && e.hint) || ('ส่งไม่สำเร็จ: ' + DB.stockErrorText(e)), 'error', 6000); }
