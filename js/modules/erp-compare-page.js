@@ -195,10 +195,22 @@ function cmpSideText(lines, kind) {
     if (l.paid != null) extra += `<span class="cmp-kv">ยอดรับเงิน <i>${cmpMoney(l.paid)}</i></span>`;
     if (l.base != null) extra += `<span class="cmp-kv">ยอดคิดคอม <i>${cmpMoney(l.base)}</i></span>`;
     if (pct) extra += `<span class="cmp-kv">คิดที่ <i>${pct}</i></span>`;
-    // ยอดคิดคอมสูงกว่าเงินที่ลูกค้าจ่ายจริงของรายการนั้น = น่าจะลืมหักส่วนลด/โปรโมชั่น (ยอดรับเงินฝั่ง ERP = ราคารายการหลังหักส่วนลดในใบเสร็จ)
-    if (l.paid != null && l.base != null && Number(l.base) > Number(l.paid) + 0.01) extra += `<span class="cmp-over">ยอดคิดคอมสูงกว่ายอดรับเงิน ${cmpMoney(Number(l.base) - Number(l.paid))}</span>`;
   }
   return `${extra}<b>${cmpEsc(kind)} ${cmpMoney(amt)}</b>`;
+}
+// (คุณออม 19/12) สรุป "คาดว่าผิดจากอะไร" ไว้ใต้กล่องตัวเลข — กล่องตัวเลขสองฝั่งจะได้บรรทัดเท่ากัน
+// ยอดรับเงินฝั่ง ERP = ราคารายการหลังหักส่วนลดในใบเสร็จ
+function cmpHints(it) {
+  const out = [], c = it.cs.length === 1 ? it.cs[0] : null, e = it.erp.length === 1 ? it.erp[0] : null;
+  if (it.fee_kind !== 'ค่าคอม') return '';
+  const over = (l, who) => { if (l && l.paid != null && l.base != null && Number(l.base) > Number(l.paid) + 0.01) out.push(`${who} คิดคอมจากยอดที่สูงกว่ายอดรับเงิน ${cmpMoney(Number(l.base) - Number(l.paid))} — อาจลืมหักส่วนลด/โปรโมชั่น`); };
+  over(c, cmpIsAll() ? 'พนักงานส่ง:' : 'ที่ฉันส่ง:'); over(e, 'ใน ERP:');
+  if (it.status === 'mismatch' && c && e) {
+    const pc = c.base != null ? cmpPct(c.amount, c.base) : '', pe = e.base != null ? cmpPct(e.amount, e.base) : '';
+    if (pc && pe && pc !== pe) out.push(`% ไม่เท่ากัน (ส่ง ${pc} · ERP ${pe})`);
+    else if (!out.length && c.base != null && e.base != null && Math.abs(Number(c.base) - Number(e.base)) > 0.01) out.push(`ยอดคิดคอมไม่เท่ากัน ต่างกัน ${cmpMoney(Math.abs(Number(c.base) - Number(e.base)))}`);
+  }
+  return out.length ? `<div class="cmp-hint"><b>คาดว่า</b>${out.map(x => `<span>${cmpEsc(x)}</span>`).join('')}</div>` : '';
 }
 // ประเภทการขายของรายการ (อัพเซลส์ / ขายเพิ่ม / มัดจำ / แบ่งจ่าย …) — สองฝั่งระบุไม่ตรงกันให้โชว์ทั้งคู่
 function cmpSaleChip(it) {
@@ -235,6 +247,7 @@ function cmpCard(it, actions) {
     <div class="cmp-rows">${l2}</div>${nameTag}${repNote}
     <div class="cmp-two"><div><small>${me ? 'ที่ฉันส่ง' : 'พนักงานส่ง'}</small>${cmpSideText(it.cs, it.fee_kind)}</div>
       <div class="${it.status === 'mismatch' ? 'diff' : ''}"><small>ใน ERP</small>${cmpSideText(it.erp, it.fee_kind)}</div></div>
+    ${cmpHints(it)}
     ${actions ? cmpActions(it, idx, rep) : ''}
   </div>`;
 }

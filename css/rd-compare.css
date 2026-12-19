@@ -76,3 +76,5 @@
 .cmp-guess { margin-top: 6px; font-size: 12px; color: #92400e; background: #fffbeb; border: 1px dashed #f59e0b; border-radius: 8px; padding: 4px 8px; }
 @media (max-width: 640px) { .cmp-bill .l1 { align-items: flex-start; } .cmp-bill .l1 .nm { white-space: normal; overflow: visible; } .cmp-billno { display: inline-block; } }
 .cmp-two .cmp-over { display: block; font-size: 11.5px; color: #b91c1c; font-weight: 600; margin-top: 2px; }
+.cmp-hint { margin-top: 8px; font-size: 12.5px; color: #b91c1c; background: #fef2f2; border-radius: 8px; padding: 6px 10px; display: grid; gap: 2px; }
+.cmp-hint b { font-size: 11.5px; color: #7f1d1d; }
