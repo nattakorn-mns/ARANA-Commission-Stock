@@ -293,7 +293,7 @@ renderHistory = function(container) {
         <div class="money"><span class="lb">รวมได้</span><b id="sum-grand">–</b><small id="sum-grand-ok">ตรวจแล้ว –</small></div>
       </div>
       <div class="rd-mw-bk" role="table" aria-label="แยกตามประเภท">
-        <div class="r hd" role="row"><span class="c" role="columnheader">ประเภท</span><span class="c" role="columnheader">รายการ</span><span class="c" role="columnheader">ยอดเต็ม</span><span class="c" role="columnheader">ได้เงิน</span></div>
+        <div class="r hd" role="row"><span class="c" role="columnheader">ประเภท</span><span class="c" role="columnheader">รายการ</span><span class="c" role="columnheader">ปิดยอดได้</span><span class="c" role="columnheader">ได้เงิน</span></div>
         ${bkRow('อัพเซลส์', 'sum-n-upsell', '<span id="sum-perf-upsell">–</span>', 'sum-upsell', 'sum-upsell-ok')}
         ${bkRow('ขายเพิ่ม', 'sum-n-cross', '<span id="sum-perf-cross">–</span>', 'sum-cross', 'sum-cross-ok')}
         ${bkRow('ขายสินค้า', 'sum-n-product', '<span id="sum-perf-product">–</span>', 'sum-product', 'sum-product-ok')}
