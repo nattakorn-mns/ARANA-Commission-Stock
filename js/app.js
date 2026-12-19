@@ -122,6 +122,7 @@ function handleErpLoginReturn() {
   // มาจากแอป ARANA Staff แบบทอดเดียว (state ขึ้นต้น staff-) → ไม่มี state ฝั่งนี้ให้เทียบ ฐานข้อมูลยังตรวจรหัส+state คู่กัน (19/12)
   const fromStaff = !!state && state.indexOf('staff-') === 0;
   if (!state || (!fromStaff && (!expected || state !== expected))) {
+    document.documentElement.classList.remove('sso-wait');
     showLoginError('ลิงก์เข้าสู่ระบบหมดอายุหรือไม่ได้เริ่มจากเครื่องนี้ กรุณากด "เข้าสู่ระบบด้วยบัญชี ERP" อีกครั้ง');
     return true;
   }
@@ -141,6 +142,7 @@ function handleErpLoginReturn() {
     } catch (e) {
       showLoginError('เชื่อมต่อระบบไม่ได้ กรุณาลองใหม่');
     } finally {
+      document.documentElement.classList.remove('sso-wait');
       if (btn) { btn.disabled = false; btn.classList.remove('loading'); }
     }
   })();
