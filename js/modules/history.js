@@ -443,8 +443,8 @@ function histOpenBillModal(bill, services, sales, supplies, images) {
       </div>
     </div>
     
-    <div class="modal-footer" style="border-top:1px solid var(--gray-200);">
-      <div style="display:flex;align-items:center;gap:8px;flex:1;">
+    <div class="modal-footer hist-bill-foot" style="border-top:1px solid var(--gray-200);">
+      <div class="hist-bill-total" style="display:flex;align-items:center;gap:8px;flex:1;">
         <span style="font-size:0.85rem;color:var(--gray-600);">รวมที่ได้จากบิลนี้ (เฉพาะที่คุณลง): <strong style="color:var(--burgundy-700);font-size:1.1rem;margin-left:4px;">฿${formatCurrency(totalService+totalCommission)}</strong></span>
       </div>
       ${histEditActions(bill)}
@@ -487,7 +487,7 @@ function histEditActions(bill) {
   const es = historyRemote && bill && bill.editState;
   if (!es || !es.has_own_lines) return '';
   const statusText = s => s || '—';
-  let html = `<span style="font-size:.78rem;color:var(--gray-500);margin-right:6px;">ค่ามือ/ค่าคอม: ${statusText(bill.commissionStatus || bill.status)} · รายการเบิก: ${statusText(bill.stockStatus)}</span>`;
+  let html = `<span class="hist-bill-status" style="font-size:.78rem;color:var(--gray-500);margin-right:6px;">สถานะตรวจ — ค่ามือ/ค่าคอม: ${statusText(bill.commissionStatus || bill.status)} · รายการเบิก: ${statusText(bill.stockStatus)}</span>`;
   // ข้อ 29: แก้ได้ทุกเมื่อ (ใส่เหตุผลตอนบันทึก) ยกเว้นการแก้ไขครั้งก่อนยังรอคุณออมอนุมัติ
   if (es.request_status === 'รออนุมัติ') html += '<span class="badge badge-pending" style="margin-right:6px;">แก้ไขแล้ว รอคุณออมอนุมัติ</span>';
   else {

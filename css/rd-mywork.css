@@ -169,3 +169,12 @@
   .rd-mw .rd-mw-desk { display: none; }
   .rd-mw .rd-mw-cards { display: block; }
 }
+
+/* (คุณออม 19/12) หน้าต่างดูบิล จอแคบ: ยอดรวม 1 บรรทัด · สถานะตรวจ 1 บรรทัด · ปุ่มอยู่แถวล่าง ไม่เบียดกันจนตัดคำ */
+@media (max-width: 640px) {
+  .hist-bill-foot { flex-wrap: wrap; gap: 6px 8px; }
+  .hist-bill-foot .hist-bill-total, .hist-bill-foot .hist-bill-status { flex: 1 1 100%; margin-right: 0 !important; }
+  .hist-bill-foot .hist-bill-total span { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; width: 100%; }
+  .hist-bill-foot .badge { flex: 1 1 100%; margin-right: 0 !important; }
+  .hist-bill-foot .btn { flex: 1 1 0; justify-content: center; }
+}
