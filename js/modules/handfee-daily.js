@@ -136,22 +136,27 @@ function hfdPaint() {
 //    โทนสีฟ้า (ค่าคอมโทนชมพู) ให้จำแยกกันได้จากสี · วันที่ไม่มีค่ามือทั้งสองฝั่งไม่แสดง
 function hfdPaintOwn(rows, pull) {
   const days = rows.filter(r => r.status !== 'ok' || Math.abs(r.erp) >= HFD_TOL || Math.abs(r.sent || 0) >= HFD_TOL);
-  const n = (s) => days.filter(r => r.status === s).length;
-  const view = hfdState.ownView || (n('diff') ? 'diff' : n('nosend') ? 'nosend' : 'ok');
+  // กล่องเหมือนแท็บค่าคอม: ตรงกัน / ยอดไม่ตรง (มีทั้งสองฝั่งแต่ยอดต่าง) / มีฝั่งเดียว (ERP มีแต่ยังไม่ส่ง หรือส่งแล้วแต่ ERP ยังไม่ลง)
+  const kindOf = (r) => r.status === 'ok' ? 'ok' : (r.status === 'nosend' || Math.abs(r.erp) < HFD_TOL) ? 'one' : 'diff';
+  const n = (s) => days.filter(r => kindOf(r) === s).length;
+  const view = hfdState.ownView || (n('diff') ? 'diff' : n('one') ? 'one' : 'ok');
   const box = (k, cls, num, label) => `<button class="${cls} ${view === k ? 'on' : ''}" onclick="hfdState.ownView='${k}';hfdPaint()"><b>${num}</b><small>${label}</small></button>`;
-  const list = days.filter(r => r.status === view).sort((a, b) => String(b.date).localeCompare(String(a.date)));
-  const title = view === 'ok' ? 'ตรงกัน' : view === 'diff' ? 'ยอดไม่ตรง' : 'ERP มีค่ามือ แต่ฉันยังไม่ส่ง';
+  const list = days.filter(r => kindOf(r) === view).sort((a, b) => String(b.date).localeCompare(String(a.date)));
+  const title = view === 'ok' ? 'ตรงกัน' : view === 'diff' ? 'ยอดไม่ตรง' : 'มีฝั่งเดียว';
+  const badge = (r) => kindOf(r) === 'ok' ? '<span class="cmp-st ok">ตรง</span>' : kindOf(r) === 'diff' ? `<span class="cmp-st bad">ต่าง ${cmpMoney(Math.abs(r.diff))}</span>`
+    : r.status === 'nosend' ? '<span class="cmp-st wait">ฉันยังไม่ส่ง</span>' : '<span class="cmp-st wait">ERP ยังไม่ลง</span>';
   const openD = hfdState.ownOpen || (hfdState.ownOpen = {});
   const line = (r) => {
     const d = String(r.date).slice(0, 10), open = view !== 'ok' ? openD[d] !== false : !!openD[d];   // วันที่มีปัญหากางไว้ให้เลย
     const amt = r.sent != null ? r.sent : r.erp;
     const head = `<button type="button" class="cmp-day ${open ? 'open' : ''}" onclick="hfdOwnToggle('${d}', ${open})">
-      <span class="d">${open ? '▾' : '▸'} ${cmpDateBE(d)}</span><span class="a">${cmpMoney(amt)}</span>${hfdStatus(r).replace('พนักงานไม่ได้ส่ง', 'ฉันยังไม่ส่ง')}</button>`;
+      <span class="d">${open ? '▾' : '▸'} ${cmpDateBE(d)}</span><span class="a">${cmpMoney(amt)}</span>${badge(r)}</button>`;
     if (!open) return head;
     const src = r.sent == null ? '' : `<span class="cmp-kv">ที่มา <i>${cmpEsc(r.source)}</i></span>`;
     const cnt = r.erp_n ? `<span class="cmp-kv">จำนวน <i>${r.erp_n} รายการ · ${r.erp_customers || 0} ลูกค้า</i></span>` : '';
     const hints = [];
-    if (r.status === 'diff') hints.push(`ยอดรวมทั้งวันต่างกัน ${cmpMoney(Math.abs(r.diff))} (${r.diff > 0 ? 'ERP มากกว่าที่ส่ง' : 'ที่ส่งมากกว่า ERP'})`);
+    if (kindOf(r) === 'one' && r.status !== 'nosend') hints.push('มียอดที่ส่ง แต่ใน ERP ยังไม่มีค่ามือของวันนี้');
+    if (kindOf(r) === 'diff') hints.push(`ยอดรวมทั้งวันต่างกัน ${cmpMoney(Math.abs(r.diff))} (${r.diff > 0 ? 'ERP มากกว่าที่ส่ง' : 'ที่ส่งมากกว่า ERP'})`);
     if (r.status === 'nosend') hints.push('ใน ERP มีค่ามือของวันนี้ แต่ยังไม่มียอดที่ส่ง');
     if (r.note) hints.push(r.note);
     if (r.erp_branch && r.erp_branch !== r.branch) hints.push('ERP ลงที่สาขา ' + r.erp_branch);
@@ -163,7 +168,7 @@ function hfdPaintOwn(rows, pull) {
   };
   return `<div class="hfd-own">
     <div style="font-size:12.5px;color:var(--ink3,#6b7280);">ดึงจาก ERP ล่าสุด: ${cmpEsc(pull)}</div>
-    <div class="cmp-sum3">${box('ok', 'a', n('ok'), 'ตรงกัน (วัน)')}${box('diff', 'b', n('diff'), 'ยอดไม่ตรง')}${box('nosend', 'c', n('nosend'), 'ฉันยังไม่ส่ง')}</div>
+    <div class="cmp-sum3">${box('ok', 'a', n('ok'), 'ตรงกัน')}${box('diff', 'b', n('diff'), 'ยอดไม่ตรง')}${box('one', 'c', n('one'), 'มีฝั่งเดียว')}</div>
     <div class="cmp-sec">${title} (${list.length})</div>
     ${list.length ? '<div class="cmp-days">' + list.map(line).join('') + '</div>' : `<div class="glass-card cmp-off">${days.length ? 'ไม่มีวันในกล่องนี้' : 'ยังไม่มีข้อมูลค่ามือในรอบนี้'}</div>`}
   </div>`;
