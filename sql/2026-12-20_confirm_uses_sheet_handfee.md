@@ -14,3 +14,8 @@
 - ใหม่ `arana_cs_private.sync_erp_report_status()` — อ่าน `public.cs_commission_reports` (join `cs_ref = erp_compare_reports.id`, kind erp_wrong) แล้วอัปเดต status/erp_status/erp_note เฉพาะแถวที่เปลี่ยน
 - `arana_cs.erp_compare_data` — เรียกฟังก์ชันข้างบนทันทีหลัง require_role (ทุกครั้งที่เปิดหน้าเทียบ ทั้งแท็บค่าคอมและค่ามือ)
 ย้อนกลับ: ลบบรรทัด `perform arana_cs_private.sync_erp_report_status();` ออกจาก erp_compare_data
+
+# 20/12/2569 (รอบ 3) — ยอดอัพเซลส์ = "ยอดที่ได้" (คุณออม "แก้ฐานข้อมูลได้")
+- `arana_cs_private.staff_daily_rows2` — แถวขาย: ถ้า sale_type = 'upsell' ใช้ `coalesce(nullif(commission_base,0), amount_paid)` แทน `amount_paid` · ขายเพิ่ม/ขายสินค้าเหมือนเดิม
+  มีผลกับ: ยอดยืนยันส่งสรุป (daily_totals / confirm_daily_summary), ข้อความสรุปรายวัน (notify_build_staff_daily / addendum), day_end_unconfirmed
+ย้อนกลับ: เปลี่ยนกลับเป็น `select s.created_by, s.sale_type, s.amount_paid, s.created_at`
