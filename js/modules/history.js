@@ -220,9 +220,9 @@ function histRender() {
             <th rowspan="2" style="text-align:left;">จัดการ</th>
           </tr>
           <tr>
-            <th style="text-align:right; border-left:1px solid var(--gray-200); font-size:0.75rem; background:var(--white);">ยอดเต็ม</th>
+            <th style="text-align:right; border-left:1px solid var(--gray-200); font-size:0.75rem; background:var(--white);">ปิดยอดได้</th>
             <th style="text-align:right; font-size:0.75rem; background:var(--white);">ที่ได้จริง</th>
-            <th style="text-align:right; border-left:1px solid var(--gray-200); font-size:0.75rem; background:var(--white);">ยอดเต็ม</th>
+            <th style="text-align:right; border-left:1px solid var(--gray-200); font-size:0.75rem; background:var(--white);">ปิดยอดได้</th>
             <th style="text-align:right; font-size:0.75rem; background:var(--white);">ที่ได้จริง</th>
           </tr>
         </thead>

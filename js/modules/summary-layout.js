@@ -105,7 +105,7 @@ function sumCard(x, act) {
   if (isFee) calc = 'ค่ามือ ' + (x.fee ? sumFmt(x.fee) : '—');
   else if (isDeposit) { amount = 'ยอดมัดจำ ' + sumFmt(x.base); calc = `ค่าคอม${pct} = ${sumFmt(x.earned)}`; }
   else if (x.source === 'อัพเซลส์') { amount = 'ยอดที่ได้ ' + sumFmt(x.full) + (x.paid && x.paid !== x.full ? ' · ลูกค้าจ่าย ' + sumFmt(x.paid) : ''); calc = `ค่าคอม${pct} = ${sumFmt(x.earned)}`; }
-  else { amount = 'ยอดเต็ม ' + sumFmt(x.full) + (x.base !== x.full ? ' · ฐานคิดค่าคอม ' + sumFmt(x.base) : ''); calc = `ค่าคอม${pct} = ${sumFmt(x.earned)}`; }
+  else { amount = 'ปิดยอดได้ ' + sumFmt(x.full) + (x.base !== x.full ? ' · ฐานคิดค่าคอม ' + sumFmt(x.base) : ''); calc = `ค่าคอม${pct} = ${sumFmt(x.earned)}`; }
   if (x.warn) amount += sumWarnHtml(x.warn);
   return `<div class="rd-mw-bill">
     <div class="l1"><strong>${sumEsc(x.customer)}</strong><span class="got">${isFee && !x.fee ? '—' : 'ได้ ' + sumFmt(got)}</span></div>
