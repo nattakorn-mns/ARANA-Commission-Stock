@@ -195,6 +195,8 @@ function cmpSideText(lines, kind) {
     if (l.paid != null) extra += `<span class="cmp-kv">ยอดรับเงิน <i>${cmpMoney(l.paid)}</i></span>`;
     if (l.base != null) extra += `<span class="cmp-kv">ยอดคิดคอม <i>${cmpMoney(l.base)}</i></span>`;
     if (pct) extra += `<span class="cmp-kv">คิดที่ <i>${pct}</i></span>`;
+    // ยอดคิดคอมสูงกว่าเงินที่ลูกค้าจ่ายจริงของรายการนั้น = น่าจะลืมหักส่วนลด/โปรโมชั่น (ยอดรับเงินฝั่ง ERP = ราคารายการหลังหักส่วนลดในใบเสร็จ)
+    if (l.paid != null && l.base != null && Number(l.base) > Number(l.paid) + 0.01) extra += `<span class="cmp-over">ยอดคิดคอมสูงกว่ายอดรับเงิน ${cmpMoney(Number(l.base) - Number(l.paid))}</span>`;
   }
   return `${extra}<b>${cmpEsc(kind)} ${cmpMoney(amt)}</b>`;
 }
