@@ -9,3 +9,8 @@
 
 ย้อนกลับ: daily_totals เดิม fee = coalesce(r.fee,0) ไม่มี join legacy · confirm เดิม loop มีแค่ `where exists (staff_daily_rows2 ...)`
 หมายเหตุ: ช่องทาง tg_daily_summary ไม่มีห้องผูก + cron cs_notify_dispatch ปิด → กดยืนยันไม่มีข้อความเข้ากลุ่ม
+
+# 20/12/2569 (รอบ 2) — สถานะเรื่องแจ้งแก้ไหลกลับทันที (คุณออม "ทำได้เลย")
+- ใหม่ `arana_cs_private.sync_erp_report_status()` — อ่าน `public.cs_commission_reports` (join `cs_ref = erp_compare_reports.id`, kind erp_wrong) แล้วอัปเดต status/erp_status/erp_note เฉพาะแถวที่เปลี่ยน
+- `arana_cs.erp_compare_data` — เรียกฟังก์ชันข้างบนทันทีหลัง require_role (ทุกครั้งที่เปิดหน้าเทียบ ทั้งแท็บค่าคอมและค่ามือ)
+ย้อนกลับ: ลบบรรทัด `perform arana_cs_private.sync_erp_report_status();` ออกจาก erp_compare_data

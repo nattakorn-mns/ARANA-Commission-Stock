@@ -712,3 +712,6 @@ tr.mine-row-miss td { background: #fff1f2; }
 .sum-confirm.done { border-color: #16a34a; background: #f0fdf4; }
 .sum-confirm-text { font-weight: 600; }
 .summary-preview.show-stock .sum-confirm { display: none; }
+/* (คุณออม 20/12) ชื่อระบบเป็นภาษาไทย 'ตรวจค่ามือ/ค่าคอม' — ตัวอักษรไทยห่างมากแล้วสระลอย จึงลดระยะห่างตัวอักษร */
+.logo-clinic { letter-spacing: 0.04em !important; font-size: 0.95rem; }
+.sidebar-logo-clinic { letter-spacing: 0.02em !important; font-size: 0.72rem !important; white-space: nowrap; }
