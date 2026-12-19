@@ -341,6 +341,8 @@ function mShellBack() { navigate(defaultRoute()); }
 // แท็บอื่นของแถบล่างอยู่ในแอป ARANA Staff → พากลับไปเปิดหน้านั้น (ตัวทดลองในเครื่อง: แจ้งเฉย ๆ ไม่ออกจากหน้านี้)
 function mShellGoStaff(tab) {
   const names = { home: 'หน้าแรก', hr: 'ฝ่ายบุคคล', money: 'เงินของฉัน', noti: 'แจ้งเตือน' };
+  // (คุณออม 20/12) เปิดอยู่ในกรอบของแอป ARANA Staff (ไม่โชว์ที่อยู่เว็บของหน้านี้) → บอกแอปแม่ให้ปิดกรอบแล้วไปหน้านั้น · ส่งแค่ชื่อหน้า ไม่มีข้อมูลอื่น
+  if (window.self !== window.top) { window.parent.postMessage({ type: 'arana-cs-open', tab: String(tab || 'home') }, '*'); return; }
   if (location.hostname === 'localhost') { Toast.show('จะพากลับไปแอป ARANA Staff หน้า "' + (names[tab] || tab) + '"', 'info'); return; }
   location.href = STAFF_APP_URL + '?open=' + encodeURIComponent(tab);
 }
