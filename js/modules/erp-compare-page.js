@@ -144,13 +144,9 @@ function cmpPaint() {
   if (typeof lucide !== 'undefined') lucide.createIcons();
 }
 
-// (คุณออม 19/12) กล่อง "ยอดไม่ตรง" / "มีฝั่งเดียว" เลือกดูทีละกล่องหรือทั้งสองกล่องก็ได้ — กล่องที่เลือกอยู่พื้นส้มอ่อน
+// (คุณออม 20/12) กล่องสรุป 3 กล่อง เลือกดูได้ทีละกล่อง — กล่องที่เลือกอยู่พื้นส้มอ่อน
 function cmpPickBox(k) {
-  const other = k === 'mis' ? 'one' : 'mis';
-  if (cmpState.view === 'match' || !cmpState.pick) { cmpState.pick = { mis: k === 'mis', one: k === 'one' }; }
-  else if (cmpState.pick[k] && cmpState.pick[other]) cmpState.pick[k] = false;      // เปิดอยู่ 2 กล่อง กดซ้ำ = ปิดกล่องนั้น
-  else if (cmpState.pick[k]) cmpState.pick[other] = true;                            // เหลือกล่องเดียว กดซ้ำ = กลับมาดูทั้ง 2
-  else cmpState.pick[k] = true;                                                      // กดอีกกล่อง = เพิ่มเข้ามา
+  cmpState.pick = { mis: k === 'mis', one: k === 'one' };
   cmpState.view = 'problem';
   cmpPaint();
 }
@@ -181,7 +177,8 @@ function cmpMiniToggle(idx) { const it = (cmpState.items || [])[idx]; if (!it) r
 function cmpPaintOwn(items) {
   const c = ErpCompare.counts(items);
   const one = c.cs_only + c.erp_only;
-  const pk = cmpState.pick || { mis: true, one: true };
+  // ยังไม่ได้เลือก: เปิดกล่องยอดไม่ตรงก่อน ถ้าไม่มีค่อยเปิดกล่องมีฝั่งเดียว
+  const pk = cmpState.pick || (c.mismatch || !one ? { mis: true, one: false } : { mis: false, one: true });
   const showMis = cmpState.view !== 'match' && pk.mis, showOne = cmpState.view !== 'match' && pk.one;
   const sum3 = `<div class="cmp-sum3">
     <button class="a ${cmpState.view === 'match' ? 'on' : ''}" onclick="cmpState.view='match';cmpPaint()"><b>${c.match}</b><small>ตรงกัน</small></button>
@@ -294,8 +291,9 @@ function cmpActions(it, idx, rep) {
     return `<div class="cmp-btn2"><button class="btn btn-primary" onclick="cmpOpenReport(${idx},'erp_wrong')"><span class="cf-long">แจ้งหน้าร้านให้ลง</span><span class="cf-short">แจ้งให้ลง ERP</span></button>
       <button class="btn btn-ghost" onclick="cmpOpenReport(${idx},'me_wrong')"><span class="cf-long">ฉันส่งผิดเอง แจ้งผู้ตรวจ</span><span class="cf-short">ฉันส่งผิดเอง</span></button></div>`;
   }
-  return `<div class="cmp-btn2"><button class="btn btn-ghost" onclick="cmpSendMore(${idx})"><span class="cf-long">ส่งรายการนี้เพิ่ม</span><span class="cf-short">ส่งเพิ่ม</span></button>
-    <button class="btn btn-primary" onclick="cmpOpenReport(${idx},'erp_wrong')"><span class="cf-long">ERP ลงผิด แจ้งหน้าร้าน</span><span class="cf-short">แจ้ง ERP ผิด</span></button></div>`;
+  // (คุณออม 20/12) ตำแหน่งปุ่มเหมือนกันทุกการ์ด: ซ้าย = เรื่องฝั่ง ERP (แจ้งหน้าร้าน) · ขวา = เรื่องฝั่งฉัน (ส่งผิดเอง / ส่งเพิ่ม)
+  return `<div class="cmp-btn2"><button class="btn btn-primary" onclick="cmpOpenReport(${idx},'erp_wrong')"><span class="cf-long">ERP ลงผิด แจ้งหน้าร้าน</span><span class="cf-short">แจ้ง ERP ผิด</span></button>
+    <button class="btn btn-ghost" onclick="cmpSendMore(${idx})"><span class="cf-long">ส่งรายการนี้เพิ่ม</span><span class="cf-short">ส่งเพิ่ม</span></button></div>`;
 }
 
 // ── ผู้ตรวจ (s-pc3) ──

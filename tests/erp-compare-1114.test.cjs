@@ -152,7 +152,14 @@ const run = (csLines, erpRows, from = '2026-10-26', to = '2026-11-25', reports =
   await check('หน้าเว็บ พนักงาน: 3 ช่องสรุป + ปุ่ม 2 ทางเท่ากัน · แจ้ง "ERP ผิด" ส่ง payload ครบ', async () => {
     const p = page(sample('own')); await p.render();
     const h = p.el('cmp-body').innerHTML;
-    assert.match(h, /ยอดไม่ตรง/); assert.match(h, /ERP ผิด แจ้งหน้าร้านแก้/); assert.match(h, /ฉันส่งผิดเอง แจ้งผู้ตรวจ/); assert.match(h, /แจ้งหน้าร้านให้ลง/);
+    assert.match(h, /ยอดไม่ตรง/); assert.match(h, /ERP ผิด แจ้งหน้าร้านแก้/); assert.match(h, /ฉันส่งผิดเอง แจ้งผู้ตรวจ/);
+    // (คุณออม 20/12) ดูได้ทีละกล่อง — กดกล่อง "มีฝั่งเดียว" แล้วจึงเห็นปุ่มของกลุ่มนั้น · ปุ่มฝั่ง ERP อยู่ซ้ายเสมอ
+    assert.doesNotMatch(h, /แจ้งหน้าร้านให้ลง/);
+    vm.runInContext("cmpPickBox('one')", p.ctx);
+    const h1 = p.el('cmp-body').innerHTML;
+    assert.match(h1, /แจ้งหน้าร้านให้ลง/); assert.doesNotMatch(h1, /ERP ผิด แจ้งหน้าร้านแก้/);
+    assert.doesNotMatch(h1, /cmp-btn2"><button class="btn btn-ghost"/);
+    vm.runInContext("cmpPickBox('mis')", p.ctx);
     const idx = vm.runInContext("cmpState.items.findIndex(i => i.status === 'mismatch')", p.ctx);
     vm.runInContext(`cmpOpenReport(${idx}, 'erp_wrong')`, p.ctx);
     assert.equal(p.modals.length, 1);
