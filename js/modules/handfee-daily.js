@@ -53,7 +53,7 @@ function renderHandfeeDaily(container) {
         <span id="hfd-branch-box"></span>
         <button class="btn btn-ghost cmp-reload" onclick="hfdLoad()" title="โหลดใหม่" aria-label="โหลดใหม่"><i data-lucide="refresh-cw"></i><span class="cf-long"> โหลดใหม่</span></button>
       </div>
-      <div class="cmp-note"><span class="cf-long">เทียบค่ามือรวมทั้งวันที่พนักงานส่ง กับค่ามือรวมทั้งวันใน ERP · ยอดใน ERP คือยอดที่ใช้จ่ายเงินเดือน · หน้านี้ดูอย่างเดียว</span><span class="cf-short">ค่ามือรวมรายวัน เทียบกับ ERP · ดูอย่างเดียว</span></div>
+      <div class="cmp-note"><span class="cf-long">เทียบค่ามือรวมทั้งวันที่พนักงานส่ง กับค่ามือรวมทั้งวันใน ERP · ยอดใน ERP คือยอดที่ใช้จ่ายเงินเดือน ตรวจให้ครบก่อนปิดรอบวันที่ 25</span><span class="cf-short">ค่ามือรวมทั้งวัน · ยอด ERP = ยอดจ่ายเงินเดือน</span></div>
       <div id="hfd-body"><div class="glass-card cmp-off">กำลังโหลด…</div></div>
     </div>`;
   if (typeof lucide !== 'undefined') lucide.createIcons();
@@ -92,6 +92,16 @@ async function hfdLoad() {
   }
   hfdState.own = data.scope === 'own';   // พนักงาน: ฐานข้อมูลส่งมาเฉพาะของตัวเอง (คุณออม 18/12)
   hfdState.rows = (data.rows || []).map(hfdJudge);
+  // (คุณออม 20/12) มุมพนักงาน: ค่ามือไม่ตรงแจ้งแก้ได้เหมือนค่าคอม — ดึงเรื่องที่แจ้งไว้แล้วมาแสดงสถานะบนการ์ด
+  // ใช้ชุดเดียวกับแท็บค่าคอมถ้าโหลดรอบเดียวกันไว้แล้ว (ไม่ดึงซ้ำ) · หน้าผู้ตรวจเห็นเรื่องที่พนักงานแจ้งด้วย
+  hfdState.reports = [];
+  try {
+    const same = !hfdState.reportsDirty && typeof cmpState !== 'undefined' && cmpState.data && cmpState.period && cmpState.period.from === hfdState.period.from && !pv;
+    const cd = same ? cmpState.data : await DB.erpCompareDataSupabase(hfdState.period.from, hfdState.period.to);
+    if (seq !== hfdState.seq) return;
+    hfdState.reportsDirty = false;
+    hfdState.reports = ((cd && cd.reports) || []).filter(r => r.fee_kind === 'ค่ามือ' && r.status !== 'ยกเลิก');
+  } catch (e) { hfdState.reports = []; }
   hfdPaint();
 }
 
@@ -160,10 +170,27 @@ function hfdPaintOwn(rows, pull) {
     if (r.status === 'nosend') hints.push('ใน ERP มีค่ามือของวันนี้ แต่ยังไม่มียอดที่ส่ง');
     if (r.note) hints.push(r.note);
     if (r.erp_branch && r.erp_branch !== r.branch) hints.push('ERP ลงที่สาขา ' + r.erp_branch);
-    return head + `<div class="cmp-bill">
+    const rp = hfdFindReport(r), lb = rp ? ErpCompare.reportLabel(rp) : null;
+    const rpNote = rp && (rp.erp_note || rp.ack_note || rp.error) ? `<div class="l2">${cmpEsc(rp.erp_note ? 'หน้าร้าน: ' + rp.erp_note : rp.ack_note ? 'ผู้ตรวจ: ' + rp.ack_note : rp.error)}</div>` : '';
+    const idx = hfdState.rows.indexOf(r);
+    // ปุ่ม: ซ้าย = เรื่องฝั่ง ERP · ขวา = เรื่องฝั่งฉัน (ตำแหน่งเดียวกับแท็บค่าคอม)
+    let btns = '';
+    if (kindOf(r) !== 'ok') {
+      if (rp) {
+        const b = [];
+        if (rp.status === 'ส่งไม่สำเร็จ') b.push(`<button class="btn btn-primary" onclick="hfdOpenReport(${idx},'erp_wrong')">ส่งอีกครั้ง</button>`);
+        if (['กำลังส่ง', 'ส่งแล้ว', 'ส่งไม่สำเร็จ'].includes(rp.status)) b.push(`<button class="btn btn-ghost" onclick="hfdCancel('${rp.id}')">ยกเลิกเรื่องนี้</button>`);
+        btns = b.length ? `<div class="cmp-btn1">${b.join('')}</div>` : '';
+      } else if (r.user_id) {
+        btns = `<div class="cmp-btn2"><button class="btn btn-primary" onclick="hfdOpenReport(${idx},'erp_wrong')">${Math.abs(r.erp) < HFD_TOL ? 'แจ้งให้ลง ERP' : 'แจ้ง ERP ผิด'}</button>
+          <button class="btn btn-ghost" onclick="hfdOpenReport(${idx},'me_wrong')">ฉันส่งผิดเอง</button></div>`;
+      }
+    }
+    return head + `<div class="cmp-bill">${lb ? `<div class="l1"><span class="nm"></span><span class="cmp-st ${lb.tone}">${cmpEsc(lb.text)}</span></div>` : ''}${rpNote}
       <div class="cmp-two"><div><small>ที่ฉันส่ง</small>${src}${r.sent == null ? '<b class="none">— ไม่มี —</b>' : `<b>ค่ามือ ${cmpMoney(r.sent)}</b>`}</div>
         <div class="${r.status !== 'ok' ? 'diff' : ''}"><small>ใน ERP</small>${cnt}${Math.abs(r.erp) < HFD_TOL ? '<b class="none">— ไม่มี —</b>' : `<b>ค่ามือ ${cmpMoney(r.erp)}</b>`}</div></div>
       ${hints.length ? `<div class="cmp-hint"><b>${r.status === 'ok' ? 'หมายเหตุ' : 'คาดว่า'}</b>${hints.map(x => `<span>${cmpEsc(x)}</span>`).join('')}</div>` : ''}
+      ${btns}
     </div>`;
   };
   return `<div class="hfd-own">
@@ -173,6 +200,75 @@ function hfdPaintOwn(rows, pull) {
     ${list.length ? '<div class="cmp-days">' + list.map(line).join('') + '</div>' : `<div class="glass-card cmp-off">${days.length ? 'ไม่มีวันในกล่องนี้' : 'ยังไม่มีข้อมูลค่ามือในรอบนี้'}</div>`}
   </div>`;
 }
+// ── แจ้งแก้ค่ามือรวมรายวัน (ใช้เส้นทางเดียวกับค่าคอม: ERP ผิด → เมนู "ค่าคอมที่พนักงานแจ้งว่าไม่ตรง" ใน ERP · ฉันส่งผิด → ผู้ตรวจ) ──
+function hfdKey(r) { return 'hand-day:' + String(r.date).slice(0, 10); }
+function hfdFindReport(r) { return (hfdState.reports || []).find(x => x.match_key === hfdKey(r) && (!r.user_id || x.staff_user_id === r.user_id)) || null; }
+function hfdReportPayload(r, note) {
+  const d = String(r.date).slice(0, 10);
+  return {
+    staff_user_id: r.user_id, match_key: hfdKey(r), fee_kind: 'ค่ามือ', line_date: d, branch: r.branch, hn: '',
+    customer_name: 'ค่ามือรวมทั้งวัน', program: 'ค่ามือรวมทั้งวัน ' + cmpDateBE(d),
+    cs_amount: r.sent == null ? null : r.sent, erp_amount: Math.abs(r.erp) < HFD_TOL ? null : r.erp,
+    cs_ids: [], erp_ids: [], erp_sc_id: null, bill_id: null, deposit_id: null, note: note || '',
+    cs_detail: r.sent == null ? {} : { program: 'ค่ามือรวมทั้งวัน', amount: r.sent, date: d, source: r.source },
+    erp_detail: Math.abs(r.erp) < HFD_TOL ? {} : { program: 'ค่ามือรวมทั้งวัน', amount: r.erp, date: d, lines: r.erp_n || null, customers: r.erp_customers || null },
+  };
+}
+function hfdOpenReport(idx, kind) {
+  const r = hfdState.rows[idx];
+  if (!r) return;
+  const erpWrong = kind === 'erp_wrong', noErp = Math.abs(r.erp) < HFD_TOL;
+  const title = erpWrong ? (noErp ? 'แจ้งหน้าร้านให้ลงค่ามือใน ERP' : 'ค่ามือใน ERP ผิด แจ้งหน้าร้านแก้') : 'ฉันส่งค่ามือผิดเอง แจ้งผู้ตรวจ';
+  const hint = erpWrong ? 'ส่งไปที่เมนู "ค่าคอมที่พนักงานแจ้งว่าไม่ตรง" ใน ERP ให้หน้าร้านตรวจค่ามือของวันนี้ · ยกเลิกได้จนกว่าหน้าร้านจะจัดการ'
+    : 'ผู้ตรวจจะเห็นเรื่องนี้ และเป็นคนแก้ยอดค่ามือรวมของวันนี้ให้';
+  openModal(`<div class="modal"><div class="modal-header"><h3 class="modal-title">${cmpEsc(title)}</h3></div>
+    <div class="modal-body">
+      <p style="font-size:13.5px;margin:0 0 8px;">${cmpDateBE(r.date)} · ค่ามือรวมทั้งวัน — ที่ส่ง ${r.sent == null ? '—' : cmpMoney(r.sent)} / ใน ERP ${cmpMoney(r.erp)}</p>
+      <div class="cmp-note" style="color:inherit;">${cmpEsc(hint)}</div>
+      <label class="form-label" style="margin-top:10px;">${erpWrong ? 'ผิดที่เคสไหน / ควรเป็นเท่าไร' : 'ส่งผิดตรงไหน'} <span class="required">*</span></label>
+      <textarea id="hfd-note" class="form-textarea" rows="3" placeholder="${erpWrong ? 'เช่น เคสคุณ ก. ทำ Pico ยังไม่มีค่ามือ 30 บาท' : 'เช่น ยอดรวมจริงต้องเป็น 90 ลืมนับ 1 เคส'}"></textarea>
+    </div>
+    <div class="modal-footer"><button class="btn btn-ghost" onclick="closeModalDirect()">ยกเลิก</button>
+      <button class="btn btn-primary" id="hfd-send" onclick="hfdSendReport(${idx},'${erpWrong ? 'erp_wrong' : 'me_wrong'}')">ส่งเรื่อง</button></div></div>`);
+}
+async function hfdSendReport(idx, kind) {
+  const r = hfdState.rows[idx];
+  const note = ((document.getElementById('hfd-note') || {}).value || '').trim();
+  if (!r) return;
+  // ค่ามือเป็นยอดรวมทั้งวัน คนรับเรื่องต้องรู้ว่าเคสไหน — บังคับใส่รายละเอียดทั้งสองแบบ
+  if (!note) { Toast.show(kind === 'erp_wrong' ? 'กรุณาบอกว่าผิดที่เคสไหน' : 'กรุณาบอกว่าส่งผิดตรงไหน', 'error'); return; }
+  const btn = document.getElementById('hfd-send'); if (btn) btn.disabled = true;
+  try {
+    const payload = hfdReportPayload(r, note);
+    if (kind === 'erp_wrong') { await DB.erpCompareReportSupabase(payload); Toast.show('ส่งให้หน้าร้านแล้ว', 'success'); }
+    else { payload.edit_request_ok = null; await DB.erpCompareMeWrongSupabase(payload); Toast.show('แจ้งผู้ตรวจแล้ว', 'success'); }
+  } catch (e) { Toast.show((e && e.hint) || (e && e.message) || 'ส่งไม่สำเร็จ', 'error', 6000); }
+  closeModalDirect();
+  hfdState.reportsDirty = true; hfdLoad();
+}
+async function hfdCancel(reportId) {
+  if (!confirm('ยกเลิกเรื่องนี้? (ถ้าหน้าร้าน/ผู้ตรวจจัดการไปแล้วจะยกเลิกไม่ได้)')) return;
+  try { await DB.erpCompareCancelSupabase(reportId); Toast.show('ยกเลิกเรื่องแล้ว', 'success'); }
+  catch (e) { Toast.show((e && e.hint) || (e && e.message) || 'ยกเลิกไม่สำเร็จ', 'error', 6000); }
+  hfdState.reportsDirty = true; hfdLoad();
+}
+// ผู้ตรวจ: รับเรื่อง "พนักงานส่งค่ามือผิดเอง"
+async function hfdAck(reportId, undo) {
+  let note = null;
+  if (!undo) { note = prompt('บันทึกถึงพนักงาน (ถ้ามี)', ''); if (note === null) return; }
+  try { await DB.erpCompareAckSupabase(reportId, note, undo); Toast.show(undo ? 'ยกเลิกการรับเรื่องแล้ว' : 'รับเรื่องแล้ว', 'success'); }
+  catch (e) { Toast.show((e && e.hint) || (e && e.message) || 'บันทึกไม่สำเร็จ', 'error', 6000); }
+  hfdState.reportsDirty = true; hfdLoad();
+}
+function hfdAuditReportCell(r) {
+  const rp = hfdFindReport(r); if (!rp) return '';
+  const lb = ErpCompare.reportLabel(rp);
+  const note = rp.note ? `<div style="font-size:12.5px">พนักงานแจ้ง: ${cmpEsc(rp.note)}</div>` : '';
+  const btn = rp.kind === 'me_wrong' && rp.status === 'ส่งแล้ว' ? `<button class="btn btn-primary btn-sm" onclick="event.stopPropagation();hfdAck('${rp.id}',false)">รับเรื่อง</button>`
+    : rp.kind === 'me_wrong' && rp.status === 'ผู้ตรวจรับเรื่อง' ? `<button class="btn btn-ghost btn-sm" onclick="event.stopPropagation();hfdAck('${rp.id}',true)">ยกเลิกการรับเรื่อง</button>` : '';
+  return `<div style="margin-top:4px">${lb ? `<span class="cmp-st ${lb.tone}">${cmpEsc(lb.text)}</span>` : ''}${note}${btn}</div>`;
+}
+
 function hfdOwnToggle(d, wasOpen) { const o = hfdState.ownOpen || (hfdState.ownOpen = {}); o[d] = !wasOpen; hfdPaint(); }
 
 function hfdStatus(r) {
@@ -197,7 +293,7 @@ function hfdPersonRows(p, i) {
       <td class="n">${r.sent == null ? '<span style="color:var(--ink3,#6b7280)">ไม่ได้ส่ง</span>' : cmpMoney(r.sent)}</td>
       <td class="n">${cmpMoney(r.erp)}</td>
       <td class="n ${r.status !== 'ok' ? 'cmp-neg' : ''}">${r.status === 'ok' ? '-' : cmpSigned(r.diff)}</td>
-      <td>${hfdStatus(r)}</td><td style="font-size:12.5px;color:var(--ink3,#6b7280)">${cmpEsc(notes)}</td></tr>`;
+      <td>${hfdStatus(r)}</td><td style="font-size:12.5px;color:var(--ink3,#6b7280)">${cmpEsc(notes)}${hfdAuditReportCell(r)}</td></tr>`;
   }).join('');
   return head + days;
 }
