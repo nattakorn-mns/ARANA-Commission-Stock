@@ -144,21 +144,36 @@ function cmpPaint() {
   if (typeof lucide !== 'undefined') lucide.createIcons();
 }
 
+// (คุณออม 19/12) กล่อง "ยอดไม่ตรง" / "มีฝั่งเดียว" เลือกดูทีละกล่องหรือทั้งสองกล่องก็ได้ — กล่องที่เลือกอยู่พื้นส้มอ่อน
+function cmpPickBox(k) {
+  const other = k === 'mis' ? 'one' : 'mis';
+  if (cmpState.view === 'match' || !cmpState.pick) { cmpState.pick = { mis: k === 'mis', one: k === 'one' }; }
+  else if (cmpState.pick[k] && cmpState.pick[other]) cmpState.pick[k] = false;      // เปิดอยู่ 2 กล่อง กดซ้ำ = ปิดกล่องนั้น
+  else if (cmpState.pick[k]) cmpState.pick[other] = true;                            // เหลือกล่องเดียว กดซ้ำ = กลับมาดูทั้ง 2
+  else cmpState.pick[k] = true;                                                      // กดอีกกล่อง = เพิ่มเข้ามา
+  cmpState.view = 'problem';
+  cmpPaint();
+}
+
 // ── พนักงาน (s-cmp) ──
 function cmpPaintOwn(items) {
   const c = ErpCompare.counts(items);
   const one = c.cs_only + c.erp_only;
+  const pk = cmpState.pick || { mis: true, one: true };
+  const showMis = cmpState.view !== 'match' && pk.mis, showOne = cmpState.view !== 'match' && pk.one;
   const sum3 = `<div class="cmp-sum3">
     <button class="a ${cmpState.view === 'match' ? 'on' : ''}" onclick="cmpState.view='match';cmpPaint()"><b>${c.match}</b><small>ตรงกัน</small></button>
-    <button class="b ${cmpState.view === 'problem' ? 'on' : ''}" onclick="cmpState.view='problem';cmpPaint()"><b>${c.mismatch}</b><small>ยอดไม่ตรง</small></button>
-    <button class="c ${cmpState.view === 'problem' ? 'on' : ''}" onclick="cmpState.view='problem';cmpPaint()"><b>${one}</b><small>มีฝั่งเดียว</small></button></div>`;
+    <button class="b ${showMis ? 'on' : ''}" onclick="cmpPickBox('mis')"><b>${c.mismatch}</b><small>ยอดไม่ตรง</small></button>
+    <button class="c ${showOne ? 'on' : ''}" onclick="cmpPickBox('one')"><b>${one}</b><small>มีฝั่งเดียว</small></button></div>`;
   if (cmpState.view === 'match') {
     const m = items.filter(it => it.status === 'match');
     return sum3 + `<div class="cmp-sec">ตรงกัน (${m.length})</div>` + (m.length ? cmpCards(m, false) : '<div class="glass-card cmp-off">ยังไม่มีรายการที่ตรงกันในรอบนี้</div>');
   }
-  const mis = items.filter(it => it.status === 'mismatch');
-  const ones = items.filter(it => it.status === 'cs_only' || it.status === 'erp_only');
-  if (!mis.length && !ones.length) return sum3 + '<div class="glass-card cmp-off"><h4>ตรงกันทั้งหมด</h4><p>รอบนี้ยอดที่ส่งตรงกับ ERP ทุกรายการ</p></div>';
+  const misAll = items.filter(it => it.status === 'mismatch');
+  const onesAll = items.filter(it => it.status === 'cs_only' || it.status === 'erp_only');
+  if (!misAll.length && !onesAll.length) return sum3 + '<div class="glass-card cmp-off"><h4>ตรงกันทั้งหมด</h4><p>รอบนี้ยอดที่ส่งตรงกับ ERP ทุกรายการ</p></div>';
+  const mis = showMis ? misAll : [], ones = showOne ? onesAll : [];
+  if (!mis.length && !ones.length) return sum3 + '<div class="glass-card cmp-off">ไม่มีรายการในกล่องที่เลือก</div>';
   return sum3 +
     (mis.length ? `<div class="cmp-sec">ยอดไม่ตรง (${mis.length})</div>` + cmpCards(mis, true) : '') +
     (ones.length ? `<div class="cmp-sec">มีฝั่งเดียว (${ones.length})</div>` + cmpCards(ones, true) : '');
