@@ -97,7 +97,7 @@ const run = (csLines, erpRows, from = '2026-10-26', to = '2026-11-25', reports =
     assert.equal(res.items.length, 1); assert.equal(res.items[0].staffKey, 'n:คนนอก'); assert.equal(res.items[0].staff_user_id, null);
   });
   await check('เฉพาะรายการในรอบ (ข้อมูลเผื่อ ±1 วันใช้จับคู่เท่านั้น)', () => {
-    const res = run([cs({ date: '2026-11-26' }), cs({ date: '2026-11-25', amount: 10 })], [erp([hand(10)], { service_date: '2026-11-26' })]);
+    const res = run([cs({ date: '2026-11-28' }), cs({ date: '2026-11-25', amount: 10 })], [erp([hand(10)], { service_date: '2026-11-26' })]);
     assert.equal(res.items.length, 1); assert.equal(res.items[0].status, 'match'); assert.equal(res.items[0].date, '2026-11-25');
   });
   await check('เรื่องที่แจ้งไปแล้วผูกกับรายการด้วยเลขบรรทัด · ป้ายสถานะ + ค้างอยู่ที่ใคร (สรุปรายคน)', () => {
