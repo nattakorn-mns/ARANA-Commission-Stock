@@ -179,11 +179,31 @@ function cmpPaintOwn(items) {
     (ones.length ? `<div class="cmp-sec">มีฝั่งเดียว (${ones.length})</div>` + cmpCards(ones, true) : '');
 }
 
+// (คุณออม 19/12) แต่ละฝั่งโชว์: ยอดรับเงินจริงของรายการ · ยอดที่ใช้คิดคอม · % · ค่าคอม — เห็นทันทีว่าผิดที่ยอดหรือที่ %
+function cmpPct(amount, base) {
+  const a = Number(amount || 0), b = Number(base || 0);
+  if (!(b > 0)) return '';
+  const p = Math.round(a / b * 1000) / 10;
+  return (p % 1 === 0 ? String(p) : p.toFixed(1)) + '%';
+}
 function cmpSideText(lines, kind) {
   if (!lines.length) return '<b class="none">— ไม่มี —</b>';
   const amt = lines.reduce((s, l) => s + Number(l.amount || 0), 0);
-  const base = lines.length === 1 && lines[0].base != null && kind === 'ค่าคอม' ? `<br><span>ยอดตั้งต้น ${cmpMoney(lines[0].base)}</span>` : '';
-  return `<b>${cmpEsc(kind)} ${cmpMoney(amt)}</b>${base}`;
+  let extra = '';
+  if (lines.length === 1 && kind === 'ค่าคอม') {
+    const l = lines[0], pct = l.base != null ? cmpPct(l.amount, l.base) : '';
+    if (l.paid != null) extra += `<span class="cmp-kv">ยอดรับเงิน <i>${cmpMoney(l.paid)}</i></span>`;
+    if (l.base != null) extra += `<span class="cmp-kv">ยอดคิดคอม <i>${cmpMoney(l.base)}</i></span>`;
+    if (pct) extra += `<span class="cmp-kv">คิดที่ <i>${pct}</i></span>`;
+  }
+  return `${extra}<b>${cmpEsc(kind)} ${cmpMoney(amt)}</b>`;
+}
+// ประเภทการขายของรายการ (อัพเซลส์ / ขายเพิ่ม / มัดจำ / แบ่งจ่าย …) — สองฝั่งระบุไม่ตรงกันให้โชว์ทั้งคู่
+function cmpSaleChip(it) {
+  const c = (it.cs[0] || {}).sale_text || '', e = (it.erp[0] || {}).sale_text || '';
+  if (c && e && ErpCompare.saleKind(c) !== ErpCompare.saleKind(e)) return `<em class="cmp-kind warn">ส่ง: ${cmpEsc(c)} · ERP: ${cmpEsc(e)}</em>`;
+  const one = e || c;
+  return one ? `<em class="cmp-kind">${cmpEsc(one)}</em>` : '';
 }
 
 function cmpCard(it, actions) {
@@ -198,13 +218,19 @@ function cmpCard(it, actions) {
   const me = !cmpIsAll();
   // (คุณออม 18/12) รายละเอียดแยก 3 บรรทัด: รายการ / เลขบิล / คนคีย์ ERP (+พนักงาน ในมุมผู้ตรวจ)
   const row = (k, v) => v ? `<div class="cmp-row"><small>${k}</small><span>${cmpEsc(v)}</span></div>` : '';
+  const c0 = it.cs[0] || {};
+  const erpName = it.nameMatch && e0.customer_name && ErpCompare.normName(e0.customer_name) !== ErpCompare.normName(c0.customer_name) ? e0.customer_name : '';
+  const csProg = c0.program && e0.program && ErpCompare.normProg(c0.program) !== ErpCompare.normProg(e0.program) ? e0.program : '';
+  const nameTag = it.nameMatch ? `<div class="cmp-guess">จับคู่จากชื่อใกล้เคียง${it.nameMatch === 'program+amount' ? ' (ชื่อลูกค้าไม่ตรง แต่รายการและยอดตรงกัน)' : ''} — เลข HN ไม่ตรงกัน${it.dayShift ? ` · ERP ลงห่าง ${Math.abs(it.dayShift)} วัน` : ''}</div>` : '';
   const who = [e0.keyed_by_name || '', cmpIsAll() ? 'พนักงาน: ' + cmpUserLabel(it.staff_user_id, e0.staff_name) : ''].filter(Boolean).join(' · ');
-  const l2 = row(it.fee_kind, it.program || '-') + row('บิล', e0.bill_ref) + row('คีย์ ERP', e0.keyed_by_name ? who : '') + (!e0.keyed_by_name && cmpIsAll() ? row('พนักงาน', cmpUserLabel(it.staff_user_id, e0.staff_name)) : '');
+  const l2 = `<div class="cmp-row"><small>${cmpEsc(it.fee_kind)}</small><span>${cmpSaleChip(it)} ${cmpEsc(it.program || '-')}</span></div>`
+    + row('ชื่อใน ERP', erpName) + row('รายการใน ERP', csProg)
+    + row('คีย์ ERP', e0.keyed_by_name ? who : '') + (!e0.keyed_by_name && cmpIsAll() ? row('พนักงาน', cmpUserLabel(it.staff_user_id, e0.staff_name)) : '');
   const repNote = rep && (rep.erp_note || rep.ack_note || rep.error)
     ? `<div class="l2">${cmpEsc(rep.erp_note ? 'หน้าร้าน: ' + rep.erp_note : rep.ack_note ? 'ผู้ตรวจ: ' + rep.ack_note : rep.error)}</div>` : '';
   return `<div class="cmp-bill">
-    <div class="l1"><span class="nm"><i>${cmpDateBE(it.date)}</i> ${cmpEsc(it.customer_name || it.hn || '-')}</span>${st}</div>
-    <div class="cmp-rows">${l2}</div>${repNote}
+    <div class="l1"><span class="nm"><i>${cmpDateBE(it.date)}</i> ${cmpEsc(it.customer_name || it.hn || '-')}${e0.bill_ref ? ` <u class="cmp-billno">${cmpEsc(e0.bill_ref)}</u>` : ''}</span>${st}</div>
+    <div class="cmp-rows">${l2}</div>${nameTag}${repNote}
     <div class="cmp-two"><div><small>${me ? 'ที่ฉันส่ง' : 'พนักงานส่ง'}</small>${cmpSideText(it.cs, it.fee_kind)}</div>
       <div class="${it.status === 'mismatch' ? 'diff' : ''}"><small>ใน ERP</small>${cmpSideText(it.erp, it.fee_kind)}</div></div>
     ${actions ? cmpActions(it, idx, rep) : ''}

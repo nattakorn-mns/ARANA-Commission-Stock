@@ -28,6 +28,34 @@
   }
   const normProg = (s) => normName(s).toLowerCase().replace(/^มัดจำ\s*:\s*/, '').replace(/[\s\-_.,*()]+/g, '');
 
+  // ── (คุณออม 19/12) ชื่อลูกค้าใกล้เคียง: ตัดคำนำหน้า/ช่องว่าง/ตัวพิมพ์ แล้ววัดว่าตัวอักษรต่างกันกี่ตัว ──
+  const NAME_SIM_MIN = 0.75;  // เหมือนกัน 75% ขึ้นไป = น่าจะคนเดียวกัน
+  const NAME_DAY_WINDOW = 1;  // จับคู่ด้วยชื่อ: วันเดียวกัน หรือห่างไม่เกิน 1 วัน (กติกา: ส่งภายในวัน อนุโลมเช้าวันถัดไป)
+  const NAME_PREFIX = new RegExp('^(นางสาว|น[.]ส[.]|นาง|นาย|คุณ|ด[.]ญ[.]|ด[.]ช[.]|เด็กหญิง|เด็กชาย|miss|mrs[.]?|mr[.]?|ms[.]?)[ ]*', 'i');
+  const normCust = (s) => normName(s).replace(NAME_PREFIX, '').replace(/ /g, '').toLowerCase();
+  function editDistance(a, b) {
+    const prev = []; for (let j = 0; j <= b.length; j++) prev[j] = j;
+    for (let i = 1; i <= a.length; i++) {
+      let last = prev[0]; prev[0] = i;
+      for (let j = 1; j <= b.length; j++) { const keep = prev[j]; prev[j] = Math.min(prev[j] + 1, prev[j - 1] + 1, last + (a[i - 1] === b[j - 1] ? 0 : 1)); last = keep; }
+    }
+    return prev[b.length];
+  }
+  function nameSim(a, b) {
+    const x = normCust(a), y = normCust(b);
+    if (!x || !y) return 0;
+    return 1 - editDistance(x, y) / Math.max(x.length, y.length);
+  }
+  // ประเภทการขาย → คำเดียวกันทั้งสองฝั่ง (ฝั่งนี้: upsell/crosssell/product · ERP: อัพเพิ่ม/ขายเพิ่ม/ขายสินค้า/แบ่งจ่าย…/มัดจำ)
+  const CS_SALE_TEXT = { upsell: 'อัพเซลส์', crosssell: 'ขายเพิ่ม', product: 'ขายสินค้า' };
+  function saleKind(s) {
+    const v = String(s || '');
+    if (v === 'upsell' || /อัพ/.test(v)) return 'upsell';
+    if (v === 'crosssell' || /ขายเพิ่ม/.test(v)) return 'crosssell';
+    if (v === 'product' || /สินค้า/.test(v)) return 'product';
+    return v ? 'other' : '';
+  }
+
   // ── วันที่ (YYYY-MM-DD ล้วน ไม่ขึ้นกับเขตเวลาเครื่อง) ──
   const iso = (d) => String(d || '').slice(0, 10);
   function toDays(d) { const [y, m, dd] = iso(d).split('-').map(Number); return Date.UTC(y, m - 1, dd) / 86400000; }
@@ -113,6 +141,7 @@
       staffKey: l.staff_user_id ? 'u:' + l.staff_user_id : 'u:?', staff_user_id: l.staff_user_id || null,
       fee_kind: l.fee_kind, amount: r2(l.amount), program: l.program || '', base: l.base == null ? null : num(l.base),
       paid: l.paid == null ? null : num(l.paid), sale_type: l.sale_type || null, deposit_no: l.deposit_no || null,
+      sale_text: l.src === 'deposit' ? 'มัดจำ' : (CS_SALE_TEXT[l.sale_type] || ''),
     }));
   }
 
@@ -136,6 +165,8 @@
           receipt_id: row.receipt_id || null, deposit_id: row.deposit_id || null, queue_entry_id: row.queue_entry_id || null,
           bill_ref: row.receipt_no || (row.deposit_no ? 'มัดจำ ' + row.deposit_no : '') || row.queue_ref || '',
           keyed_by_name: row.keyed_by_name || '',
+          paid: row.base_amount == null ? null : num(row.base_amount),
+          sale_text: cm.source === 'deposit' ? 'มัดจำ' : (cm.upsell_type || ''),
         };
         if (Math.abs(sp.hand) > TOL / 2) out.push({ ...base, id: `erp:${row.id}:${idx}:hand`, fee_kind: 'ค่ามือ', amount: r2(sp.hand) });
         if (Math.abs(sp.comm) > TOL / 2) out.push({ ...base, id: `erp:${row.id}:${idx}:comm`, fee_kind: 'ค่าคอม', amount: r2(sp.comm) });
@@ -219,6 +250,40 @@
     pairAcross(true, 'match');
     pairAcross(false, 'mismatch');
 
+    // (คุณออม 19/12) รอบเก็บตก: เลข HN ไม่ตรง/ไม่มี แต่น่าจะเป็นลูกค้าคนเดียวกัน — ยึดชื่อลูกค้า + ชื่อรายการเป็นหลัก
+    // ต้องพนักงาน/สาขา/ประเภทเงินเดียวกัน และวันเดียวกันหรือห่างไม่เกิน 1 วัน · คู่ที่ได้ติดป้าย nameMatch ให้คนตรวจเห็น
+    const staffKeyOf = (l) => [l.branch, l.staffKey, l.fee_kind].join('|');
+    const pairByName = (pred, why) => {
+      const order = leftCs.slice().sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+      order.forEach((c) => {
+        let best = -1, bestScore = Infinity;
+        leftErp.forEach((e, j) => {
+          if (staffKeyOf(e) !== staffKeyOf(c)) return;
+          const dd = Math.abs(toDays(e.date) - toDays(c.date));
+          if (dd > NAME_DAY_WINDOW) return;
+          const sim = nameSim(c.customer_name, e.customer_name);
+          if (!pred(c, e, sim)) return;
+          const kindOk = saleKind(c.sale_text || c.sale_type) && saleKind(c.sale_text || c.sale_type) === saleKind(e.sale_text);
+          const score = dd * 100 + (1 - sim) * 10 + (kindOk ? 0 : 1) + Math.min(Math.abs(num(e.amount) - num(c.amount)), 999) / 1000;
+          if (score < bestScore) { bestScore = score; best = j; }
+        });
+        if (best >= 0) {
+          const e = leftErp[best];
+          items.push(makeItem(same(e.amount, c.amount) ? 'match' : 'mismatch', [c], [e], {
+            dayShift: toDays(e.date) - toDays(c.date), nameMatch: why, nameSim: Math.round(nameSim(c.customer_name, e.customer_name) * 100),
+            hn: e.hn || c.hn,
+          }));
+          leftErp.splice(best, 1);
+          leftCs.splice(leftCs.indexOf(c), 1);
+        }
+      });
+    };
+    const simOk = (s) => s >= NAME_SIM_MIN;
+    pairByName((c, e, s) => simOk(s) && progMatch(c.program, e.program), 'name+program');           // ชื่อ + รายการ (ยอดต่างได้)
+    pairByName((c, e, s) => simOk(s) && same(c.amount, e.amount), 'name+amount');                    // ชื่อ + ยอดเท่ากัน (พิมพ์ชื่อรายการต่างกัน)
+    pairByName((c, e, s) => !simOk(s) && progMatch(c.program, e.program) && same(c.amount, e.amount), 'program+amount'); // ชื่อใช้ไม่ได้ แต่รายการ + ยอดตรง
+    pairByName((c, e, s) => simOk(s), 'name');                                                        // เหลือแต่ชื่อ (รายการ+ยอดต่าง) → ให้คนดู
+
     leftCs.forEach((l) => items.push(makeItem('cs_only', [l], [])));
     leftErp.forEach((l) => items.push(makeItem('erp_only', [], [l])));
 
@@ -290,7 +355,7 @@
     return { items, counts: counts(items), summary: summarize(items, data && data.reports) };
   }
 
-  const api = { TOL, DAY_WINDOW, START_PERIOD_END, normName, normHn, normBranch, normProg, payrollPeriod, periodLabel, periodOptions, addDays,
+  const api = { TOL, DAY_WINDOW, START_PERIOD_END, normName, normHn, normBranch, normProg, normCust, nameSim, saleKind, NAME_SIM_MIN, NAME_DAY_WINDOW, payrollPeriod, periodLabel, periodOptions, addDays,
     splitStaffFee, makeStaffResolver, explodeCs, explodeErp, compare, findReport, reportLabel, summarize, counts, run };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.ErpCompare = api;
