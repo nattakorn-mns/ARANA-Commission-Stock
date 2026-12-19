@@ -99,3 +99,6 @@
 .hfd-own .cmp-two > div { background: #e0f2fe; }
 .hfd-own .cmp-two > div.diff { background: #fee2e2; }
 .hfd-own .cmp-sec { color: #0e7490; }
+/* (คุณออม 20/12) บรรทัดยอดเงินของสองฝั่งอยู่ระดับเดียวกันเสมอ แม้ฝั่งหนึ่งมีบรรทัดรายละเอียดน้อยกว่า */
+.cmp-two > div { display: flex; flex-direction: column; }
+.cmp-two > div > b { margin-top: auto; padding-top: 3px; }
