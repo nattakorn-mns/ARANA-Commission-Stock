@@ -13,7 +13,7 @@
   'use strict';
 
   const TOL = 0.01;       // ต่างไม่เกิน 1 สตางค์ = ตรง
-  const DAY_WINDOW = 3;   // จับคู่ข้ามวันได้ ±3 วัน
+  const DAY_WINDOW = 1;   // จับคู่ข้ามวันได้ ±1 วัน (คุณออม 19/12: ส่งภายในวัน อนุโลมเช้าวันถัดไป — เดิม ±3)
   const START_PERIOD_END = '2026-11-25'; // ตุลาคมเทียบไม่ได้ (ERP นำเข้าเงินเดือนจากไฟล์) เริ่มรอบ 26 ต.ค.–25 พ.ย.
 
   const num = (v) => { const n = Number(v); return Number.isFinite(n) ? n : 0; };

@@ -77,13 +77,13 @@ const run = (csLines, erpRows, from = '2026-10-26', to = '2026-11-25', reports =
       [erp([{ name: 'ฝน ใจดี', emp_code: 'EMP1', amount: 99, commission_amount: 40, hand_fee_amount: 59, source: 'receipt' }])]);
     assert.deepEqual(res.counts, { match: 2, mismatch: 0, cs_only: 0, erp_only: 0 });
   });
-  await check('ERP ลงห่างกันไม่เกิน 3 วัน = ตรงกัน (บอกจำนวนวัน) · เกิน 3 วัน = มีฝั่งเดียวทั้งคู่', () => {
-    let res = run([cs({ date: '2026-11-10' })], [erp([hand(100)], { service_date: '2026-11-12' })]);
-    assert.equal(res.counts.match, 1); assert.equal(res.items[0].dayShift, 2);
-    res = run([cs({ date: '2026-11-08' })], [erp([hand(100)], { service_date: '2026-11-12' })]);
+  await check('ERP ลงห่างกันไม่เกิน 1 วัน = ตรงกัน (บอกจำนวนวัน) · เกิน 1 วัน = มีฝั่งเดียวทั้งคู่', () => {
+    let res = run([cs({ date: '2026-11-10' })], [erp([hand(100)], { service_date: '2026-11-11' })]);
+    assert.equal(res.counts.match, 1); assert.equal(res.items[0].dayShift, 1);
+    res = run([cs({ date: '2026-11-10' })], [erp([hand(100)], { service_date: '2026-11-12' })]);
     assert.equal(res.counts.cs_only, 1); assert.equal(res.counts.erp_only, 1);
   });
-  await check('ต่างวัน (≤3) และยอดต่าง = ยอดไม่ตรง (คนเดิม ลูกค้าเดิม ประเภทเดิม)', () => {
+  await check('ต่างวัน (≤1) และยอดต่าง = ยอดไม่ตรง (คนเดิม ลูกค้าเดิม ประเภทเดิม)', () => {
     const res = run([cs({ date: '2026-11-10', amount: 100 })], [erp([hand(80)], { service_date: '2026-11-11' })]);
     assert.equal(res.counts.mismatch, 1); assert.equal(res.items[0].diff, -20);
   });
@@ -96,8 +96,8 @@ const run = (csLines, erpRows, from = '2026-10-26', to = '2026-11-25', reports =
     const res = run([], [erp([hand(100)], { voided: true }), erp([hand(70, { name: 'คนนอก', emp_code: null })])]);
     assert.equal(res.items.length, 1); assert.equal(res.items[0].staffKey, 'n:คนนอก'); assert.equal(res.items[0].staff_user_id, null);
   });
-  await check('เฉพาะรายการในรอบ (ข้อมูลเผื่อ ±3 วันใช้จับคู่เท่านั้น)', () => {
-    const res = run([cs({ date: '2026-11-26' }), cs({ date: '2026-11-25', amount: 10 })], [erp([hand(10)], { service_date: '2026-11-27' })]);
+  await check('เฉพาะรายการในรอบ (ข้อมูลเผื่อ ±1 วันใช้จับคู่เท่านั้น)', () => {
+    const res = run([cs({ date: '2026-11-26' }), cs({ date: '2026-11-25', amount: 10 })], [erp([hand(10)], { service_date: '2026-11-26' })]);
     assert.equal(res.items.length, 1); assert.equal(res.items[0].status, 'match'); assert.equal(res.items[0].date, '2026-11-25');
   });
   await check('เรื่องที่แจ้งไปแล้วผูกกับรายการด้วยเลขบรรทัด · ป้ายสถานะ + ค้างอยู่ที่ใคร (สรุปรายคน)', () => {
