@@ -155,6 +155,28 @@ function cmpPickBox(k) {
   cmpPaint();
 }
 
+// (คุณออม 19/12) กล่อง "ตรงกัน" แสดงแบบย่อ: แถววันที่ → กดวันที่เห็นรายการบรรทัดเดียว → กดบรรทัดค่อยกางรายละเอียด
+function cmpMatchList(list) {
+  const openD = cmpState.mDate || (cmpState.mDate = {}), openI = cmpState.mItem || (cmpState.mItem = {});
+  const days = Array.from(new Set(list.map(it => String(it.date || '').slice(0, 10)))).sort().reverse();
+  return '<div class="cmp-days">' + days.map(d => {
+    const rows = list.filter(it => String(it.date || '').slice(0, 10) === d);
+    const total = rows.reduce((s, it) => s + Number(it.erpAmount || 0), 0);
+    const head = `<button type="button" class="cmp-day ${openD[d] ? 'open' : ''}" onclick="cmpDayToggle('${d}')">
+      <span class="d">${openD[d] ? '▾' : '▸'} ${cmpDateBE(d)}</span><span class="n">${rows.length} รายการ</span><span class="a">${cmpMoney(total)}</span></button>`;
+    if (!openD[d]) return head;
+    return head + rows.map(it => {
+      const idx = cmpState.items.indexOf(it), e0 = it.erp[0] || {};
+      const line = `<button type="button" class="cmp-mini ${openI[it.key] ? 'open' : ''}" onclick="cmpMiniToggle(${idx})">
+        <span class="nm">${openI[it.key] ? '▾' : '▸'} ${cmpEsc(it.customer_name || it.hn || '-')}${e0.bill_ref ? ` <u class="cmp-billno">${cmpEsc(e0.bill_ref)}</u>` : ''}</span>
+        <span class="a">${cmpMoney(it.erpAmount)}</span></button>`;
+      return line + (openI[it.key] ? cmpCard(it, false) : '');
+    }).join('');
+  }).join('') + '</div>';
+}
+function cmpDayToggle(d) { const o = cmpState.mDate || (cmpState.mDate = {}); o[d] = !o[d]; cmpPaint(); }
+function cmpMiniToggle(idx) { const it = (cmpState.items || [])[idx]; if (!it) return; const o = cmpState.mItem || (cmpState.mItem = {}); o[it.key] = !o[it.key]; cmpPaint(); }
+
 // ── พนักงาน (s-cmp) ──
 function cmpPaintOwn(items) {
   const c = ErpCompare.counts(items);
@@ -167,7 +189,7 @@ function cmpPaintOwn(items) {
     <button class="c ${showOne ? 'on' : ''}" onclick="cmpPickBox('one')"><b>${one}</b><small>มีฝั่งเดียว</small></button></div>`;
   if (cmpState.view === 'match') {
     const m = items.filter(it => it.status === 'match');
-    return sum3 + `<div class="cmp-sec">ตรงกัน (${m.length})</div>` + (m.length ? cmpCards(m, false) : '<div class="glass-card cmp-off">ยังไม่มีรายการที่ตรงกันในรอบนี้</div>');
+    return sum3 + `<div class="cmp-sec">ตรงกัน (${m.length})</div>` + (m.length ? cmpMatchList(m) : '<div class="glass-card cmp-off">ยังไม่มีรายการที่ตรงกันในรอบนี้</div>');
   }
   const misAll = items.filter(it => it.status === 'mismatch');
   const onesAll = items.filter(it => it.status === 'cs_only' || it.status === 'erp_only');

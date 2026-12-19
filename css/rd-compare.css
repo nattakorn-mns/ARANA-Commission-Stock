@@ -78,3 +78,14 @@
 .cmp-two .cmp-over { display: block; font-size: 11.5px; color: #b91c1c; font-weight: 600; margin-top: 2px; }
 .cmp-hint { margin-top: 8px; font-size: 12.5px; color: #b91c1c; background: #fef2f2; border-radius: 8px; padding: 6px 10px; display: grid; gap: 2px; }
 .cmp-hint b { font-size: 11.5px; color: #7f1d1d; }
+/* (คุณออม 19/12) กล่องตรงกันแบบย่อ */
+.cmp-days { display: grid; gap: 4px; }
+.cmp-day, .cmp-mini { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; font: inherit; cursor: pointer; border: 1px solid var(--line); background: var(--surface); border-radius: 10px; padding: 10px 12px; min-height: 44px; color: inherit; }
+.cmp-day .d { font-weight: 600; flex: 1 1 auto; font-variant-numeric: tabular-nums; }
+.cmp-day .n { font-size: 12.5px; color: var(--ink3, #6b7280); white-space: nowrap; }
+.cmp-day .a, .cmp-mini .a { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; min-width: 64px; text-align: right; }
+.cmp-day.open { background: #fdf2f6; }
+.cmp-mini { margin-left: 12px; width: calc(100% - 12px); padding: 8px 12px; font-size: 13.5px; border-style: dashed; }
+.cmp-mini .nm { flex: 1 1 auto; min-width: 0; }
+.cmp-mini.open { border-style: solid; background: #fffaf5; }
+.cmp-days > .cmp-bill { margin-left: 12px; }
