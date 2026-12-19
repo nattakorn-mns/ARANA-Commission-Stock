@@ -487,7 +487,7 @@ function histEditActions(bill) {
   const es = historyRemote && bill && bill.editState;
   if (!es || !es.has_own_lines) return '';
   const statusText = s => s || '—';
-  let html = `<span class="hist-bill-status" style="font-size:.78rem;color:var(--gray-500);margin-right:6px;">สถานะตรวจ — ค่ามือ/ค่าคอม: ${statusText(bill.commissionStatus || bill.status)} · รายการเบิก: ${statusText(bill.stockStatus)}</span>`;
+  let html = `<span class="hist-bill-status" style="font-size:.78rem;color:var(--gray-500);margin-right:6px;">สถานะตรวจ ค่ามือ/ค่าคอม: ${statusText(bill.commissionStatus || bill.status)}</span>`;   // (คุณออม 19/12) รายการเบิกยังไม่โชว์ รอทำส่วนเบิกสต๊อก
   // ข้อ 29: แก้ได้ทุกเมื่อ (ใส่เหตุผลตอนบันทึก) ยกเว้นการแก้ไขครั้งก่อนยังรอคุณออมอนุมัติ
   if (es.request_status === 'รออนุมัติ') html += '<span class="badge badge-pending" style="margin-right:6px;">แก้ไขแล้ว รอคุณออมอนุมัติ</span>';
   else {
