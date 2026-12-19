@@ -60,7 +60,7 @@ function sumRows() {
       const pct = x.commissionPct != null && x.commissionPct !== '' ? Number(x.commissionPct) : (base ? Math.round(earned / base * 10000) / 100 : null);
       // (คุณออม 14/11) ยอดที่ได้ที่พนักงานยืนยันไม่ตรงสูตร → ป้ายแดง "ไม่ตรงสูตร: ระบบคิด ฿X" (ยอด/ค่าคอมที่แสดง ยังเป็นยอดที่ยืนยัน)
       const warn = typeof CommissionCheck !== 'undefined' ? CommissionCheck.auditText(x) : '';
-      rows.push({ es:b.editState, id:b.id, date:b.date, branch:b.branch, customer:b.customerName, program:x.newProgram || programs.join(', ') || '-', source:x.type === 'upsell' ? 'อัพเซลส์' : x.type === 'crosssell' ? 'ขายเพิ่ม' : 'ขายสินค้า', fee:0, pct, base, earned, full:Number(x.amountPaid || x.commissionBase || 0), status, warn });
+      rows.push({ es:b.editState, id:b.id, date:b.date, branch:b.branch, customer:b.customerName, program:x.newProgram || programs.join(', ') || '-', source:x.type === 'upsell' ? 'อัพเซลส์' : x.type === 'crosssell' ? 'ขายเพิ่ม' : 'ขายสินค้า', fee:0, pct, base, earned, full: x.type === 'upsell' ? Number(x.commissionBase || x.amountPaid || 0) : Number(x.amountPaid || x.commissionBase || 0), paid:Number(x.amountPaid || 0), status, warn });
     });
   });
   return rows.concat(sumDepositRows(), sumVisitRows(), sumLegacyFeeRows(rows));
@@ -104,6 +104,7 @@ function sumCard(x, act) {
   let amount = '', calc;
   if (isFee) calc = 'ค่ามือ ' + (x.fee ? sumFmt(x.fee) : '—');
   else if (isDeposit) { amount = 'ยอดมัดจำ ' + sumFmt(x.base); calc = `ค่าคอม${pct} = ${sumFmt(x.earned)}`; }
+  else if (x.source === 'อัพเซลส์') { amount = 'ยอดที่ได้ ' + sumFmt(x.full) + (x.paid && x.paid !== x.full ? ' · ลูกค้าจ่าย ' + sumFmt(x.paid) : ''); calc = `ค่าคอม${pct} = ${sumFmt(x.earned)}`; }
   else { amount = 'ยอดเต็ม ' + sumFmt(x.full) + (x.base !== x.full ? ' · ฐานคิดค่าคอม ' + sumFmt(x.base) : ''); calc = `ค่าคอม${pct} = ${sumFmt(x.earned)}`; }
   if (x.warn) amount += sumWarnHtml(x.warn);
   return `<div class="rd-mw-bill">
