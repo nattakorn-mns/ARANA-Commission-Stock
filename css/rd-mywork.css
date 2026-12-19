@@ -133,10 +133,12 @@
   .rd-mw .rd-mw-head h1 { font-size: 1.2rem; }
   .rd-mw .rd-mw-head p { display: none; }
   /* ปุ่มช่วงเวลา 6 ปุ่ม + ปุ่มปฏิทิน รวมเป็นกล่องเดียว 4 ช่องต่อแถว เห็นครบไม่ต้องเลื่อน */
-  .rd-mw .rd-mw-period { flex: 1 1 100%; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; padding: 4px; background: #f1eaee; border-radius: 12px; }
+  /* (คุณออม 19/12) 3 ปุ่ม + ปฏิทิน อยู่บรรทัดเดียวเสมอ (เหมือนตอนเข้าจาก ARANA Staff) */
+  .rd-mw .rd-mw-period { flex: 1 1 100%; display: flex; flex-wrap: nowrap; gap: 2px; padding: 4px; background: #f1eaee; border-radius: 12px; }
   .rd-mw .rd-mw-seg { display: contents; }
-  .rd-mw .rd-mw-seg button { min-height: 44px; padding: 8px 2px; font-size: .88rem; }
-  .rd-mw .rd-mw-datebtn { grid-column: span 2; justify-content: center; min-width: 0; padding: 8px 6px; border-radius: 9px; font-size: .88rem; }
+  .rd-mw .rd-mw-seg button { flex: 0 1 auto; min-height: 44px; padding: 8px 7px; font-size: .82rem; }
+  .rd-mw .rd-mw-datebtn { flex: 1 1 auto; justify-content: center; min-width: 0; padding: 8px 6px; border-radius: 9px; font-size: .82rem; gap: 4px; white-space: nowrap; }
+  .rd-mw .rd-mw-datebtn svg { width: 16px; height: 16px; }
   .rd-mw .rd-mw-range { padding: 10px 12px; }
   .rd-mw .rd-mw-clear { flex: 1 1 100%; }
 
