@@ -139,7 +139,7 @@ function hfdPaintOwn(rows, pull) {
   // กล่องเหมือนแท็บค่าคอม: ตรงกัน / ยอดไม่ตรง (มีทั้งสองฝั่งแต่ยอดต่าง) / มีฝั่งเดียว (ERP มีแต่ยังไม่ส่ง หรือส่งแล้วแต่ ERP ยังไม่ลง)
   const kindOf = (r) => r.status === 'ok' ? 'ok' : (r.status === 'nosend' || Math.abs(r.erp) < HFD_TOL) ? 'one' : 'diff';
   const n = (s) => days.filter(r => kindOf(r) === s).length;
-  const view = hfdState.ownView || (n('diff') ? 'diff' : n('one') ? 'one' : 'ok');
+  const view = hfdState.ownView || 'diff';   // (คุณออม 20/12) เข้าแท็บค่ามือ เปิดที่กล่อง "ยอดไม่ตรง" ก่อนเสมอ
   const box = (k, cls, num, label) => `<button class="${cls} ${view === k ? 'on' : ''}" onclick="hfdState.ownView='${k}';hfdPaint()"><b>${num}</b><small>${label}</small></button>`;
   const list = days.filter(r => kindOf(r) === view).sort((a, b) => String(b.date).localeCompare(String(a.date)));
   const title = view === 'ok' ? 'ตรงกัน' : view === 'diff' ? 'ยอดไม่ตรง' : 'มีฝั่งเดียว';
