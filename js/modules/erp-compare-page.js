@@ -291,7 +291,7 @@ function cmpActions(it, idx, rep) {
     return `<div class="cmp-btn2"><button class="btn btn-primary" onclick="cmpOpenReport(${idx},'erp_wrong')"><span class="cf-long">แจ้งหน้าร้านให้ลง</span><span class="cf-short">แจ้งให้ลง ERP</span></button>
       <button class="btn btn-ghost" onclick="cmpOpenReport(${idx},'me_wrong')"><span class="cf-long">ฉันส่งผิดเอง แจ้งผู้ตรวจ</span><span class="cf-short">ฉันส่งผิดเอง</span></button></div>`;
   }
-  // (คุณออม 20/12) ตำแหน่งปุ่มเหมือนกันทุกการ์ด: ซ้าย = เรื่องฝั่ง ERP (แจ้งหน้าร้าน) · ขวา = เรื่องฝั่งฉัน (ส่งผิดเอง / ส่งเพิ่ม)
+  // (คุณออม 20/12) ตำแหน่งปุ่มเหมือนกันทุกการ์ด: บนจอ ซ้าย = ฝั่งฉัน · ขวา = ฝั่ง ERP (ใต้กล่องของฝั่งนั้น) — สลับด้วย CSS order ใน rd-compare.css ปุ่ม ERP ยังเขียนก่อนในโค้ด
   return `<div class="cmp-btn2"><button class="btn btn-primary" onclick="cmpOpenReport(${idx},'erp_wrong')"><span class="cf-long">ERP ลงผิด แจ้งหน้าร้าน</span><span class="cf-short">แจ้ง ERP ผิด</span></button>
     <button class="btn btn-ghost" onclick="cmpSendMore(${idx})"><span class="cf-long">ส่งรายการนี้เพิ่ม</span><span class="cf-short">ส่งเพิ่ม</span></button></div>`;
 }

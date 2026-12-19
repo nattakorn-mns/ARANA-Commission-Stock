@@ -106,3 +106,6 @@
 #hfd-body .cmp-tablebox { overflow-x: auto; }
 #hfd-body .cmp-table td.hfd-why { min-width: 200px; font-size: 13px; }
 #hfd-body .cmp-table th { white-space: normal; }
+/* (คุณออม 20/12 แก้ใหม่) ปุ่มอยู่ใต้กล่องของฝั่งตัวเอง: ซ้าย = ฝั่งฉัน (ใต้กล่อง 'ที่ฉันส่ง') · ขวา = ฝั่ง ERP (ใต้กล่อง 'ใน ERP') — ในโค้ดปุ่ม ERP เขียนไว้ก่อนทุกที่ จึงสลับที่ตรงนี้ทีเดียว */
+.cmp-btn2 > :first-child { order: 2; }
+.cmp-btn2 > :last-child { order: 1; }
