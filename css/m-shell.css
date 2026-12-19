@@ -30,7 +30,7 @@ body.m-shell .page-content { padding-bottom: calc(84px + env(safe-area-inset-bot
 
 /* โถงไอคอน */
 .mh-home { display: flex; flex-direction: column; gap: 12px; }
-.mh-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.mh-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
 .mh-ic { border: 1px solid var(--line, #ece4e9); background: var(--surface, #fff); border-radius: 16px; padding: 14px 6px 12px; min-height: 104px;
   display: flex; flex-direction: column; align-items: center; gap: 8px; font: inherit; cursor: pointer; color: var(--ink, #2f2228); }
 .mh-ic-box { position: relative; width: 48px; height: 48px; border-radius: 14px; background: var(--brand-soft, #ffe8e9); color: var(--brand-ink, #842d3e);
