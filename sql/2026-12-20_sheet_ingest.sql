@@ -177,3 +177,18 @@ revoke all on function arana_cs.sheet_ingest(text, text, jsonb) from public;
 revoke all on function arana_cs.sheet_ingest_register(text) from public;
 grant execute on function arana_cs.sheet_ingest(text, text, jsonb) to anon, authenticated;
 grant execute on function arana_cs.sheet_ingest_register(text) to anon, authenticated;
+
+-- ผู้ตรวจดูแถวจากชีตที่รับเข้าไม่ได้ (รายการล่าสุดของแต่ละชีต) — หน้าเทียบกับ ERP แสดงแถบเตือน
+create or replace function arana_cs.sheet_ingest_problems(p_session_token text) returns jsonb
+language plpgsql security definer set search_path to 'pg_catalog', 'arana_cs', 'arana_cs_private' as $$
+declare v_actor record;
+begin
+  select * into v_actor from arana_cs_private.require_app_session(p_session_token);
+  if not (v_actor.role = any(arana_cs_private.cs_compare_all_roles())) then return jsonb_build_object('form', '[]'::jsonb, 'hand', '[]'::jsonb); end if;
+  return jsonb_build_object(
+    'form', coalesce((select info->'bad' from arana_cs_private.sheet_ingest_log where kind = 'form' order by id desc limit 1), '[]'::jsonb),
+    'hand', coalesce((select info->'bad' from arana_cs_private.sheet_ingest_log where kind = 'hand' order by id desc limit 1), '[]'::jsonb),
+    'last_at', (select max(at) from arana_cs_private.sheet_ingest_log where kind in ('form', 'hand')));
+end $$;
+revoke all on function arana_cs.sheet_ingest_problems(text) from public;
+grant execute on function arana_cs.sheet_ingest_problems(text) to anon, authenticated;

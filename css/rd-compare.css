@@ -109,3 +109,10 @@
 /* (คุณออม 20/12 แก้ใหม่) ปุ่มอยู่ใต้กล่องของฝั่งตัวเอง: ซ้าย = ฝั่งฉัน (ใต้กล่อง 'ที่ฉันส่ง') · ขวา = ฝั่ง ERP (ใต้กล่อง 'ใน ERP') — ในโค้ดปุ่ม ERP เขียนไว้ก่อนทุกที่ จึงสลับที่ตรงนี้ทีเดียว */
 .cmp-btn2 > :first-child { order: 2; }
 .cmp-btn2 > :last-child { order: 1; }
+
+/* (คุณออม 20/12) แถบเตือนผู้ตรวจ: แถวจากชีตที่เข้าระบบไม่ได้ */
+.cmp-sheetwarn { margin: 0 0 12px; padding: 10px 14px; border-radius: 12px; background: #fff4e5; border: 1px solid #f3c98b; color: #7a4a00; font-size: .9rem; }
+.cmp-sheetwarn b { display: block; }
+.cmp-sheetwarn span { display: block; font-size: .82rem; }
+.cmp-sheetwarn summary { cursor: pointer; margin-top: 6px; font-size: .85rem; }
+.cmp-sheetwarn ul { margin: 6px 0 0; padding-left: 18px; font-size: .82rem; }

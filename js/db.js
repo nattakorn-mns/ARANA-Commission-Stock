@@ -293,6 +293,11 @@ const DB = {
     try { return await this._positionRpc('erp_compare_data', { p_from: from, p_to: to, p_staff: staffId || null }); }
     catch (error) { if (this._isMissingRpc(error)) return null; throw error; }
   },
+  // (คุณออม 20/12) แถวจากชีตที่ตัวรับอัตโนมัติรับเข้าไม่ได้ — เฉพาะผู้ตรวจ · ยังไม่ลง SQL → คืน null
+  async sheetIngestProblemsSupabase() {
+    try { return await this._positionRpc('sheet_ingest_problems', {}); }
+    catch (error) { if (this._isMissingRpc(error)) return null; throw error; }
+  },
   async dailyHandfeeCompareSupabase(from, to) {
     try { return await this._positionRpc('daily_handfee_compare', { p_from: from, p_to: to }); }
     catch (error) { if (this._isMissingRpc(error)) return null; throw error; }

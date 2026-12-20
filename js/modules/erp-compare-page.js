@@ -110,6 +110,7 @@ async function cmpLoad() {
     if (u) { data.scope = 'own'; data.me = Object.assign({}, data.me, { id: u.id }); cmpState.res.items = cmpState.res.items.filter(it => it.staff_user_id === u.id); cmpState.previewName = u.nickname || u.name; }
   }
   cmpPaint();
+  if (data.scope === 'all') cmpSheetWarn();
 }
 
 function cmpVisibleItems() {
@@ -423,4 +424,29 @@ async function cmpAck(reportId, undo) {
   try { await DB.erpCompareAckSupabase(reportId, note, undo); Toast.show(undo ? 'ยกเลิกการรับเรื่องแล้ว' : 'รับเรื่องแล้ว', 'success'); }
   catch (e) { Toast.show((e && e.hint) || (e && e.message) || 'บันทึกไม่สำเร็จ', 'error', 6000); }
   cmpLoad();
+}
+
+// (คุณออม 20/12) ผู้ตรวจเห็นแถบเตือนเมื่อมีแถวจากชีตที่เข้าระบบไม่ได้ (ชื่อพนักงานไม่ตรง / ตัวเลขพิมพ์ผิด / ยอดในชีตถูกแก้ทีหลัง)
+const CMP_SHEET_WHY = [[/^no-staff (.+)$/, 'ไม่พบชื่อพนักงานนี้ในระบบ: $1'], [/^no-staff$/, 'ไม่พบชื่อพนักงานนี้ในระบบ'], [/^no-branch/, 'ไม่พบสาขานี้ในระบบ'], [/^not a number: (.*)$/, 'ช่องตัวเลขพิมพ์ไม่ใช่ตัวเลข: $1'],
+  [/^bad-fee (.*)$/, 'ช่องค่ามือไม่ใช่ตัวเลข: $1'], [/^differs sheet=(.*) system=(.*)$/, 'ยอดในชีตถูกแก้เป็น $1 แต่ในระบบยังเป็น $2 (ระบบไม่แก้ให้เอง)']];
+function cmpSheetWhy(w) {
+  const s = String(w || '');
+  for (const [re, txt] of CMP_SHEET_WHY) { if (re.test(s)) return s.replace(re, txt); }
+  return s;
+}
+async function cmpSheetWarn() {
+  const old = document.getElementById('cmp-sheet-warn'); if (old) old.remove();
+  let d = null;
+  try { d = await DB.sheetIngestProblemsSupabase(); } catch (e) { return; }
+  const body = document.getElementById('cmp-body');
+  if (!d || !body) return;
+  const list = [];
+  (d.form || []).forEach(x => list.push({ src: 'ชีตฟอร์มค่าคอม', row: x.row, why: cmpSheetWhy(x.why) }));
+  (d.hand || []).forEach(x => list.push({ src: 'ชีตค่ามือ', row: x.row, why: cmpSheetWhy(x.why) }));
+  if (!list.length) return;
+  const box = document.createElement('div');
+  box.id = 'cmp-sheet-warn'; box.className = 'cmp-sheetwarn';
+  box.innerHTML = `<b>มี ${list.length} แถวจากชีตที่ยังเข้าระบบไม่ได้</b><span>แก้ที่ชีตหรือแจ้งผู้ดูแลระบบ · พนักงานจะยังไม่เห็นยอดของแถวเหล่านี้</span>
+    <details><summary>ดูรายการ</summary><ul>${list.slice(0, 50).map(x => `<li>${cmpEsc(x.src)} แถว ${cmpEsc(x.row)} — ${cmpEsc(x.why)}</li>`).join('')}${list.length > 50 ? `<li>และอีก ${list.length - 50} แถว</li>` : ''}</ul></details>`;
+  body.parentNode.insertBefore(box, body);
 }
