@@ -245,7 +245,7 @@ const ROUTES = {
   // เปิดกลับ: ใส่ roles เดิม ['Frontdesk', 'OnlineSales', 'Admin']
   deposit: { label: 'มัดจำทางแชท', icon: 'message-circle', roles: [], render: () => renderDeposits(getPage()) },
   // OnlineSales (แอดมินออนไลน์ + CRM) เปิดได้แล้ว (คุณออม 14/11) — ฐานข้อมูลส่งมาเฉพาะรายการของตัวเอง (arana_my_bills)
-  history: { label: 'ผลงานของฉัน', icon: 'history', roles: ['Frontdesk', 'Audit', 'OnlineSales', 'Admin'], render: () => renderHistory(getPage()) },
+  history: { label: 'ผลงานของฉัน', note: 'ที่พนักงานส่ง', icon: 'history', roles: ['Frontdesk', 'Audit', 'OnlineSales', 'Admin'], render: () => renderHistory(getPage()) },
   // เทียบค่าคอมกับ ERP (คุณออม 14/11, SQL ไฟล์ 33): พนักงานเห็นของตัวเอง · ผู้ตรวจ/บัญชี/ผู้ดูแลระบบเห็นทุกคน (ฐานข้อมูลคัดให้)
   erp_compare: { label: 'เทียบกับ ERP', icon: 'git-compare', roles: ['Frontdesk', 'OnlineSales', 'Audit', 'CommissionAudit', 'Admin'], render: () => renderErpCompare(getPage()) },
   'inventory-out': { label: 'เบิกใช้วัสดุ/อุปกรณ์', icon: 'package-minus', roles: ['Frontdesk', 'Audit', 'Admin'], color: 'orange', render: () => renderInventory(getPage(), 'out') },
@@ -433,7 +433,10 @@ function navigate(route) {
 
   // Update title
   const routeConf = ROUTES[route];
-  document.getElementById('page-title').textContent = routeConf.label;
+  const titleEl = document.getElementById('page-title');
+  titleEl.textContent = routeConf.label;
+  // (คุณออม 20/12) วงเล็บบอกที่มาของยอด ต่อท้ายหัวข้อ — ตัวบาง สีเทา
+  if (routeConf.note) { const n = document.createElement('span'); n.className = 'title-note'; n.textContent = ' (' + routeConf.note + ')'; titleEl.appendChild(n); }
 
   // Render APSX-style Page Header Card
   const headerCard = document.getElementById('apsx-page-header');
@@ -453,7 +456,7 @@ function navigate(route) {
           </div>
           <div class="apsx-header-text">
             <div class="apsx-header-breadcrumb">${parentCategory} &gt; ${routeConf.label}</div>
-            <h2 class="apsx-header-title">${routeConf.label}</h2>
+            <h2 class="apsx-header-title">${routeConf.label}${routeConf.note ? ` <span class="title-note">(${routeConf.note})</span>` : ''}</h2>
           </div>
         </div>
         <div class="apsx-header-actions" id="apsx-header-actions"></div>

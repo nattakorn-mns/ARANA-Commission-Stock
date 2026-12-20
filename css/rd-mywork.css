@@ -179,7 +179,8 @@
   .hist-bill-foot .btn { flex: 1 1 0; justify-content: center; }
 }
 
-/* (คุณออม 20/12) บอกที่มาของยอดในหน้านี้: พนักงานส่งเอง ไม่ใช่ ERP — จอใหญ่ต่อท้ายหัวข้อ · มือถือ (หัวข้ออยู่แถบบน) เป็นบรรทัดเล็กเหนือกล่องสรุป */
-.rd-mw .rd-mw-head h1 .rd-mw-src { font-size: .8rem; font-weight: 400; color: var(--ink-3, #6b5863); white-space: nowrap; }
-.rd-mw .rd-mw-src-m { display: none; margin: 0 0 8px; font-size: .8rem; color: var(--ink-3, #6b5863); text-align: center; }
-body.m-shell .rd-mw .rd-mw-src-m { display: block; }
+/* (คุณออม 20/12) วงเล็บบอกที่มาของยอด ต่อท้ายหัวข้อหน้า (แถบบนมือถือ + หัวข้อจอใหญ่) — ตัวบางปกติ สีเทา */
+.title-note { font-weight: 400 !important; color: #8a8088 !important; font-size: .85em; white-space: nowrap; }
+/* มือถือ: แถบบนกว้างไม่พอให้วงเล็บอยู่บรรทัดเดียวกับหัวข้อ (ตัดเป็น …) → วางไว้ใต้หัวข้อ ตัวเล็ก */
+body.m-shell .topbar-title .title-note { display: block; font-size: .72rem; line-height: 1.15; margin-top: -1px; }
+body.m-shell .topbar-title:has(.title-note) { line-height: 1.2; }
