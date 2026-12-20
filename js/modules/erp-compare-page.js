@@ -110,7 +110,7 @@ async function cmpLoad() {
     if (u) { data.scope = 'own'; data.me = Object.assign({}, data.me, { id: u.id }); cmpState.res.items = cmpState.res.items.filter(it => it.staff_user_id === u.id); cmpState.previewName = u.nickname || u.name; }
   }
   cmpPaint();
-  if (data.scope === 'all') cmpSheetWarn();
+  // (คุณออม 20/12) กล่องเตือนแถวชีตที่เข้าไม่ได้ ยังไม่ต้องโชว์ (ไม่รู้ว่าแถวเป็นของใคร) — เปิดคืน: เรียก cmpSheetWarn() ตรงนี้
 }
 
 function cmpVisibleItems() {

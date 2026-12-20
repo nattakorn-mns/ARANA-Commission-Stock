@@ -270,8 +270,12 @@ const ROUTES = {
 const ROLE_LABELS = { Admin: 'ผู้ดูแลระบบ' };
 function roleLabel(role) { return ROLE_LABELS[role] || role || '-'; }
 
+// (คุณออม 20/12) ยังไม่ให้พนักงานเห็นเมนูคลังสินค้า ไม่ว่าเข้าด้วยอุปกรณ์ไหน (มือถือ/ไอแพด/คอม) — ผู้ตรวจ/ผู้ดูแลยังเห็น · เปิดคืน: ตั้ง STOCK_FOR_STAFF = true
+const STOCK_FOR_STAFF = false;
+const STOCK_STAFF_ROUTES = ['inventory-out', 'inventory-in', 'inventory-transfer', 'inventory-receive', 'stockcard', 'weeklycount'];
 function canAccess(route) {
   if (!currentUser) return false;
+  if (!STOCK_FOR_STAFF && STOCK_STAFF_ROUTES.includes(route) && !['Audit', 'StockAudit', 'Admin'].includes(currentUser.role)) return false;
   const r = ROUTES[route];
   if (!r || !r.roles.includes(currentUser.role)) return false; // สิทธิ์เดิม (คุมว่ากดบันทึกจริงได้ไหม) ต้องผ่านก่อนเสมอ
   const perm = menuPermissions[route];
