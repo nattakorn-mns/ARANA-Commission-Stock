@@ -273,7 +273,7 @@ renderHistory = function(container) {
   const bkRow = (label, countId, fullCell, moneyId, okId, key) => `<div class="r" role="row"${key ? ` data-bk="${key}"` : ''}><span class="c" role="rowheader">${label}</span><span class="c" role="cell" id="${countId}">–</span><span class="c" role="cell">${fullCell}</span><span class="c" role="cell"><b id="${moneyId}">–</b><small id="${okId}">ตรวจแล้ว –</small></span></div>`;
   container.innerHTML = `<div class="summary-preview rd-mw">
     <div class="summary-welcome">
-      <div class="rd-mw-head"><h1>ผลงานของฉัน</h1><p>ค่ามือ ค่าคอม และสถานะการตรวจของแต่ละรายการ</p></div>
+      <div class="rd-mw-head"><h1>ผลงานของฉัน <span class="rd-mw-src">(ยอดที่ฉันส่งเอง ไม่ใช่ยอดจาก ERP)</span></h1><p>ค่ามือ ค่าคอม และสถานะการตรวจของแต่ละรายการ</p></div>
       <div class="rd-mw-period">
         <div class="rd-mw-seg" id="sum-period-seg" role="group" aria-label="ช่วงเวลา">${periods.map(([v, t]) => `<button type="button" data-period="${v}"${v === 'today' ? ' class="on"' : ''} onclick="sumPeriod(this.dataset.period)">${t}</button>`).join('')}</div>
         <button type="button" class="rd-mw-datebtn" id="sum-range-btn" aria-expanded="false" aria-controls="sum-range" title="เลือกช่วงวันที่เอง" onclick="sumRangeToggle()"><i data-lucide="calendar-days"></i><span id="sum-range-label">เลือกวันที่</span></button>
@@ -286,6 +286,7 @@ renderHistory = function(container) {
       <div class="rd-mw-stocknote" id="sum-stock-note">แท็บคลังสินค้ายังกรองตามช่วงนี้ไม่ได้ — แสดงย้อนหลัง 7 วัน</div>
     </div>
     <div id="hist-db-status" style="display:none;margin:0 0 14px;padding:9px 14px;font-size:.82rem;border-radius:8px;background:var(--gray-100);"></div>
+    <div class="rd-mw-src-m">(ยอดที่ฉันส่งเอง ไม่ใช่ยอดจาก ERP)</div>
     <div class="rd-mw-sum is-loading">
       <div class="rd-mw-hero">
         <div><span class="lb">ค่ามือ</span><b id="sum-fee">–</b><small id="sum-fee-ok">ตรวจแล้ว –</small></div>

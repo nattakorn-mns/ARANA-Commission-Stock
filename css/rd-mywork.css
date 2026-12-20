@@ -178,3 +178,8 @@
   .hist-bill-foot .badge { flex: 1 1 100%; margin-right: 0 !important; }
   .hist-bill-foot .btn { flex: 1 1 0; justify-content: center; }
 }
+
+/* (คุณออม 20/12) บอกที่มาของยอดในหน้านี้: พนักงานส่งเอง ไม่ใช่ ERP — จอใหญ่ต่อท้ายหัวข้อ · มือถือ (หัวข้ออยู่แถบบน) เป็นบรรทัดเล็กเหนือกล่องสรุป */
+.rd-mw .rd-mw-head h1 .rd-mw-src { font-size: .8rem; font-weight: 400; color: var(--ink-3, #6b5863); white-space: nowrap; }
+.rd-mw .rd-mw-src-m { display: none; margin: 0 0 8px; font-size: .8rem; color: var(--ink-3, #6b5863); text-align: center; }
+body.m-shell .rd-mw .rd-mw-src-m { display: block; }
