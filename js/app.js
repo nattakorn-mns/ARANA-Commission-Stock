@@ -276,6 +276,8 @@ const STOCK_STAFF_ROUTES = ['inventory-out', 'inventory-in', 'inventory-transfer
 function canAccess(route) {
   if (!currentUser) return false;
   if (!STOCK_FOR_STAFF && STOCK_STAFF_ROUTES.includes(route) && !['Audit', 'StockAudit', 'Admin'].includes(currentUser.role)) return false;
+  // (คุณออม 20/12) เมนู "รายงานผลงานพนักงาน" เห็นยอดของทุกคน → พนักงานต้องไม่เห็น ไม่ว่าเข้าด้วยอุปกรณ์ไหน · เหลือเฉพาะผู้ดูแลระบบ
+  if (route === 'reports' && currentUser.role !== 'Admin') return false;
   const r = ROUTES[route];
   if (!r || !r.roles.includes(currentUser.role)) return false; // สิทธิ์เดิม (คุมว่ากดบันทึกจริงได้ไหม) ต้องผ่านก่อนเสมอ
   const perm = menuPermissions[route];
