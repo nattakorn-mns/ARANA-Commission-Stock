@@ -1,5 +1,5 @@
 -- OPD: เก็บ "สาเหตุที่บันทึกย้อนหลัง" และ "บริการที่ไม่มีของเบิก" (คุณออม 22/12)
--- *** ยังไม่ลงฐานข้อมูลจริง — ต้องลงก่อนขึ้นเว็บ ไม่งั้นสาเหตุที่พนักงานพิมพ์จะหายเงียบๆ ***
+-- *** ลงฐานข้อมูลจริงแล้ว 22/12/2569 (คุณออมสั่ง) ***
 -- ย้อนกลับ: สร้าง create_opd_bill_v2 / append_opd_bill_v2 เดิม (ไม่มีบรรทัด opd_save_entry_note) แล้ว drop ฟังก์ชันกับตารางนี้
 create table if not exists arana_cs.bill_entry_notes (
   id uuid primary key default gen_random_uuid(),
