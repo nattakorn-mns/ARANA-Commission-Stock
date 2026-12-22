@@ -52,3 +52,32 @@ begin
     execute v_new;
   end loop;
 end $do$;
+
+-- รูป OPD: พนักงานดูไม่ได้ แม้เรียกตรง (คุณออม 22/12) — บัญชี/ผู้ตรวจ/ผู้ดูแลระบบเหมือนเดิม
+-- ย้อนกลับ: เอาบรรทัดที่เติมออกจาก list_photos และ arana_app_rpc_legacy2
+do $do$
+declare r record; v_def text;
+begin
+  for r in select p.oid, p.proname, x.anchor, x.new_text
+           from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+           join (values
+             ('list_photos', $a$if p_kind = 'opd' then$a$,
+              $b$if p_kind = 'opd' and v_actor.role not in ('Admin', 'Audit', 'CommissionAudit', 'StockAudit') then
+    raise exception 'FORBIDDEN_OPD_PHOTOS' using errcode = '42501';
+  end if;
+  if p_kind = 'opd' then$b$),
+             ('arana_app_rpc_legacy2', $a$v_result := arana_cs.get_bill_detail((v_payload->>'p_bill_id')::uuid);$a$,
+              $b$v_result := arana_cs.get_bill_detail((v_payload->>'p_bill_id')::uuid);
+    -- opd_photos_hidden: พนักงานได้แค่จำนวนรูป ไม่ได้ที่อยู่รูป
+    if v_actor.role not in ('Admin', 'Audit', 'CommissionAudit', 'StockAudit') then
+      v_result := jsonb_set(v_result, '{images}', (select coalesce(jsonb_agg(im || '{"file_url": null}'::jsonb), '[]'::jsonb)
+        from jsonb_array_elements(coalesce(v_result->'images', '[]'::jsonb)) im));
+    end if;$b$)
+           ) x(fn, anchor, new_text) on x.fn = p.proname
+           where n.nspname = 'arana_cs' loop
+    v_def := pg_get_functiondef(r.oid);
+    if position('FORBIDDEN_OPD_PHOTOS' in v_def) > 0 or position('opd_photos_hidden' in v_def) > 0 then continue; end if;
+    if (length(v_def) - length(replace(v_def, r.anchor, ''))) / length(r.anchor) <> 1 then raise exception 'ไม่พบจุดเติมใน %', r.proname; end if;
+    execute replace(v_def, r.anchor, r.new_text);
+  end loop;
+end $do$;

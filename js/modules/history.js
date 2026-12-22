@@ -341,11 +341,17 @@ async function histViewBill(billId) {
   const bill = d ? { ...listed, hn: d.bill.hn, customerName: d.bill.customer_name, date: d.bill.bill_date,
     branch: d.bill.branch_name, status: d.bill.status || listed.status, auditNote: d.bill.audit_note || listed.auditNote } : listed;
   const supplies = (d?.supplies || []).map(s => ({ productCode: s.product_code, productName: s.product_name, qty: s.qty, unit: s.unit }));
-  const images = (d?.images || []).map(im => ({ data: im.file_url })).filter(im => im.data);
+  const images = (d?.images || []).map(im => ({ data: im.file_url })).filter(im => im.data || !histCanSeeOpdPhotos());
   histOpenBillModal(bill, services, sales, supplies, images);
 }
 
+// (คุณออม 22/12) รูป OPD ดูได้เฉพาะผู้ตรวจ/บัญชี/ผู้ดูแลระบบ — พนักงานเห็นแค่ว่าส่งแล้วกี่รูป
+function histCanSeeOpdPhotos() {
+  return ['Audit', 'CommissionAudit', 'StockAudit', 'Admin'].includes(currentUser && currentUser.role);
+}
+
 function histOpenBillModal(bill, services, sales, supplies, images) {
+  const showPhotos = histCanSeeOpdPhotos();
   const totalService = services.filter(s=>!s.is_superseded).reduce((a,s)=>a+(s.commission||0),0);
   const totalCommission = sales.filter(s=>!s.is_superseded).reduce((a,s)=>a+(s.commissionAmt||0),0);
 
@@ -377,7 +383,7 @@ function histOpenBillModal(bill, services, sales, supplies, images) {
         <div style="flex:1; min-width:300px; max-width:400px; background:var(--gray-50); border-right:1px solid var(--gray-200); padding:20px; max-height:600px; overflow-y:auto;">
           <h4 style="font-size:0.9rem;font-weight:700;color:var(--gray-700);margin-bottom:12px;display:flex;align-items:center;gap:6px;"><i data-lucide="camera" style="width:16px;height:16px;"></i> รูป OPD</h4>
           <div style="display:flex;flex-direction:column;gap:12px;">
-            ${images.length 
+            ${!showPhotos ? `<div style="padding:14px; font-size:0.86rem; color:var(--gray-700); background:var(--white); border:1px solid var(--gray-200); border-radius:var(--radius-md);">${images.length ? `ส่งรูปแล้ว ${images.length} รูป` : 'ยังไม่มีรูป'}<br><span style="font-size:0.76rem;color:var(--gray-500);">รูป OPD ดูได้เฉพาะบัญชีและผู้ตรวจ</span></div>` : images.length 
               ? images.map(img => `<img src="${img.data}" style="width:100%; border-radius:var(--radius-md); border:1px solid var(--gray-200); box-shadow:var(--glass-shadow);" />`).join('') 
               : '<div style="padding:20px; text-align:center; color:var(--gray-400); font-size:0.8rem; border:1px dashed var(--gray-300); border-radius:var(--radius-md);">ไม่มีรูปภาพที่บันทึกไว้</div>'
             }

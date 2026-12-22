@@ -76,3 +76,20 @@ const photo = "opdState.photos=[{data:'x',name:'OPD_ฟ้า.jpg'}]";
   });
   console.log(`\n${pass} PASS / ${fail} FAIL`); process.exitCode = fail ? 1 : 0;
 })();
+// รูป OPD: พนักงานเห็นแค่จำนวน ผู้ตรวจเห็นรูป · เมนูคลังรูปภาพไม่มีของพนักงาน (คุณออม 22/12)
+{
+  const app = fs.readFileSync(path.join(repo, 'js/app.js'), 'utf8');
+  const roles = /gallery: \{[^\n]*roles: \[([^\]]*)\]/.exec(app)[1];
+  assert.ok(!/Frontdesk|OnlineSales/.test(roles), 'พนักงานยังเห็นเมนูคลังรูปภาพ');
+  const open = role => {
+    let html = '';
+    const ctx = vm.createContext({ currentUser: { id: 'me', role }, window: {}, document: { getElementById: () => null, querySelectorAll: () => [], addEventListener() {} },
+      openModal: h => { html = h; }, formatDate: x => x, formatCurrency: x => x, statusBadge: x => x, typeBadge: x => x, getUserName: x => x, lucide: { createIcons() {} }, setTimeout() {} });
+    vm.runInContext(fs.readFileSync(path.join(repo, 'js/modules/history.js'), 'utf8'), ctx);
+    vm.runInContext("histOpenBillModal({customerName:'ก'},[],[],[],[{data:'storage:opd/secret.jpg'}])", ctx);
+    return html;
+  };
+  assert.ok(!open('Frontdesk').includes('secret.jpg') && open('Frontdesk').includes('ส่งรูปแล้ว 1 รูป'), 'พนักงานยังเห็นรูป OPD');
+  assert.ok(open('Audit').includes('secret.jpg'), 'ผู้ตรวจต้องยังเห็นรูป');
+  console.log('PASS รูป OPD ซ่อนจากพนักงาน ผู้ตรวจยังเห็น');
+}
