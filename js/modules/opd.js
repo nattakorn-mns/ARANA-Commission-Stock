@@ -151,6 +151,80 @@ const INSTALLMENTS = [
   { value: '3', label: 'งวดที่ 3' },
 ];
 
+// ── เคสที่พ่วงกัน / ย้อนหลัง / ไม่มีของเบิก (คุณออม 22/12) ──────────
+const opdEsc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// ราคาหลังอัพของรายการขาย (รายการเก่าบางแถวไม่มี new_price: ใช้ยอดจ่ายได้เฉพาะที่จ่ายเต็ม)
+function opdChainPrice(s) {
+  const price = Number(s.new_price) || 0;
+  if (price) return price;
+  return !s.pay_type || s.pay_type === 'จ่ายเต็ม' ? Number(s.amount_paid) || 0 : 0;
+}
+// รายการขายของเคสเดียวกัน เรียงตามเวลา + บอกว่าขั้นไหนมีคนอัพต่อไปแล้ว (used) จะได้ไม่คิดยอดซ้อนกัน
+function opdBuildChain(sales) {
+  const list = (sales || []).filter(s => ['upsell', 'crosssell'].includes(String(s.sale_type || '').toLowerCase()))
+    .map(s => ({ id: s.id, code: s.new_program_code || '', name: s.new_program_name || '', price: opdChainPrice(s), at: s.created_at || '',
+      oldCode: s.old_program_code || '', oldName: s.old_program_name || '', oldPrice: Number(s.old_price) || 0,
+      type: String(s.sale_type || '').toLowerCase(), by: s.created_by_name || '-' }))
+    .sort((a, b) => String(a.at).localeCompare(String(b.at)));
+  const taken = new Set();
+  list.forEach((next, i) => {
+    if (next.type !== 'upsell') return;
+    for (let k = i - 1; k >= 0; k--) {
+      const prev = list[k];
+      const sameProgram = prev.code && next.oldCode ? prev.code === next.oldCode : !!prev.name && prev.name === next.oldName;
+      if (!taken.has(prev.id) && prev.price > 0 && prev.price === next.oldPrice && sameProgram) { taken.add(prev.id); break; }
+    }
+  });
+  return list.map(x => ({ ...x, used: taken.has(x.id) }));
+}
+const opdChainOpen = () => (opdState.sharedBillSales || []).filter(x => !x.used && x.name);
+const opdIsChain = v => String(v || '').startsWith('chain:');
+const opdChainItem = v => (opdState.sharedBillSales || []).find(x => 'chain:' + x.id === v);
+// เคสนี้มีคนอัพไว้แล้ว แต่ไม่ได้เลือกต่อจากยอดนั้น → เตือน (ไม่ล็อก เพราะอาจอัพคนละโปรแกรม)
+function opdChainWarnText(s) {
+  if (s.type !== 'upsell' || opdIsChain(s.oldProgram) || !opdChainOpen().length) return '';
+  return 'เคสนี้มีคนอัพไว้แล้ว ถ้าอัพต่อจากยอดนั้น ให้เลือกในหัวข้อ "อัพต่อจากเพื่อน"';
+}
+function opdSharedCaseHtml(bill) {
+  const chain = opdState.sharedBillSales || [];
+  return `เลือกเคสของ: ${opdEsc(bill.customerName)} (${opdEsc(bill.hn)}) วันที่ ${formatDate(bill.date)}`
+    + (chain.length ? '<br><b>ลำดับที่อัพ/ขายไว้</b>' + chain.map((x, i) =>
+      `<br>${i + 1}. ${opdEsc(x.by)}: ${x.type === 'upsell' ? `${formatCurrency(x.oldPrice)} เป็น ` : 'ขายเพิ่ม '}${x.price ? formatCurrency(x.price) : 'ไม่มียอดเต็ม'} (${opdEsc(x.name || '-')})${x.used ? ' · มีคนอัพต่อแล้ว' : ''}`).join('') : '')
+    + '<br>ใส่เฉพาะค่ามือ ของที่เบิก และรูป OPD ส่วนของตัวเอง';
+}
+
+// บันทึกย้อนหลัง: ต้องใส่สาเหตุ
+function opdDaysLate(date, today) {
+  if (!/^\d{4}-\d{2}-\d{2}/.test(String(date || ''))) return 0;
+  return Math.max(0, Math.round((Date.parse(today) - Date.parse(String(date).slice(0, 10))) / 86400000));
+}
+function opdEntryDate() {
+  return opdState.isShared ? opdState.sharedBillDate || '' : document.getElementById('opd-date')?.value || '';
+}
+function opdSyncLate() {
+  const box = document.getElementById('opd-late-wrap');
+  if (!box) return;
+  const days = opdState.editMode ? 0 : opdDaysLate(opdEntryDate(), todayISO());
+  const host = opdState.isShared ? document.getElementById('shared-search-wrap') : document.getElementById('customer-body');
+  if (opdState.isShared) host?.append(box); else host?.firstElementChild?.after(box);
+  box.style.display = days ? '' : 'none';
+  document.getElementById('opd-late-days').textContent = days;
+}
+
+// ของที่เบิกของแต่ละบริการที่มีค่ามือ: ต้องมีรายการ หรือติ๊กว่าไม่มีของเบิก
+const opdHasSupply = code => opdState.supplies.some(s => s.productCode && s.programCode === code);
+function opdServicesMissingSupply() {
+  return opdState.services.filter(s => s.programCode && Number(s.commission) > 0 && !s.noSupply && !opdHasSupply(s.programCode));
+}
+function opdNoSupplyCodes() {
+  return [...new Set(opdState.services.filter(s => s.programCode && s.noSupply && !opdHasSupply(s.programCode)).map(s => s.programCode))];
+}
+function opdSetNoSupply(code, on) {
+  opdState.services.forEach(s => { if (s.programCode === code) s.noSupply = !!on; });
+  if (on) opdState.supplies = opdState.supplies.filter(s => s.programCode !== code || s.productCode);
+  opdRenderSupplies();
+}
+
 // ── Main Render ────────────────────────────────────────────
 async function renderOPD(container) {
   if (window._editingOpdState) {
@@ -208,7 +282,7 @@ async function renderOPD(container) {
         <div class="form-row">
           <div class="form-group">
             <label class="form-label">วันที่รับบริการ <span class="required">*</span></label>
-            <input id="opd-date" type="date" class="form-input" value="${todayISO()}" max="${todayISO()}" />
+            <input id="opd-date" type="date" class="form-input" value="${todayISO()}" max="${todayISO()}" oninput="opdSyncLate()" onchange="opdSyncLate()" />
           </div>
           <div class="form-group">
             <label class="form-label">สาขา</label>
@@ -237,6 +311,12 @@ async function renderOPD(container) {
           <select id="opd-source" class="form-select">${opdSourceOptions('Walk-in หน้าร้าน')}</select>
         </div>
       </div>
+    </div>
+
+    <div id="opd-late-wrap" class="opd-late" style="display:none;">
+      <label class="form-label" for="opd-late-reason">บันทึกย้อนหลัง <span id="opd-late-days">0</span> วัน เพราะอะไร <span class="required">*</span></label>
+      <input id="opd-late-reason" class="form-input" maxlength="300" placeholder="เช่น ลืมบันทึก / อินเทอร์เน็ตใช้ไม่ได้" />
+      <div class="opd-late-note">ปกติต้องส่งภายในวันที่ทำ บัญชีจะเห็นสาเหตุนี้</div>
     </div>
 
     <!-- Section 1: Services (ค่ามือ) -->
@@ -340,10 +420,24 @@ function opdSetMode(mode) {
     cs.style.display = 'block';
     opdState.isShared = false;
     opdState.sharedBillId = null;
-    opdState.sharedBillServices = [];
+    opdClearSharedParts();
     document.getElementById('shared-info').style.display = 'none';
     opdRenderSales(); // refresh dropdowns
+    opdRenderSupplies();
   }
+  opdSyncLate();
+}
+// เปลี่ยน/ยกเลิกเคสที่พ่วง → ล้างสิ่งที่อ้างถึงเคสเดิม ไม่ให้ราคาเดิมค้างไปเคสใหม่
+function opdClearSharedParts() {
+  opdState.sharedBillServices = [];
+  opdState.sharedBillSales = [];
+  opdState.sharedBillSupplies = [];
+  opdState.sharedBillDate = '';
+  opdState.sales.forEach(s => {
+    if (!opdIsChain(s.oldProgram) && !String(s.oldProgram || '').startsWith('shared:')) return;
+    s.oldProgram = ''; s.oldPrice = 0;
+    if (!s.commissionBaseManual) opdCalcSale(s);
+  });
 }
 
 let opdSharedSearchTimer = null;
@@ -377,8 +471,12 @@ async function opdSelectSharedBill(billId) {
   const raw = detail?.bill;
   const bill = raw ? { id: raw.id, hn: raw.hn, customerName: raw.customer_name, date: raw.bill_date, branch: raw.branch_name } : null;
   if (!bill) return;
+  opdClearSharedParts();
   opdState.sharedBillId = billId;
-  
+  opdState.sharedBillDate = String(bill.date || '').slice(0, 10);
+  opdState.sharedBillSales = opdBuildChain(detail.sales);
+  opdState.sharedBillSupplies = (detail.supplies || []).map(x => ({ programCode: x.program_code || '', name: x.product_name, qty: Number(x.qty) || 0, unit: x.unit || '', by: x.created_by_name || '-' }));
+
   // Load services from shared bill
   opdState.sharedBillServices = (detail.services || []).map(sv => ({ programCode: sv.program_code, programName: sv.program_name, price: sv.price }));
 
@@ -386,18 +484,22 @@ async function opdSelectSharedBill(billId) {
   document.getElementById('shared-search').value = `${bill.hn} — ${bill.customerName}`;
   const info = document.getElementById('shared-info');
   info.style.display = 'flex';
-  document.getElementById('shared-info-text').textContent = `เลือกบิลของ: ${bill.customerName} (${bill.hn}) วันที่ ${formatDate(bill.date)}`;
-  
+  document.getElementById('shared-info-text').innerHTML = opdSharedCaseHtml(bill);
+
   opdRenderSales(); // Refresh sales to update upsell dropdowns
+  opdRenderSupplies();
+  opdSyncLate();
 }
 
 function opdCancelSharedBill() {
   opdState.sharedBillId = null;
-  opdState.sharedBillServices = [];
+  opdClearSharedParts();
   document.getElementById('shared-search').value = '';
   document.getElementById('shared-results').innerHTML = '';
   document.getElementById('shared-info').style.display = 'none';
   opdRenderSales();
+  opdRenderSupplies();
+  opdSyncLate();
 }
 
 let opdDepositSearchTimer = null;
@@ -631,6 +733,12 @@ function opdAddSale(type) {
     amountPaid: 0, commissionBase: 0, commissionBaseManual: false, commissionNote: '',
     commissionPct: 1, commissionAmt: 0
   });
+  // เคสที่พ่วงมียอดอัพค้างอยู่ยอดเดียว → ตั้ง "อัพต่อจาก" ให้เลย (เปลี่ยนได้)
+  const open = opdChainOpen();
+  if (type === 'upsell' && open.length === 1) {
+    const s = opdState.sales[opdState.sales.length - 1];
+    s.oldProgram = 'chain:' + open[0].id; s.oldPrice = open[0].price;
+  }
   opdHideTypePicker();
   opdRenderSales();
 }
@@ -657,6 +765,12 @@ function opdBuildSaleCard(s) {
   const oldProgItems = [];
   oldProgItems.push({ code: 'walkin', name: '🚶 Walk-in (ไม่มีโปรฯเดิม)' });
   
+  const chainOpen = opdChainOpen();
+  if (chainOpen.length) {
+    oldProgItems.push({ isHeader: true, name: '★ อัพต่อจากเพื่อน' });
+    chainOpen.forEach(x => oldProgItems.push({ code: 'chain:' + x.id, name: opdEsc(`${x.name} ${x.price ? formatCurrency(x.price) : ''} (${x.by} อัพไว้)`) }));
+  }
+
   const ownSvcs = opdState.services.filter(sv => sv.programCode);
   if (ownSvcs.length) {
     oldProgItems.push({ isHeader: true, name: '★ บริการของฉันวันนี้' });
@@ -706,10 +820,11 @@ function opdBuildSaleCard(s) {
         <div class="form-group">
           <label class="form-label">ราคาที่จองไว้ (฿)</label>
           <input type="number" class="form-input" id="upsell-oldprice-${s.id}"
-            value="${s.oldPrice||''}" placeholder="0"
+            value="${s.oldPrice||''}" placeholder="0" ${opdIsChain(s.oldProgram) && (opdChainItem(s.oldProgram) || {}).price ? 'readonly style="background:var(--gray-50);"' : ''}
             oninput="opdSaleNumInput('${s.id}','oldPrice',this.value)" />
         </div>
       </div>
+      ${opdChainWarnText(s) ? `<div class="opd-chain-warn">${opdChainWarnText(s)}</div>` : ''}
       ${s.oldProgramManual ? `
       <div class="form-group" style="margin-bottom:10px;">
         <label class="form-label">ระบุชื่อโปรแกรมเดิม</label>
@@ -834,6 +949,9 @@ function opdUpsellOldSelect(id, val) {
     s.oldProgramManual = true; s.oldProgram = ''; s.oldPrice = 0;
   } else if (val === 'walkin') {
     s.oldProgramManual = false; s.oldProgram = 'walkin'; s.oldPrice = 0;
+  } else if (opdIsChain(val)) {
+    const x = opdChainItem(val);
+    s.oldProgramManual = false; s.oldProgram = val; s.oldPrice = x ? x.price : 0;
   } else if (val.startsWith('svc:')) {
     const code = val.replace('svc:', '');
     const svc = opdState.services.find(sv => sv.programCode === code);
@@ -1003,12 +1121,24 @@ function opdRenderSupplies() {
   };
 
   // หัวข้อโปรแกรม 1 บรรทัด → รายการของที่เบิก → ปุ่มเพิ่มจุดเดียว (คุณออม 18/10)
+  // เคสที่พ่วง: ของที่คนอื่นใส่ไปแล้ว โชว์ให้เห็น จะได้ไม่ใส่ซ้ำ
+  const othersHtml = key => {
+    const list = (opdState.sharedBillSupplies || []).filter(x => x.programCode === key);
+    return list.length ? `<div class="supply-others">เพื่อนใส่แล้ว: ${list.map(x => `${opdEsc(x.name)} ${x.qty} ${opdEsc(x.unit)} (${opdEsc(x.by)})`).join(' · ')}</div>` : '';
+  };
+  const own = key => key ? opdState.services.filter(s => s.programCode === key) : [];
+  const isNone = key => own(key).some(s => s.noSupply) && !opdHasSupply(key);
+  const noneHtml = key => own(key).length && !opdHasSupply(key)
+    ? `<label class="supply-none"><input type="checkbox" ${isNone(key) ? 'checked' : ''} onchange="opdSetNoSupply('${key}',this.checked)" /> บริการนี้ไม่มีของเบิก</label>` : '';
+
   const groupHtml = (key, name, rows) => `
     <div class="supply-group">
       <div class="supply-group-head"><i data-lucide="clipboard-list"></i><strong>${name}</strong><span>${rows.length} รายการ</span></div>
       ${rows.length ? `<div class="supply-cols"><span>ยา/วัสดุ</span><span>จำนวน</span><span>หน่วย</span><span></span></div>` : ''}
       ${rows.map(rowHtml).join('')}
-      <button type="button" class="btn btn-ghost btn-sm supply-add" onclick="opdAddSupply('${key}')"><i data-lucide="plus"></i> เพิ่มของที่เบิก</button>
+      ${othersHtml(key)}
+      ${isNone(key) ? '' : `<button type="button" class="btn btn-ghost btn-sm supply-add" onclick="opdAddSupply('${key}')"><i data-lucide="plus"></i> เพิ่มของที่เบิก</button>`}
+      ${noneHtml(key)}
     </div>`;
 
   let html = '';
@@ -1038,8 +1168,10 @@ function opdSupplyProduct(id, code) {
   s.productCode = code;
   s.productName = p ? p.name : '';
   s.unit = p ? p.unit : '';
+  opdState.services.forEach(sv => { if (sv.programCode === s.programCode) sv.noSupply = false; });
   const unitEl = document.getElementById('sup-unit-' + id);
   if (unitEl) unitEl.textContent = s.unit || '-';
+  opdScheduleSupplyRefresh(); // ช่อง "ไม่มีของเบิก" หายไปเมื่อมีของแล้ว
 }
 
 function opdSupplyQtyInput(id, val) {
@@ -1138,16 +1270,41 @@ async function opdSubmit() {
     Toast.show('กรุณาเพิ่มอย่างน้อย 1 รายการ (ค่ามือหรือรายการขาย)', 'error'); return;
   }
 
-  if (!opdState.isShared && !opdState.editMode && opdState.photos.length === 0) {
-    Toast.show('⚠️ กรุณาแนบรูป OPD อย่างน้อย 1 รูปก่อนบันทึก', 'error', 5000);
+  const lateDays = opdState.editMode ? 0 : opdDaysLate(date, todayISO());
+  const lateReason = lateDays ? (document.getElementById('opd-late-reason')?.value || '').trim() : '';
+  if (lateDays && !lateReason) {
+    if (opdState.isShared) opdState.sharedBillDate = String(date).slice(0, 10);
+    opdSyncLate();
+    Toast.show(`รายการนี้ย้อนหลัง ${lateDays} วัน กรุณาใส่สาเหตุก่อนบันทึก`, 'error', 5000);
+    document.getElementById('opd-late-reason')?.focus();
+    return;
+  }
+
+  // ระหว่างที่กรอก อาจมีคนอื่นอัพต่อจากยอดเดียวกันไปแล้ว → ให้เลือกใหม่ ไม่ให้คิดยอดซ้อน
+  if (opdState.isShared && saleRows.some(s => opdIsChain(s.oldProgram))) {
+    const now = opdBuildChain(sharedDetail.sales);
+    if (saleRows.some(s => opdIsChain(s.oldProgram) && !now.some(x => 'chain:' + x.id === s.oldProgram && !x.used))) {
+      await opdSelectSharedBill(opdState.sharedBillId);
+      Toast.show('มีคนอัพต่อจากยอดนี้ไปแล้ว กรุณาเลือกโปรแกรมเดิมอีกครั้ง', 'error', 6000);
+      return;
+    }
+  }
+  const chainUsed = saleRows.map(s => s.oldProgram).filter(opdIsChain);
+  if (new Set(chainUsed).size !== chainUsed.length) {
+    Toast.show('มีรายการอัพเซล 2 แถวที่ต่อจากยอดเดียวกัน กรุณาแก้ให้เหลือแถวเดียว', 'error', 6000); return;
+  }
+
+  if (!opdState.editMode && opdState.photos.length === 0) {
+    Toast.show(opdState.isShared ? '⚠️ กรุณาถ่ายรูป OPD ส่วนของคุณอย่างน้อย 1 รูปก่อนบันทึก' : '⚠️ กรุณาแนบรูป OPD อย่างน้อย 1 รูปก่อนบันทึก', 'error', 5000);
     const photosBody = document.getElementById('photos-body');
     if (photosBody) photosBody.classList.remove('collapsed');
     return;
   }
 
-  const hasCommission = serviceRows.some(s => (s.commission || 0) > 0);
-  if (hasCommission && opdState.supplies.length === 0) {
-    Toast.show('⚠️ มีรายการค่ามือ — กรุณาเพิ่มรายการเบิกยา/วัสดุอย่างน้อย 1 รายการ', 'error', 5000);
+  const missingSupply = opdServicesMissingSupply();
+  if (missingSupply.length) {
+    Toast.show(`⚠️ ${missingSupply[0].programName || 'รายการค่ามือ'} — กรุณาใส่ของที่เบิก หรือติ๊ก "บริการนี้ไม่มีของเบิก"`, 'error', 6000);
+    opdRenderSupplies();
     const suppliesBody = document.getElementById('supplies-body');
     if (suppliesBody) suppliesBody.classList.remove('collapsed');
     return;
@@ -1179,6 +1336,8 @@ async function opdSubmit() {
     linked_deposit_id: opdState.isShared ? null : opdState.linkedDepositId,
     customer_source: document.getElementById('opd-source')?.value || 'Walk-in หน้าร้าน',
     ...opdLinesPayload(),
+    late_reason: lateReason || null,
+    no_supply_programs: opdNoSupplyCodes(),
     images: opdState.photos.map(p => ({ data: p.data, name: p.name }))
   };
 
@@ -1232,7 +1391,8 @@ function opdSaleProgramFields(s) {
     return name ? { name, code } : { name: v, code: '' };
   };
   const nw = pick(s.newProgram, s.type === 'product');
-  const old = pick(s.oldProgram, s.oldProgramManual);
+  const chain = opdIsChain(s.oldProgram) ? opdChainItem(s.oldProgram) : null;
+  const old = chain ? { name: chain.name, code: chain.code } : pick(s.oldProgram, s.oldProgramManual);
   return { old_program: old.name, old_program_code: old.code, new_program: nw.name, new_program_code: nw.code };
 }
 
@@ -1414,6 +1574,9 @@ async function opdEditBill(billId) {
   const es = listed.editState || {};
   const uid = p => p + Date.now() + Math.random().toString(36).slice(2, 7);
   const services = (detail.services || []).filter(mine).map(s => ({ id: uid('s_'), programCode: s.program_code || '', programName: s.program_name || '', price: Number(s.price) || 0, commission: Number(s.commission) || 0 }));
+  // บริการเดิมที่ไม่มีของเบิกอยู่แล้ว แก้บิลได้โดยไม่ต้องใส่ของเพิ่ม
+  const ownSupplies = (detail.supplies || []).filter(mine);
+  services.forEach(s => { s.noSupply = !ownSupplies.some(x => (x.program_code || (services[0] || {}).programCode) === s.programCode); });
   const firstProgram = services[0] ? services[0].programCode : '';
   window._editingOpdState = {
     billId: null, isShared: false, sharedBillId: null, linkedDepositId: null, photos: [],

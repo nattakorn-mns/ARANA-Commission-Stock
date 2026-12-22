@@ -117,7 +117,7 @@ const Drafts = {
     const rows = this.list.filter(d => kind === 'all' || d.kind === kind);
     if (!rows.length) return `<div data-draft-card="${kind}"></div>`;
     return `<div data-draft-card="${kind}" class="glass-card draft-card">
-      <div class="draft-card-head"><i data-lucide="file-clock"></i> แบบร่างที่ยังไม่ได้ส่ง ${rows.length} ใบ <span>— ร่างอยู่ได้ 3 วันนับจากวันที่เริ่มร่าง แล้วจะถูกลบ</span></div>
+      <div class="draft-card-head"><i data-lucide="file-clock"></i> แบบร่างที่ยังไม่ได้ส่ง ${rows.length} ใบ <span>— ${kind === 'opd' ? 'ต้องส่งภายในวันที่ทำ ร่างที่ค้างเกิน 3 วันจะถูกลบ' : 'ร่างอยู่ได้ 3 วันนับจากวันที่เริ่มร่าง แล้วจะถูกลบ'}</span></div>
       <div class="table-wrap" style="border:none;"><table><tbody>${this.rowsHtml(rows)}</tbody></table></div></div>`;
   },
   showAll(onLogin) {
@@ -146,7 +146,7 @@ const Drafts = {
           this.autoNote(true);
           this.upsertLocal(r.id, kind, title, payload);   // ไม่โหลดรายการร่างซ้ำทุกครั้งที่บันทึกอัตโนมัติ (คุณออม 14/11)
         } else {
-          Toast.show('บันทึกร่างแล้ว ✓ กลับมาทำต่อได้ภายใน 3 วัน (ยังไม่ส่งให้ผู้ตรวจ)', 'success', 5000);
+          Toast.show(kind === 'opd' ? 'บันทึกร่างแล้ว ✓ อย่าลืมกลับมาส่งภายในวันนี้ (ถ้าส่งวันอื่นต้องใส่สาเหตุ)' : 'บันทึกร่างแล้ว ✓ กลับมาทำต่อได้ภายใน 3 วัน (ยังไม่ส่งให้ผู้ตรวจ)', 'success', 5000);
           await this.refresh();
         }
         return true;
@@ -435,6 +435,7 @@ if (typeof renderOPD === 'function') {
     }
     if (d) {
       Drafts.applyFields(d.fields);
+      if (typeof opdSyncLate === 'function') opdSyncLate(); // ร่างข้ามวัน = ย้อนหลัง ต้องใส่สาเหตุ (คุณออม 22/12)
       ['opdRenderServices', 'opdRenderSales', 'opdRenderSupplies', 'opdRenderPhotos'].forEach(fn => { if (typeof window[fn] === 'function') window[fn](); });
       ['services', 'sales', 'supplies'].forEach(k => { if ((d[k] || []).length) document.getElementById(k + '-body')?.classList.remove('collapsed'); });
       Toast.show('เปิดแบบร่างแล้ว — ตรวจให้ครบแล้วกดบันทึก' + (d.hadDeposit ? ' (ถ้าเคยเชื่อมมัดจำ กรุณาเลือกมัดจำอีกครั้ง)' : ''), 'info', 5000);
@@ -444,7 +445,7 @@ if (typeof renderOPD === 'function') {
 }
 async function opdSaveDraftNew() {
   if (opdState.isShared) { Toast.show('พ่วง OPD ยังบันทึกร่างไม่ได้ — ใช้ได้กับบิลใหม่', 'warning'); return; }
-  const f = Drafts.fields(['opd-date', 'opd-hn', 'opd-customer', 'opd-source']);
+  const f = Drafts.fields(['opd-date', 'opd-hn', 'opd-customer', 'opd-source', 'opd-late-reason']);
   const hasLines = opdState.services.some(s => s.programCode) || opdState.sales.some(s => s.newProgram) || opdState.supplies.some(s => s.productCode);
   if (!String(f['opd-hn'] || '').trim() && !String(f['opd-customer'] || '').trim() && !hasLines && !opdState.photos.length) {
     Toast.show('ใส่ HN/ชื่อลูกค้า รายการ หรือรูปอย่างน้อย 1 อย่างก่อนบันทึกร่าง', 'error'); return;

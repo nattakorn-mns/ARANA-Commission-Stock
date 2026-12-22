@@ -9,7 +9,9 @@ renderOPD = async function(container) {
   if(modeSwitch&&sharedSearch&&headerActions){
     modeSwitch.classList.add('opd-mode-switch');
     modeSwitch.querySelector('label:nth-child(2) span').textContent='พ่วง OPD';
-    headerActions.append(modeSwitch);
+    // มือถือ (m-shell) ซ่อนหัวหน้าจอ → วางปุ่มเลือกไว้บนสุดของฟอร์ม ไม่งั้นกดพ่วง OPD เองไม่ได้ (คุณออม 22/12)
+    if(document.body.classList.contains('m-shell'))document.getElementById('opd-form').prepend(modeSwitch);
+    else headerActions.append(modeSwitch);
     sharedSearch.classList.add('shared-search-panel');
     sharedSearch.style.marginTop='0';
     document.getElementById('customer-section').before(sharedSearch);
@@ -35,7 +37,7 @@ renderOPD = async function(container) {
   const area=document.getElementById('photo-upload-area');
   area.onclick=openOPDCamera;area.tabIndex=0;area.setAttribute('role','button');area.setAttribute('aria-label','เปิดกล้องถ่าย OPD');
   area.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openOPDCamera();}};
-  area.querySelector('p').innerHTML='เปิดกล้องถ่ายภาพ OPD<br><span>ถ่ายใหม่เท่านั้น · แนบได้หลายภาพ</span>';
+  area.querySelector('p').innerHTML='เปิดกล้องถ่ายภาพ OPD<br><span>ถ่ายสดเท่านั้น · ถ่ายส่วนของตัวเอง · แนบได้หลายภาพ</span>';
   document.getElementById('photo-input').remove();
   // จอคอม/ไอแพดแนวนอน: 2 คอลัมน์ ซ้าย = ลูกค้า · ค่ามือ · เบิก / ขวา = ค่าคอม · รูป · ปุ่มบันทึก (มือถือเรียงต่อกันตามเดิม)
   const opdForm=document.getElementById('opd-form');
@@ -49,7 +51,8 @@ renderOPD = async function(container) {
     ['sales-section','photos-section'].forEach(id=>{const el=document.getElementById(id);if(el)right.append(el);});
     const actions=opdForm.querySelector('.opd-actions');if(actions)right.append(actions);
   }
-  if (opdState.editMode) opdApplyEditMode();
+  opdSyncLate();
+  if (opdState.editMode) { opdApplyEditMode(); modeSwitch?.remove(); } // แก้บิลเดิม ไม่ต้องเลือกโหมด
 };
 opdToggleSection=function(id){
  if(['customer-body','photos-body'].includes(id))return;
@@ -96,7 +99,7 @@ function closeOPDCamera(){opdCameraGeneration++;opdCameraStream?.getTracks().for
 async function openOPDCamera(){
  if(document.getElementById('opd-camera'))return;
  const dialog=document.createElement('dialog');dialog.id='opd-camera';
- dialog.innerHTML='<h3>ถ่ายภาพ OPD</h3><p>ตัวอย่างเท่านั้น — กรุณาใช้เอกสารทดสอบ</p><video autoplay muted playsinline></video><p id="camera-status" role="status">กำลังเปิดกล้อง…</p><div class="camera-actions"><button type="button" class="btn btn-secondary" id="camera-close">ยกเลิก</button><button type="button" class="btn btn-primary" id="camera-shot" disabled>ถ่ายภาพ</button></div>';
+ dialog.innerHTML='<h3>ถ่ายภาพ OPD</h3><p>ถ่ายใบ OPD ส่วนที่คุณทำ ให้เห็นครบทั้งใบ</p><video autoplay muted playsinline></video><p id="camera-status" role="status">กำลังเปิดกล้อง…</p><div class="camera-actions"><button type="button" class="btn btn-secondary" id="camera-close">ยกเลิก</button><button type="button" class="btn btn-primary" id="camera-shot" disabled>ถ่ายภาพ</button></div>';
  document.body.append(dialog);dialog.showModal();dialog.oncancel=e=>{e.preventDefault();closeOPDCamera();};dialog.querySelector('#camera-close').onclick=closeOPDCamera;
  const generation=++opdCameraGeneration;
  try{
@@ -109,7 +112,7 @@ async function openOPDCamera(){
    if(!video.videoWidth)return;
    const canvas=document.createElement('canvas'),scale=Math.min(1,1600/Math.max(video.videoWidth,video.videoHeight));
    canvas.width=Math.round(video.videoWidth*scale);canvas.height=Math.round(video.videoHeight*scale);canvas.getContext('2d').drawImage(video,0,0,canvas.width,canvas.height);
-   opdState.photos.push({id:'camera-'+Date.now(),name:'OPD-camera.jpg',data:canvas.toDataURL('image/jpeg',0.85)});opdRenderPhotos();closeOPDCamera();
+   opdState.photos.push({id:'camera-'+Date.now(),name:`OPD_${typeof currentUser!=='undefined'&&currentUser?currentUser.name||'':''}_${todayISO()}.jpg`,data:canvas.toDataURL('image/jpeg',0.85)});opdRenderPhotos();closeOPDCamera();
   };
  }catch(e){if(generation===opdCameraGeneration)dialog.querySelector('#camera-status').textContent='เปิดกล้องไม่ได้ กรุณาอนุญาตใช้กล้องและเปิดด้วยเบราว์เซอร์ที่รองรับ ไม่มีการเลือกจากอัลบั้ม';}
 }
