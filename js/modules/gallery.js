@@ -4,6 +4,8 @@
  */
 const GAL_KINDS = [['opd', 'OPD'], ['out', 'เบิกใช้'], ['in', 'รับเข้า'], ['transfer', 'โอน/รับโอน'], ['deposit', 'มัดจำ']];
 const GAL_ALL_BRANCH_ROLES = ['Admin', 'Audit', 'CommissionAudit', 'StockAudit'];
+// รูป OPD ดูได้เฉพาะผู้ตรวจ/บัญชี/ผู้ดูแลระบบ (คุณออม 22/12) — ฐานข้อมูลกันซ้ำอีกชั้นใน list_photos
+const galKinds = () => GAL_ALL_BRANCH_ROLES.includes(currentUser.role) ? GAL_KINDS : GAL_KINDS.filter(k => k[0] !== 'opd');
 let galFilter = null;
 let galRows = [];
 const galEsc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -23,8 +25,11 @@ const galThisMonth = () => new Date().toLocaleDateString('en-CA', { timeZone: 'A
 function renderGallery(container) {
   const allBranches = GAL_ALL_BRANCH_ROLES.includes(currentUser.role);
   const link = window._galleryLink; window._galleryLink = null;
+  const kinds = galKinds();
+  const wantKind = (link && link.kind) || (galFilter && galFilter.kind);
+  if (link && link.kind === 'opd' && !allBranches) Toast.show('รูป OPD ดูได้เฉพาะบัญชีและผู้ตรวจ', 'warning', 5000);
   galFilter = {
-    kind: (link && GAL_KINDS.some(k => k[0] === link.kind)) ? link.kind : (galFilter?.kind || 'opd'),
+    kind: kinds.some(k => k[0] === wantKind) ? wantKind : kinds[0][0],
     branch: allBranches ? ((link && link.branch) || galFilter?.branch || currentBranch) : currentBranch,
     month: (link && /^\d{4}-\d{2}$/.test(link.month)) ? link.month : (galFilter?.month || galThisMonth())
   };
@@ -32,7 +37,7 @@ function renderGallery(container) {
   container.innerHTML = `
     <div class="filter-bar">
       <div class="filter-group"><label class="filter-label">ประเภท</label>
-        <select class="filter-select" id="gal-kind" onchange="galFilter.kind=this.value;galLoad()">${GAL_KINDS.map(([k, n]) => `<option value="${k}" ${k === galFilter.kind ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
+        <select class="filter-select" id="gal-kind" onchange="galFilter.kind=this.value;galLoad()">${kinds.map(([k, n]) => `<option value="${k}" ${k === galFilter.kind ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
       <div class="filter-group"><label class="filter-label">สาขา</label>
         <select class="filter-select" id="gal-branch" ${allBranches ? '' : 'disabled'} onchange="galFilter.branch=this.value;galLoad()">${branches.map(b => `<option ${b === galFilter.branch ? 'selected' : ''}>${galEsc(b)}</option>`).join('')}</select></div>
       <div class="filter-group"><label class="filter-label">เดือน</label>

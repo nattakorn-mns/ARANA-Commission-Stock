@@ -76,11 +76,19 @@ const photo = "opdState.photos=[{data:'x',name:'OPD_ฟ้า.jpg'}]";
   });
   console.log(`\n${pass} PASS / ${fail} FAIL`); process.exitCode = fail ? 1 : 0;
 })();
-// รูป OPD: พนักงานเห็นแค่จำนวน ผู้ตรวจเห็นรูป · เมนูคลังรูปภาพไม่มีของพนักงาน (คุณออม 22/12)
+// รูป OPD: พนักงานเห็นแค่จำนวน ผู้ตรวจเห็นรูป · คลังรูปภาพของพนักงานไม่มี OPD (คุณออม 22/12)
 {
-  const app = fs.readFileSync(path.join(repo, 'js/app.js'), 'utf8');
-  const roles = /gallery: \{[^\n]*roles: \[([^\]]*)\]/.exec(app)[1];
-  assert.ok(!/Frontdesk|OnlineSales/.test(roles), 'พนักงานยังเห็นเมนูคลังรูปภาพ');
+  const kinds = (role, link) => {
+    const el = { innerHTML: '' }, notes = [];
+    const ctx = vm.createContext({ currentUser: { id: 'me', role }, currentBranch: 'แม่สอด', location: { search: '', pathname: '/' }, history: { replaceState() {} }, URLSearchParams,
+      window: { _galleryLink: link || null }, document: { getElementById: () => null, querySelectorAll: () => [] }, Toast: { show: x => notes.push(x) }, lucide: { createIcons() {} } });
+    vm.runInContext(fs.readFileSync(path.join(repo, 'js/modules/gallery.js'), 'utf8'), ctx);
+    ctx.box = el; vm.runInContext('renderGallery(box)', ctx);
+    return { opd: el.innerHTML.includes('value="opd"'), now: vm.runInContext('galFilter.kind', ctx), notes: notes.length };
+  };
+  assert.deepEqual(kinds('Frontdesk'), { opd: false, now: 'out', notes: 0 });
+  assert.deepEqual(kinds('Frontdesk', { kind: 'opd' }), { opd: false, now: 'out', notes: 1 }); // เปิดจากลิงก์รูป OPD
+  assert.deepEqual(kinds('Audit'), { opd: true, now: 'opd', notes: 0 });
   const open = role => {
     let html = '';
     const ctx = vm.createContext({ currentUser: { id: 'me', role }, window: {}, document: { getElementById: () => null, querySelectorAll: () => [], addEventListener() {} },

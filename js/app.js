@@ -260,8 +260,8 @@ const ROUTES = {
   audit: { label: 'Audit Room', icon: 'shield-check', roles: ['Audit', 'CommissionAudit', 'StockAudit', 'Admin'], render: () => renderAudit(getPage()) },
   balance: { label: 'สต๊อกคงเหลือ', icon: 'layers', roles: ['Audit', 'Admin'], render: () => renderBalance(getPage()) },
   reports: { label: 'รายงานผลงานพนักงาน', icon: 'bar-chart-3', roles: ['Frontdesk', 'Admin'], render: () => renderReports(getPage()) },
-  // (คุณออม 22/12) พนักงานดูรูป OPD ไม่ได้ → ปิดเมนูคลังรูปภาพของพนักงานทุกอุปกรณ์ เหลือเฉพาะผู้ตรวจ/บัญชี/ผู้ดูแลระบบ
-  gallery: { label: 'คลังรูปภาพ', icon: 'images', roles: ['Audit', 'CommissionAudit', 'StockAudit', 'Admin'], render: () => renderGallery(getPage()) },
+  // (คุณออม 22/12) พนักงานดูได้ ยกเว้นรูป OPD (ตัดประเภท OPD ออกใน gallery.js)
+  gallery: { label: 'คลังรูปภาพ', icon: 'images', roles: ['Frontdesk', 'OnlineSales', 'Audit', 'CommissionAudit', 'StockAudit', 'Admin'], render: () => renderGallery(getPage()) },
   settings: { label: 'ตั้งค่า', icon: 'settings', roles: ['Admin', 'Audit', 'CommissionAudit'], render: () => renderSettings(getPage()) },
   admin: { label: 'ผู้ดูแลระบบ', icon: 'user-cog', roles: ['Admin'], render: () => renderAdmin(getPage()) },
   admin_dashboard: { label: 'ระบบ Admin Dashboard', icon: 'layout-dashboard', roles: ['Admin'], render: () => renderAdminDashboard(getPage()) },
