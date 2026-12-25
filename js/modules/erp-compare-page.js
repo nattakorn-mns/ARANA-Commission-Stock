@@ -167,7 +167,7 @@ function cmpMatchList(list) {
       const line = `<button type="button" class="cmp-mini ${openI[it.key] ? 'open' : ''}" onclick="cmpMiniToggle(${idx})">
         <span class="nm">${openI[it.key] ? '▾' : '▸'} ${cmpEsc(it.customer_name || it.hn || '-')}${e0.bill_ref ? ` <u class="cmp-billno">${cmpEsc(e0.bill_ref)}</u>` : ''}</span>
         <span class="a">${cmpMoney(it.erpAmount)}</span></button>`;
-      return line + (openI[it.key] ? cmpCard(it, false) : '');
+      return line + (openI[it.key] ? cmpCard(it, true) : '');
     }).join('');
   }).join('') + '</div>';
 }
@@ -260,8 +260,7 @@ function cmpCard(it, actions) {
   const l2 = `<div class="cmp-row"><small>${cmpEsc(it.fee_kind)}</small><span>${cmpSaleChip(it)} ${cmpEsc(it.program || '-')}</span></div>`
     + row('ชื่อใน ERP', erpName) + row('รายการใน ERP', csProg)
     + row('คีย์ ERP', e0.keyed_by_name ? who : '') + (!e0.keyed_by_name && cmpIsAll() ? row('พนักงาน', cmpUserLabel(it.staff_user_id, e0.staff_name)) : '');
-  const repNote = rep && (rep.erp_note || rep.ack_note || rep.error)
-    ? `<div class="l2">${cmpEsc(rep.erp_note ? 'หน้าร้าน: ' + rep.erp_note : rep.ack_note ? 'ผู้ตรวจ: ' + rep.ack_note : rep.error)}</div>` : '';
+  const repNote = cmpRepNote(rep);
   return `<div class="cmp-bill">
     <div class="l1"><span class="nm"><i>${cmpDateBE(it.date)}</i> ${cmpEsc(it.customer_name || it.hn || '-')}${e0.bill_ref ? ` <u class="cmp-billno">${cmpEsc(e0.bill_ref)}</u>` : ''}</span>${st}</div>
     <div class="cmp-rows">${l2}</div>${nameTag}${repNote}
@@ -272,11 +271,85 @@ function cmpCard(it, actions) {
   </div>`;
 }
 
+// ข้อความใต้การ์ด: แก้จากเท่าไรเป็นเท่าไร + คำตอบจากหน้าร้าน/ผู้ตรวจ
+function cmpRepNote(rep) {
+  if (!rep) return '';
+  const out = [];
+  if (Array.isArray(rep.fix_lines) && rep.fix_lines.length) {
+    const s = k => rep.fix_lines.reduce((n, x) => n + Number((x[k] || {}).amount || 0), 0);
+    out.push(rep.confirm_state === 'ไม่อนุมัติ' ? `ขอแก้ ${cmpMoney(s('old'))} เป็น ${cmpMoney(s('new'))} — ยอดกลับเป็น ${cmpMoney(s('old'))}` : `${cmpIsAll() ? 'พนักงาน' : 'ฉัน'}แก้จาก ${cmpMoney(s('old'))} เป็น ${cmpMoney(s('new'))}`);
+  }
+  if (rep.confirm_note) out.push('ผู้ตรวจ: ' + rep.confirm_note);
+  const front = (rep.front && rep.front.note) || rep.erp_note;
+  if (front) out.push('หน้าร้าน: ' + front);
+  if (!rep.confirm_note && rep.ack_note) out.push('ผู้ตรวจ: ' + rep.ack_note);
+  if (!out.length && rep.error) out.push(rep.error);
+  return out.map(x => `<div class="l2">${cmpEsc(x)}</div>`).join('');
+}
+
+// ── (00510 · คุณออม 25/12) "ฉันส่งผิดเอง" = แก้ยอดที่แถวนี้เลย ไม่ต้องไปหน้าอื่น ──
+function cmpReload() { if (cmpState.tab === 'hand') { hfdState.reportsDirty = true; hfdLoad(); } else cmpLoad(); }
+function cmpRepaint() { if (cmpState.tab === 'hand') hfdPaint(); else cmpPaint(); }
+function cmpFixOpen(idx) {
+  const it = cmpState.items[idx];
+  if (!it || !it.cs.length) return;
+  cmpState.fix = { key: it.key, note: '', rows: it.cs.map(l => ({ id: l.id, src: l.src, program: l.program, base: l.base == null ? '' : String(l.base), pct: l.pct == null ? '' : String(l.pct), amount: String(l.amount) })) };
+  cmpRepaint();
+  const el = document.querySelector('.cmp-fix input:not([disabled])'); if (el) { el.focus(); el.select(); el.scrollIntoView({ block: 'center' }); }
+}
+function cmpFixClose() { cmpState.fix = null; cmpRepaint(); }
+function cmpFixSet(i, f, v) {
+  const r = cmpState.fix && cmpState.fix.rows[i]; if (!r) return;
+  r[f] = v;
+  // ยอดคิดคอม × % = ค่าคอม คำนวณให้เอง (แก้ค่าคอมตรง ๆ ทีหลังได้)
+  if (f !== 'amount' && r.base !== '' && r.pct !== '') {
+    r.amount = String(Math.round(Number(r.base) * Number(r.pct)) / 100);
+    const el = document.getElementById('cmp-fix-amt-' + i); if (el) el.value = r.amount;
+  }
+}
+function cmpFixForm(it, idx) {
+  const f = cmpState.fix, many = f.rows.length > 1;
+  const inp = (i, k, label, dis) => `<label>${label}<input class="form-input" type="number" inputmode="decimal" min="0" step="any" id="${k === 'amount' ? 'cmp-fix-amt-' + i : 'cmp-fix-' + k + '-' + i}" value="${cmpEsc(f.rows[i][k])}" ${dis ? 'disabled' : ''} oninput="cmpFixSet(${i},'${k}',this.value)"></label>`;
+  return `<div class="cmp-fix"><b>แก้ยอดที่ฉันส่ง</b>
+    ${f.rows.map((r, i) => `${many ? `<div class="l2">${cmpEsc(r.program || '-')}</div>` : ''}<div class="cmp-fix-row ${r.src === 'service' ? 'one' : ''}">${r.src === 'service' ? '' : inp(i, 'base', 'ยอดคิดคอม', r.src === 'deposit') + inp(i, 'pct', 'คิดที่ %')}${inp(i, 'amount', it.fee_kind === 'ค่ามือ' ? 'ค่ามือที่ถูก' : 'ค่าคอมที่ถูก')}</div>`).join('')}
+    <label>ส่งผิดเพราะอะไร<textarea class="form-textarea" id="cmp-fix-note" rows="2" placeholder="เช่น ลืมหักส่วนลด" oninput="cmpState.fix.note=this.value">${cmpEsc(f.note)}</textarea></label>
+    <div class="l2">ยอดของฉันเปลี่ยนทันที รอผู้ตรวจยืนยัน · ไม่ได้รับค่านี้ให้ใส่ 0</div>
+    <div class="cmp-btn2 fix"><button class="btn btn-ghost" onclick="cmpFixClose()">ยกเลิก</button><button class="btn btn-primary" id="cmp-fix-send" onclick="cmpFixSend(${idx})">ส่งยอดที่แก้</button></div></div>`;
+}
+async function cmpFixSend(idx) {
+  const it = cmpState.items[idx], f = cmpState.fix;
+  if (!it || !f || f.key !== it.key) return;
+  if (f.rows.some(r => String(r.amount).trim() === '' || !(Number(r.amount) >= 0))) { Toast.show('ใส่ยอดเป็นตัวเลข ตั้งแต่ 0 ขึ้นไป', 'error'); return; }
+  if (f.rows.every((r, i) => Math.abs(Number(r.amount) - Number(it.cs[i].amount)) < 0.005)) { Toast.show('ยอดยังเท่าเดิม', 'error'); return; }
+  if (!f.note.trim()) { Toast.show('กรุณาบอกว่าส่งผิดเพราะอะไร', 'error'); return; }
+  const btn = document.getElementById('cmp-fix-send'); if (btn) btn.disabled = true;
+  try {
+    const res = await DB.fixMyFeeSupabase({ ...cmpReportPayload(it, f.note.trim()), fixes: f.rows.map(r => ({ id: r.id, amount: r.amount, pct: r.src === 'service' ? '' : r.pct, base: r.src === 'sale' ? r.base : '' })) });
+    cmpState.fix = null;
+    Toast.show(res && res.state === 'รอยืนยัน' ? 'แก้แล้ว ยอดตรงกับ ERP · รอผู้ตรวจยืนยัน' : 'แก้แล้ว แต่ ERP ยังไม่ตรง · ส่งให้หน้าร้านแก้ ERP แล้ว', 'success', 6000);
+  } catch (e) {
+    Toast.show((e && e.hint) || (e && e.message) || 'ส่งไม่สำเร็จ', 'error', 6000);
+    if (btn) btn.disabled = false;
+    return;
+  }
+  cmpReload();
+}
+
 function cmpActions(it, idx, rep) {
+  const own = !!it.staff_user_id && it.staff_user_id === (cmpState.data.me || {}).id;
+  const canReport = !!it.staff_user_id && (cmpIsAll() || own);
+  const canFix = own && !cmpIsAll() && it.cs.length > 0;
+  if (canFix && cmpState.fix && cmpState.fix.key === it.key) return cmpFixForm(it, idx);
+  // แก้ยอดเองไว้แล้ว ยังไม่ยืนยัน: แก้อีกครั้ง / ยกเลิก (ยอดกลับเป็นเดิม) ได้ แม้ยอดจะตรงกันแล้ว
+  if (rep && rep.kind === 'me_wrong' && ['รอยืนยัน', 'รอหน้าร้านแก้', 'หน้าร้านไม่แก้'].includes(rep.confirm_state)) {
+    if (!own || cmpIsAll()) return '';
+    return `<div class="cmp-btn1">${canFix ? `<button class="btn btn-ghost" onclick="cmpFixOpen(${idx})">แก้ยอดอีกครั้ง</button>` : ''}${rep.front && rep.front.status === 'แก้แล้ว' ? '' : `<button class="btn btn-ghost" onclick="cmpCancel('${rep.id}',true)">ยกเลิก ใช้ยอดเดิม</button>`}</div>`;
+  }
   if (it.status === 'match') return '';
-  const canReport = !!it.staff_user_id && (cmpIsAll() || it.staff_user_id === (cmpState.data.me || {}).id);
+  if (rep && ['ยืนยันแล้ว', 'ไม่อนุมัติ'].includes(rep.confirm_state)) rep = null; // เรื่องเดิมจบแล้ว แจ้งใหม่ได้
   if (rep) {
     const b = [];
+    if (canFix && rep.status !== 'กำลังส่ง' && !rep.confirm_state && !(rep.kind === 'erp_wrong' && rep.status === 'ส่งแล้ว')) b.push(`<button class="btn btn-primary" onclick="cmpFixOpen(${idx})">แก้ยอดที่ฉันส่ง</button>`);
     if (rep.status === 'ส่งไม่สำเร็จ') b.push(`<button class="btn btn-primary" onclick="cmpOpenReport(${idx},'erp_wrong')">ส่งอีกครั้ง</button>`);
     if (cmpIsAll() && rep.kind === 'me_wrong' && rep.status === 'ส่งแล้ว') b.push(`<button class="btn btn-primary" onclick="cmpAck('${rep.id}',false)">รับเรื่อง</button>`);
     if (cmpIsAll() && rep.kind === 'me_wrong' && rep.status === 'ผู้ตรวจรับเรื่อง') b.push(`<button class="btn btn-ghost" onclick="cmpAck('${rep.id}',true)">ยกเลิกการรับเรื่อง</button>`);
@@ -286,11 +359,11 @@ function cmpActions(it, idx, rep) {
   if (!canReport) return it.staff_user_id ? '' : '<div class="l2">ไม่พบชื่อพนักงานคนนี้ในระบบนี้ — แจ้งผู้ดูแลระบบ</div>';
   if (it.status === 'mismatch') {
     return `<div class="cmp-btn2"><button class="btn btn-primary" onclick="cmpOpenReport(${idx},'erp_wrong')"><span class="cf-long">ERP ผิด แจ้งหน้าร้านแก้</span><span class="cf-short">แจ้ง ERP ผิด</span></button>
-      <button class="btn btn-ghost" onclick="cmpOpenReport(${idx},'me_wrong')"><span class="cf-long">ฉันส่งผิดเอง แจ้งผู้ตรวจ</span><span class="cf-short">ฉันส่งผิดเอง</span></button></div>`;
+      ${canFix ? `<button class="btn btn-ghost" onclick="cmpFixOpen(${idx})">ฉันส่งผิดเอง</button>` : ''}</div>`;
   }
   if (it.status === 'cs_only') {
     return `<div class="cmp-btn2"><button class="btn btn-primary" onclick="cmpOpenReport(${idx},'erp_wrong')"><span class="cf-long">แจ้งหน้าร้านให้ลง</span><span class="cf-short">แจ้งให้ลง ERP</span></button>
-      <button class="btn btn-ghost" onclick="cmpOpenReport(${idx},'me_wrong')"><span class="cf-long">ฉันส่งผิดเอง แจ้งผู้ตรวจ</span><span class="cf-short">ฉันส่งผิดเอง</span></button></div>`;
+      ${canFix ? `<button class="btn btn-ghost" onclick="cmpFixOpen(${idx})">ฉันส่งผิดเอง</button>` : ''}</div>`;
   }
   // (คุณออม 20/12) ตำแหน่งปุ่มเหมือนกันทุกการ์ด: บนจอ ซ้าย = ฝั่งฉัน · ขวา = ฝั่ง ERP (ใต้กล่องของฝั่งนั้น) — สลับด้วย CSS order ใน rd-compare.css ปุ่ม ERP ยังเขียนก่อนในโค้ด
   return `<div class="cmp-btn2"><button class="btn btn-primary" onclick="cmpOpenReport(${idx},'erp_wrong')"><span class="cf-long">ERP ลงผิด แจ้งหน้าร้าน</span><span class="cf-short">แจ้ง ERP ผิด</span></button>
@@ -335,28 +408,18 @@ function cmpToggle(i) { const p = (cmpState.people || [])[i]; if (!p) return; cm
 function cmpOpenReport(idx, kind) {
   const it = cmpState.items[idx];
   if (!it) return;
-  const erpWrong = kind === 'erp_wrong';
-  const title = erpWrong ? (it.status === 'cs_only' ? 'แจ้งหน้าร้านให้ลงใน ERP' : 'ERP ผิด แจ้งหน้าร้านแก้') : 'ฉันส่งผิดเอง แจ้งผู้ตรวจ';
-  const hint = erpWrong
-    ? 'ส่งไปที่เมนู "แจ้งแก้ค่ามือ/ค่าคอม" ใน ERP (ใต้รายการขาย) ให้คนที่คีย์รายการนี้แก้ · สถานะจะกลับมาที่หน้านี้'
-    : cmpOwnDepositId(it)   // (คุณออม 14/11) มัดจำของตัวเอง → เปิดฟอร์มขอแก้ไขมัดจำต่อให้เลย
-      ? 'ผู้ตรวจจะเห็นเรื่องนี้ แล้วระบบเปิดฟอร์มมัดจำเดิมให้แก้ต่อ — แก้แล้วส่ง ข้อมูลใหม่มีผลทันที รอผู้ตรวจอนุมัติ'
-      : 'ผู้ตรวจจะเห็นเรื่องนี้' + (it.cs[0] && it.cs[0].bill_id ? ' และระบบส่ง "ขอแก้ไขบิล" แบบเดิมให้ด้วย — อนุมัติแล้วกดแก้บิลได้' : '');
+  if (kind !== 'erp_wrong') { cmpFixOpen(idx); return; }
+  const title = it.status === 'cs_only' ? 'แจ้งหน้าร้านให้ลงใน ERP' : 'ERP ผิด แจ้งหน้าร้านแก้';
+  const hint = 'ส่งไปที่เมนู "แจ้งแก้ค่ามือ/ค่าคอม" ใน ERP (ใต้รายการขาย) ให้คนที่คีย์รายการนี้แก้ · สถานะจะกลับมาที่หน้านี้';
   openModal(`<div class="modal"><div class="modal-header"><h3 class="modal-title">${cmpEsc(title)}</h3></div>
     <div class="modal-body">
       <p style="font-size:13.5px;margin:0 0 8px;">${cmpDay(it.date)} · ${cmpEsc(it.customer_name || it.hn)} · ${cmpEsc(it.fee_kind)} — ที่ส่ง ${cmpMoney(it.csAmount)} / ใน ERP ${cmpMoney(it.erpAmount)}</p>
       <div class="cmp-note" style="color:inherit;">${cmpEsc(hint)}</div>
-      <label class="form-label" style="margin-top:10px;">${erpWrong ? 'รายละเอียดเพิ่มเติม (ถ้ามี)' : 'ส่งผิดตรงไหน'} ${erpWrong ? '' : '<span class="required">*</span>'}</label>
-      <textarea id="cmp-note" class="form-textarea" rows="3" placeholder="${erpWrong ? 'เช่น ยอดตั้งต้นควรเป็น 20,000' : 'เช่น ใส่ค่าคอมผิด ควรเป็น 250'}"></textarea>
+      <label class="form-label" style="margin-top:10px;">รายละเอียดเพิ่มเติม (ถ้ามี)</label>
+      <textarea id="cmp-note" class="form-textarea" rows="3" placeholder="เช่น ยอดตั้งต้นควรเป็น 20,000"></textarea>
     </div>
     <div class="modal-footer"><button class="btn btn-ghost" onclick="closeModalDirect()">ยกเลิก</button>
-      <button class="btn btn-primary" id="cmp-send" onclick="cmpSendReport(${idx},'${erpWrong ? 'erp_wrong' : 'me_wrong'}')">ส่งเรื่อง</button></div></div>`);
-}
-
-// (คุณออม 14/11) รายการนี้เป็นมัดจำที่ตัวเองบันทึก → เลขมัดจำ (ไม่ใช่ = null)
-function cmpOwnDepositId(it) {
-  const c0 = (it && it.cs && it.cs[0]) || {};
-  return c0.deposit_id && it.staff_user_id === ((cmpState.data || {}).me || {}).id ? c0.deposit_id : null;
+      <button class="btn btn-primary" id="cmp-send" onclick="cmpSendReport(${idx})">ส่งเรื่อง</button></div></div>`);
 }
 
 function cmpReportPayload(it, note) {
@@ -371,38 +434,21 @@ function cmpReportPayload(it, note) {
   };
 }
 
-async function cmpSendReport(idx, kind) {
+async function cmpSendReport(idx) {
   const it = cmpState.items[idx];
   const note = ((document.getElementById('cmp-note') || {}).value || '').trim();
   if (!it) return;
-  if (kind === 'me_wrong' && !note) { Toast.show('กรุณาบอกว่าส่งผิดตรงไหน', 'error'); return; }
   const btn = document.getElementById('cmp-send'); if (btn) btn.disabled = true;
   try {
-    const payload = cmpReportPayload(it, note);
-    if (kind === 'erp_wrong') {
-      await DB.erpCompareReportSupabase(payload);
-      Toast.show('ส่งให้หน้าร้านแล้ว', 'success');
-    } else {
-      // บิล OPD ของตัวเอง: ส่ง "ขอแก้ไขบิล" แบบเดิมด้วย (ส่งไม่ได้ เช่น มีคำขอค้างอยู่แล้ว = ยังแจ้งผู้ตรวจได้ตามปกติ)
-      let editOk = null;
-      const billId = it.cs[0] && it.cs[0].bill_id;
-      if (billId && it.staff_user_id === (cmpState.data.me || {}).id) {
-        try { await DB.requestBillEditSupabase(billId, '[เทียบกับ ERP] ' + note); editOk = true; } catch (e) { editOk = false; }
-      }
-      payload.edit_request_ok = editOk;
-      await DB.erpCompareMeWrongSupabase(payload);
-      Toast.show(editOk === false ? 'แจ้งผู้ตรวจแล้ว (คำขอแก้ไขบิลส่งไม่ได้ อาจมีคำขอค้างอยู่)' : 'แจ้งผู้ตรวจแล้ว', 'success', 4000);
-      // (คุณออม 14/11) มัดจำของตัวเอง: เปิดฟอร์มขอแก้ไขมัดจำ พร้อมเหตุผลที่พิมพ์ไว้
-      const depId = cmpOwnDepositId(it);
-      if (depId && typeof depEditOpen === 'function') { closeModalDirect(); depEditOpen(depId, '[เทียบกับ ERP] ' + note); return; }
-    }
+    await DB.erpCompareReportSupabase(cmpReportPayload(it, note));
+    Toast.show('ส่งให้หน้าร้านแล้ว', 'success');
     closeModalDirect();
   } catch (e) {
     Toast.show((e && e.hint) || (e && e.message) || 'ส่งไม่สำเร็จ', 'error', 6000);
     if (btn) btn.disabled = false;
     closeModalDirect();
   }
-  cmpLoad();
+  cmpReload();
 }
 
 function cmpSendMore(idx) {
@@ -411,11 +457,11 @@ function cmpSendMore(idx) {
   navigate('opd');
 }
 
-async function cmpCancel(reportId) {
-  if (!confirm('ยกเลิกเรื่องนี้? (ถ้าหน้าร้าน/ผู้ตรวจจัดการไปแล้วจะยกเลิกไม่ได้)')) return;
+async function cmpCancel(reportId, restore) {
+  if (!confirm(restore ? 'ยกเลิกการแก้ แล้วใช้ยอดเดิม?' : 'ยกเลิกเรื่องนี้? (ถ้าหน้าร้าน/ผู้ตรวจจัดการไปแล้วจะยกเลิกไม่ได้)')) return;
   try { await DB.erpCompareCancelSupabase(reportId); Toast.show('ยกเลิกเรื่องแล้ว', 'success'); }
   catch (e) { Toast.show((e && e.hint) || (e && e.message) || 'ยกเลิกไม่สำเร็จ', 'error', 6000); }
-  cmpLoad();
+  cmpReload();
 }
 
 async function cmpAck(reportId, undo) {

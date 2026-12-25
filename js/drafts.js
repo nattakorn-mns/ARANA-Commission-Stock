@@ -83,6 +83,8 @@ const Drafts = {
       pill.classList.toggle('draft-pill-late', this.isLate() && this.expiringTonight().length > 0);
     }
     document.querySelectorAll('[data-draft-card]').forEach(el => { el.outerHTML = this.cardHtml(el.dataset.draftCard); });
+    // จำนวนร่างเปลี่ยน → ปลดล็อก/ล็อกปุ่มส่งสรุปรายวัน (คุณออม 25/12)
+    if (this._lockN !== this.list.length) { this._lockN = this.list.length; if (typeof mineConfirmBar === 'function' && document.getElementById('sum-confirm')) mineConfirmBar(); }
     // ป้ายตัวเลขข้างชื่อเมนู (สรุปยอดของฉัน = ร่างทั้งหมด)
     document.querySelectorAll('.draft-nav-badge').forEach(b => b.remove());
     const counts = {};

@@ -125,13 +125,14 @@ const run = (csLines, erpRows, from = '2026-10-26', to = '2026-11-25', reports =
     const els = new Map(), toasts = [], modals = [], navs = [];
     const el = (id) => { if (!els.has(id)) els.set(id, { id, innerHTML: '', value: '', disabled: false }); return els.get(id); };
     const ctx = vm.createContext({ console, Date, Map, Set, Math, JSON, Promise, Array, Object, String, Number,
-      document: { getElementById: (id) => (id === 'cmp-body' || id === 'cmp-branch-box' || id === 'cmp-note' || id === 'cmp-send') ? el(id) : null },
+      document: { getElementById: (id) => (id === 'cmp-body' || id === 'cmp-branch-box' || id === 'cmp-note' || id === 'cmp-send') ? el(id) : null, querySelector: () => null },
       lucide: { createIcons() {} }, Toast: { show: (...x) => toasts.push(x) }, openModal: (h) => modals.push(h), closeModalDirect() {},
       navigate: (r) => navs.push(r), confirm: () => true, prompt: () => 'โอเค',
       todayISO: () => '2026-11-14', formatCurrency: (n) => String(n), formatDateTime: (x) => String(x),
       DB: { stockErrorText: (e) => e.message, erpCompareDataSupabase: async () => dbResult, calls: [],
         async erpCompareReportSupabase(p) { this.calls.push(['report', p]); return { ok: true }; },
         async erpCompareMeWrongSupabase(p) { this.calls.push(['me', p]); return 'id'; },
+        async fixMyFeeSupabase(p) { this.calls.push(['fix', p]); return { state: 'รอยืนยัน' }; },
         async requestBillEditSupabase(b, r) { this.calls.push(['edit', b, r]); return true; },
         async erpCompareCancelSupabase(id) { this.calls.push(['cancel', id]); return { ok: true }; } }, ...extra });
     ctx.window = ctx;
@@ -152,7 +153,7 @@ const run = (csLines, erpRows, from = '2026-10-26', to = '2026-11-25', reports =
   await check('หน้าเว็บ พนักงาน: 3 ช่องสรุป + ปุ่ม 2 ทางเท่ากัน · แจ้ง "ERP ผิด" ส่ง payload ครบ', async () => {
     const p = page(sample('own')); await p.render();
     const h = p.el('cmp-body').innerHTML;
-    assert.match(h, /ยอดไม่ตรง/); assert.match(h, /ERP ผิด แจ้งหน้าร้านแก้/); assert.match(h, /ฉันส่งผิดเอง แจ้งผู้ตรวจ/);
+    assert.match(h, /ยอดไม่ตรง/); assert.match(h, /ERP ผิด แจ้งหน้าร้านแก้/); assert.match(h, /ฉันส่งผิดเอง/);
     // (คุณออม 20/12) ดูได้ทีละกล่อง — กดกล่อง "มีฝั่งเดียว" แล้วจึงเห็นปุ่มของกลุ่มนั้น · ปุ่มฝั่ง ERP อยู่ซ้ายเสมอ
     assert.doesNotMatch(h, /แจ้งหน้าร้านให้ลง/);
     vm.runInContext("cmpPickBox('one')", p.ctx);
@@ -170,16 +171,26 @@ const run = (csLines, erpRows, from = '2026-10-26', to = '2026-11-25', reports =
     assert.equal(pl.staff_user_id, 'U1'); assert.equal(pl.fee_kind, 'ค่าคอม'); assert.equal(pl.note, 'ยอดตั้งต้นผิด');
     assert.equal(vm.runInContext("cmpState.items.filter(i => i.fee_kind !== 'ค่าคอม').length", p.ctx), 0);   // ค่ามือไม่ปนในแท็บค่าคอม
   });
-  await check('หน้าเว็บ พนักงาน: "ฉันส่งผิดเอง" ต้องใส่เหตุผล · ส่งขอแก้ไขบิลแบบเดิมด้วย', async () => {
-    const p = page(sample('own')); await p.render();
+  await check('หน้าเว็บ พนักงาน: "ฉันส่งผิดเอง" แก้ยอดที่แถวเดิม · ต้องใส่ยอดใหม่และเหตุผล · คำนวณจาก %', async () => {
+    const d = sample('own'); d.cs_lines[0] = { ...d.cs_lines[0], src: 'sale', base: 2000, pct: 5 };
+    const p = page(d); await p.render();
     const idx = vm.runInContext("cmpState.items.findIndex(i => i.status === 'mismatch')", p.ctx);
-    vm.runInContext(`cmpOpenReport(${idx}, 'me_wrong')`, p.ctx);
-    await vm.runInContext(`cmpSendReport(${idx}, 'me_wrong')`, p.ctx);
-    assert.equal(p.ctx.DB.calls.length, 0);
-    p.el('cmp-note').value = 'ใส่ 100 ผิด ควรเป็น 80';
-    await vm.runInContext(`cmpSendReport(${idx}, 'me_wrong')`, p.ctx);
-    assert.deepEqual(p.ctx.DB.calls.map(c => c[0]), ['edit', 'me']);
-    assert.equal(p.ctx.DB.calls[0][1], 'B1'); assert.equal(p.ctx.DB.calls[1][1].edit_request_ok, true);
+    vm.runInContext(`cmpFixOpen(${idx})`, p.ctx);
+    assert.match(p.el('cmp-body').innerHTML, /แก้ยอดที่ฉันส่ง/); assert.equal(p.modals.length, 0);
+    await vm.runInContext(`cmpFixSend(${idx})`, p.ctx); assert.equal(p.ctx.DB.calls.length, 0);      // ยอดเท่าเดิม
+    vm.runInContext("cmpFixSet(0,'pct','4')", p.ctx);
+    assert.equal(vm.runInContext('cmpState.fix.rows[0].amount', p.ctx), '80');
+    await vm.runInContext(`cmpFixSend(${idx})`, p.ctx); assert.equal(p.ctx.DB.calls.length, 0);      // ยังไม่ใส่เหตุผล
+    vm.runInContext("cmpState.fix.note='ใช้ % ผิด'", p.ctx);
+    await vm.runInContext(`cmpFixSend(${idx})`, p.ctx);
+    const [kind, pl] = p.ctx.DB.calls[0];
+    assert.equal(kind, 'fix'); assert.equal(pl.fixes.length, 1); assert.equal(pl.fixes[0].amount, '80'); assert.equal(pl.note, 'ใช้ % ผิด');
+  });
+  await check('ป้ายรอยืนยัน · แจ้งใหม่ใช้เรื่องล่าสุด', () => {
+    assert.equal(C.reportLabel({ kind: 'me_wrong', status: 'ส่งแล้ว', confirm_state: 'รอยืนยัน' }).who, 'ผู้ตรวจ');
+    assert.match(C.reportLabel({ kind: 'me_wrong', status: 'ส่งแล้ว', confirm_state: 'รอหน้าร้านแก้', front: { still_wrong: true } }).text, /ยังไม่ตรง/);
+    const it = { key: 'k', cs: [{ id: 'a' }], erp: [] };
+    assert.equal(C.findReport(it, [{ id: 1, status: 'ส่งแล้ว', cs_ids: ['a'], created_at: '2026-12-26' }, { id: 2, status: 'ส่งแล้ว', cs_ids: ['a'], created_at: '2026-12-25' }]).id, 1);
   });
   await check('หน้าเว็บ ผู้ตรวจ: สรุปรายคน กดชื่อกางรายการ · มีเรื่องแล้วขึ้นสถานะ + ปุ่มยกเลิก', async () => {
     const d = sample('all');

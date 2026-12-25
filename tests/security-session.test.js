@@ -88,7 +88,9 @@ const DB = context.__DB;
     // เทียบค่ามือรวมรายวัน (13–14/12): เรียก private.require_app_session + require_role (Audit / CommissionAudit / Admin) ก่อนทำงาน · อ่านอย่างเดียว
     'daily_handfee_compare',
     // แถวจากชีตที่รับเข้าไม่ได้ (20/12): เรียก private.require_app_session ก่อน · คืนรายการเฉพาะบทบาทที่เห็นทุกคนในหน้าเทียบ · อ่านอย่างเดียว
-    'sheet_ingest_problems'
+    'sheet_ingest_problems',
+    // 00510 (25/12): ทุกตัวเรียก require_app_session ก่อน · แก้/เห็นได้เฉพาะยอดของตัวเอง · สรุปเบิก OPD เฉพาะสาขาตัวเอง
+    'fix_my_fee', 'my_fee_fixes', 'opd_use_day'
   ]);
   const positionRpcNames = [...source.matchAll(/_positionRpc\('([^']+)'/g)].map(match => match[1]);
   assert.ok(positionRpcNames.length > 0);

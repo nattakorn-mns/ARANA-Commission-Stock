@@ -6,13 +6,15 @@
 // ============================================================
 const hfdState = { period: null, rows: [], people: [], view: 'problem', branch: '', open: {}, seq: 0, lastPull: null, own: false };
 const HFD_TOL = 0.01;
+const HFD_CASE_FROM = '2026-12-26';   // (คุณออม 25/12) ตั้งแต่วันนี้ พนักงานลงค่ามือทีละเคสในระบบนี้ → เทียบ/แก้ทีละเคส · วันก่อนหน้าใช้ยอดรวมทั้งวันแบบเดิม
 
 // คำนวณล้วน (ทดสอบด้วย node ได้): 1 แถว = 1 คน 1 วัน
 function hfdJudge(r) {
   const erp = Math.round(Number(r.erp_fee || 0) * 100) / 100;
   const legacy = Array.isArray(r.legacy) ? r.legacy.map(Number) : null;
   let sent = null, source = '', note = '';
-  if (r.confirm_fee != null) { sent = Number(r.confirm_fee); source = 'ยืนยันยอดในระบบ'; }
+  if (String(r.date || '').slice(0, 10) >= HFD_CASE_FROM && r.cs_fee != null) { sent = Number(r.cs_fee); source = `ลงไว้ ${r.cs_n || 0} เคส`; }
+  else if (r.confirm_fee != null) { sent = Number(r.confirm_fee); source = 'ยืนยันยอดในระบบ'; }
   else if (legacy && legacy.length) {
     source = 'ชีตเดิม';
     const total = legacy.reduce((s, v) => s + v, 0), last = legacy[legacy.length - 1];
@@ -101,7 +103,14 @@ async function hfdLoad() {
     if (seq !== hfdState.seq) return;
     hfdState.reportsDirty = false;
     hfdState.reports = ((cd && cd.reports) || []).filter(r => r.fee_kind === 'ค่ามือ' && r.status !== 'ยกเลิก');
-  } catch (e) { hfdState.reports = []; }
+    hfdState.cases = [];
+    if (hfdState.own && cd) {
+      const uid = (data.rows[0] || {}).user_id || (cd.me || {}).id;
+      if (pv) { cd.scope = 'own'; cd.me = { ...cd.me, id: uid }; }
+      hfdState.cases = ErpCompare.run(cd).items.filter(it => it.fee_kind === 'ค่ามือ' && it.date >= HFD_CASE_FROM && it.staff_user_id === uid);
+      cmpState.data = cd; cmpState.items = hfdState.cases;   // การ์ดรายเคสใช้ชุดเดียวกับแท็บค่าคอม
+    }
+  } catch (e) { hfdState.reports = []; hfdState.cases = []; }
   hfdPaint();
 }
 
@@ -147,13 +156,14 @@ function hfdPaint() {
 function hfdPaintOwn(rows, pull) {
   const days = rows.filter(r => r.status !== 'ok' || Math.abs(r.erp) >= HFD_TOL || Math.abs(r.sent || 0) >= HFD_TOL);
   // กล่องเหมือนแท็บค่าคอม: ตรงกัน / ยอดไม่ตรง (มีทั้งสองฝั่งแต่ยอดต่าง) / มีฝั่งเดียว (ERP มีแต่ยังไม่ส่ง หรือส่งแล้วแต่ ERP ยังไม่ลง)
-  const kindOf = (r) => r.status === 'ok' ? 'ok' : (r.status === 'nosend' || Math.abs(r.erp) < HFD_TOL) ? 'one' : 'diff';
+  const casesOf = (r) => { const d = String(r.date).slice(0, 10); return (hfdState.cases || []).filter(it => it.date === d); };
+  const kindOf = (r) => casesOf(r).length ? (casesOf(r).every(it => it.status === 'match') ? 'ok' : casesOf(r).some(it => it.status === 'mismatch') ? 'diff' : 'one') : r.status === 'ok' ? 'ok' : (r.status === 'nosend' || Math.abs(r.erp) < HFD_TOL) ? 'one' : 'diff';
   const n = (s) => days.filter(r => kindOf(r) === s).length;
   const view = hfdState.ownView || 'diff';   // (คุณออม 20/12) เข้าแท็บค่ามือ เปิดที่กล่อง "ยอดไม่ตรง" ก่อนเสมอ
   const box = (k, cls, num, label) => `<button class="${cls} ${view === k ? 'on' : ''}" onclick="hfdState.ownView='${k}';hfdPaint()"><b>${num}</b><small>${label}</small></button>`;
   const list = days.filter(r => kindOf(r) === view).sort((a, b) => String(b.date).localeCompare(String(a.date)));
   const title = view === 'ok' ? 'ตรงกัน' : view === 'diff' ? 'ยอดไม่ตรง' : 'มีฝั่งเดียว';
-  const badge = (r) => kindOf(r) === 'ok' ? '<span class="cmp-st ok">ตรง</span>' : kindOf(r) === 'diff' ? `<span class="cmp-st bad">ต่าง ${cmpMoney(Math.abs(r.diff))}</span>`
+  const badge = (r) => kindOf(r) === 'ok' ? '<span class="cmp-st ok">ตรง</span>' : kindOf(r) === 'diff' ? `<span class="cmp-st bad">${Math.abs(r.diff) < HFD_TOL ? 'บางเคสไม่ตรง' : 'ต่าง ' + cmpMoney(Math.abs(r.diff))}</span>`
     : r.status === 'nosend' ? '<span class="cmp-st wait">ฉันยังไม่ส่ง</span>' : '<span class="cmp-st wait">ERP ยังไม่ลง</span>';
   const openD = hfdState.ownOpen || (hfdState.ownOpen = {});
   const line = (r) => {
@@ -162,6 +172,12 @@ function hfdPaintOwn(rows, pull) {
     const head = `<button type="button" class="cmp-day ${open ? 'open' : ''}" onclick="hfdOwnToggle('${d}', ${open})">
       <span class="d">${open ? '▾' : '▸'} ${cmpDateBE(d)}</span><span class="a">${cmpMoney(amt)}</span>${badge(r)}</button>`;
     if (!open) return head;
+    const cs = casesOf(r);
+    if (cs.length) {
+      const order = { mismatch: 0, cs_only: 1, erp_only: 2, match: 3 };
+      return head + `<div class="cmp-two" style="margin:0 0 8px;"><div><small>ที่ฉันส่งทั้งวัน</small><b>${cmpMoney(r.sent || 0)}</b></div><div class="${r.status !== 'ok' ? 'diff' : ''}"><small>ใน ERP ทั้งวัน</small><b>${cmpMoney(r.erp)}</b></div></div>`
+        + cs.slice().sort((a, b) => order[a.status] - order[b.status]).map(it => cmpCard(it, true)).join('');
+    }
     const src = r.sent == null ? '' : `<span class="cmp-kv">ที่มา <i>${cmpEsc(r.source)}</i></span>`;
     const cnt = r.erp_n ? `<span class="cmp-kv">จำนวน <i>${r.erp_n} รายการ · ${r.erp_customers || 0} ลูกค้า</i></span>` : '';
     const hints = [];
@@ -171,7 +187,7 @@ function hfdPaintOwn(rows, pull) {
     if (r.note) hints.push(r.note);
     if (r.erp_branch && r.erp_branch !== r.branch) hints.push('ERP ลงที่สาขา ' + r.erp_branch);
     const rp = hfdFindReport(r), lb = rp ? ErpCompare.reportLabel(rp) : null;
-    const rpNote = rp && (rp.erp_note || rp.ack_note || rp.error) ? `<div class="l2">${cmpEsc(rp.erp_note ? 'หน้าร้าน: ' + rp.erp_note : rp.ack_note ? 'ผู้ตรวจ: ' + rp.ack_note : rp.error)}</div>` : '';
+    const rpNote = cmpRepNote(rp);
     const idx = hfdState.rows.indexOf(r);
     // ปุ่ม: ซ้าย = เรื่องฝั่ง ERP · ขวา = เรื่องฝั่งฉัน (ตำแหน่งเดียวกับแท็บค่าคอม)
     let btns = '';

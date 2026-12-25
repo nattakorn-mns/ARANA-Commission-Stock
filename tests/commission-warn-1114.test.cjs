@@ -149,14 +149,9 @@ async function check(name, fn) { try { await fn(); results.push({ name, status: 
     const c = e.calls.find(x => x.name === 'decide_deposit_edit');
     assert.deepEqual([c.args.p_request_id, c.args.p_approve, c.args.p_note], ['R1', false, 'ยอดเดิมถูกแล้ว']);
   });
-  await check('หน้าเทียบกับ ERP: "ฉันส่งผิดเอง" ของมัดจำตัวเอง → เปิดฟอร์มขอแก้ไขมัดจำ (ของคนอื่น/บิล = ไม่เปิด)', () => {
-    const e = env(['js/modules/erp-compare-page.js']);
-    e.run(`cmpState.data = { me: { id: 'u1' } };`);
-    assert.equal(e.run(`cmpOwnDepositId({ staff_user_id: 'u1', cs: [{ deposit_id: 'D1' }] })`), 'D1');
-    assert.equal(e.run(`cmpOwnDepositId({ staff_user_id: 'u2', cs: [{ deposit_id: 'D1' }] })`), null);
-    assert.equal(e.run(`cmpOwnDepositId({ staff_user_id: 'u1', cs: [{ bill_id: 'B1' }] })`), null);
+  await check('หน้าเทียบกับ ERP: "ฉันส่งผิดเอง" แก้ที่แถวเดิม ไม่เปิดฟอร์มอื่น (25/12)', () => {
     const src = fs.readFileSync(path.join(repo, 'js/modules/erp-compare-page.js'), 'utf8');
-    assert.match(src, /depEditOpen\(depId, '\[เทียบกับ ERP\] ' \+ note\)/);
+    assert.match(src, /cmpFixOpen/); assert.doesNotMatch(src, /depEditOpen|requestBillEditSupabase/);
   });
   await check('เมนู "รายงานผลงานพนักงาน" ย้ายมาเมนูหลัก (ไม่อยู่ใน Audit Zone) · ชื่อหน้าเดิม', () => {
     const src = fs.readFileSync(path.join(repo, 'js/app.js'), 'utf8');

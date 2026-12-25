@@ -139,7 +139,7 @@
       src: l.src, rawId: l.id, bill_id: l.bill_id || null, deposit_id: l.deposit_id || null,
       date: iso(l.date), branch: normBranch(l.branch), hn: normHn(l.hn), customer_name: l.customer_name || '',
       staffKey: l.staff_user_id ? 'u:' + l.staff_user_id : 'u:?', staff_user_id: l.staff_user_id || null,
-      fee_kind: l.fee_kind, amount: r2(l.amount), program: l.program || '', base: l.base == null ? null : num(l.base),
+      fee_kind: l.fee_kind, amount: r2(l.amount), program: l.program || '', base: l.base == null ? null : num(l.base), pct: l.pct == null ? null : num(l.pct),
       paid: l.paid == null ? null : num(l.paid), sale_type: l.sale_type || null, deposit_no: l.deposit_no || null,
       sale_text: l.src === 'deposit' ? 'มัดจำ' : (CS_SALE_TEXT[l.sale_type] || ''),
     }));
@@ -298,14 +298,24 @@
   // เรื่องที่แจ้งไปแล้วของรายการนี้ (ดูจากเลขบรรทัดที่ซ้อนกัน — รายการจับคู่ใหม่แล้วยังเจอเรื่องเดิม)
   function findReport(item, reports) {
     const ids = new Set(item.cs.map((l) => l.id).concat(item.erp.map((l) => l.id)));
-    return (reports || []).filter((r) => r.status !== 'ยกเลิก')
-      .find((r) => r.match_key === item.key || (r.cs_ids || []).concat(r.erp_ids || []).some((id) => ids.has(id))) || null;
+    // มีหลายเรื่อง (แจ้งใหม่หลังไม่อนุมัติ) = ใช้เรื่องล่าสุด
+    const hit = (reports || []).filter((r) => r.status !== 'ยกเลิก')
+      .filter((r) => r.match_key === item.key || (r.cs_ids || []).concat(r.erp_ids || []).some((id) => ids.has(id)));
+    return hit.sort((a, b) => String(a.created_at || '').localeCompare(String(b.created_at || ''))).pop() || null;
   }
 
   // ป้ายสถานะของรายการ (ส่งแล้ว / หน้าร้านแก้แล้ว / ผู้ตรวจรับเรื่อง ...)
   function reportLabel(r) {
     if (!r) return null;
+    // (00510 · 25/12) พนักงานแก้ยอดเอง / หน้าร้านแก้แล้ว → รอผู้ตรวจยืนยัน
+    const wrongAgain = !!(r.front && r.front.still_wrong);
+    if (r.confirm_state === 'รอยืนยัน') return { text: r.kind === 'erp_wrong' ? 'หน้าร้านแก้แล้ว รอยืนยัน' : 'แก้แล้ว รอยืนยัน', tone: 'wait', who: 'ผู้ตรวจ' };
+    if (r.confirm_state === 'รอหน้าร้านแก้') return { text: wrongAgain ? 'แก้แล้วยังไม่ตรง รอหน้าร้าน' : 'แก้แล้ว รอหน้าร้านแก้ ERP', tone: wrongAgain ? 'bad' : 'wait', who: 'หน้าร้าน' };
+    if (r.confirm_state === 'หน้าร้านไม่แก้') return { text: 'หน้าร้านไม่แก้ รอผู้ตรวจ', tone: 'bad', who: 'ผู้ตรวจ' };
+    if (r.confirm_state === 'ยืนยันแล้ว') return { text: 'ผู้ตรวจยืนยันแล้ว', tone: 'ok', who: null };
+    if (r.confirm_state === 'ไม่อนุมัติ') return { text: 'ผู้ตรวจไม่อนุมัติ', tone: 'bad', who: null };
     if (r.kind === 'erp_wrong') {
+      if (r.status === 'ส่งแล้ว' && wrongAgain) return { text: 'หน้าร้านแก้แล้วยังไม่ตรง', tone: 'bad', who: 'หน้าร้าน' };
       if (r.status === 'กำลังส่ง') return { text: 'กำลังส่งให้หน้าร้าน', tone: 'wait', who: 'หน้าร้าน' };
       if (r.status === 'ส่งไม่สำเร็จ') return { text: 'ส่งไม่สำเร็จ กดส่งอีกครั้ง', tone: 'bad', who: null };
       if (r.status === 'ส่งแล้ว') return { text: 'ส่งแล้ว รอหน้าร้านแก้', tone: 'wait', who: 'หน้าร้าน' };
