@@ -214,6 +214,22 @@ const run = (csLines, erpRows, from = '2026-10-26', to = '2026-11-25', reports =
     assert.equal(r.items.filter(x => x.status === 'match').length, 1);
   });
 
+  // (คุณออม 25/12) น่าจะส่งซ้ำ
+  await check('น่าจะส่งซ้ำ: ขึ้นเฉพาะบรรทัดที่เกิน ERP', () => {
+    const L = (id, o) => ({ src: 'sale', id, date: '2026-12-11', branch: 'พิษณุโลก', hn: 'HN2790', customer_name: 'ลูกค้า ก', staff_user_id: 'U1', fee_kind: 'ค่าคอม', amount: 75, program: 'Filler 3 จุด', base: 5000, ...o });
+    const E = (id, o) => ({ side: 'erp', id, date: '2026-12-11', branch: 'พิษณุโลก', hn: 'HN2790', customer_name: 'ลูกค้า ก', staff_user_id: 'U1', staffKey: 'u:U1', fee_kind: 'ค่าคอม', amount: 75, program: 'Filler 3 จุด', ...o });
+    const go = (cs, er) => C.compare(C.explodeCs(cs), er).filter(x => x.dup).map(x => x.dup);
+    assert.deepEqual(go([L('a'), L('b')], [E('e1')]), ['erp']);
+    assert.deepEqual(go([L('a'), L('b')], [E('e1'), E('e2')]), []);                       // ERP มีครบสองรายการ
+    assert.deepEqual(go([L('a'), L('b')], []), ['cs']);                                    // เตือนบรรทัดเดียว ไม่เตือนทั้งคู่
+    assert.deepEqual(go([L('a'), L('b', { hn: 'HN9', customer_name: 'คนอื่น ข' })], [E('e1')]), []);
+    assert.deepEqual(go([L('a'), L('b', { program: 'Botox' })], [E('e1')]), []);
+    assert.deepEqual(go([L('a'), L('b', { date: '2026-12-12' })], [E('e1')]), []);
+    assert.deepEqual(go([L('a'), L('b', { staff_user_id: 'U2' })], [E('e1')]), []);
+    assert.deepEqual(go([L('a'), L('b', { amount: 80 })], [E('e1')]), []);
+    assert.deepEqual(go([L('a', { hn: '-' }), L('b', { hn: '-', customer_name: 'คนอื่น ข' })], []), []);  // ไม่มี HN ใช้ชื่อแทน
+  });
+
   for (const r of results) console.log(r.status, r.name, r.detail ? '\n   ' + r.detail : '');
   const f = results.filter(r => r.status === 'FAIL').length;
   console.log(`\n${results.length - f} PASS / ${f} FAIL`);

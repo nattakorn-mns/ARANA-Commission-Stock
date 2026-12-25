@@ -220,10 +220,14 @@ function cmpSideText(lines, kind) {
 }
 // (คุณออม 19/12) สรุป "คาดว่าผิดจากอะไร" ไว้ใต้กล่องตัวเลข — กล่องตัวเลขสองฝั่งจะได้บรรทัดเท่ากัน
 // ยอดรับเงินฝั่ง ERP = ราคารายการหลังหักส่วนลดในใบเสร็จ
-function cmpHints(it) {
+function cmpHints(it, rep) {
   const out = [], c = it.cs.length === 1 ? it.cs[0] : null, e = it.erp.length === 1 ? it.erp[0] : null;
   if (it.fee_kind !== 'ค่าคอม') return '';
   const over = (l, who) => { if (l && l.paid != null && l.base != null && Number(l.base) > Number(l.paid) + 0.01) out.push(`${who} คิดคอมจากยอดที่สูงกว่ายอดรับเงิน ${cmpMoney(Number(l.base) - Number(l.paid))} — อาจลืมหักส่วนลด/โปรโมชั่น`); };
+  if (it.dup) {
+    out.push(it.dup === 'erp' ? 'น่าจะส่งซ้ำ: วันเดียวกัน ลูกค้า รายการ และยอดเท่ากัน ส่งไว้อีกครั้งและตรงกับ ERP แล้ว' : 'น่าจะส่งซ้ำ: วันเดียวกัน ลูกค้า รายการ และยอดเท่ากัน ส่งไว้มากกว่า 1 ครั้ง');
+    if (!cmpIsAll()) out.push(rep && rep.kind === 'erp_wrong' && rep.status === 'ส่งแล้ว' ? 'ถ้าซ้ำจริง กด "ยกเลิกเรื่องนี้" ก่อน แล้วกด "ส่งซ้ำ แก้เป็น 0"' : 'ถ้าซ้ำจริง กด "ส่งซ้ำ แก้เป็น 0"');
+  }
   over(c, cmpIsAll() ? 'พนักงานส่ง:' : 'ที่ฉันส่ง:'); over(e, 'ใน ERP:');
   if (it.status === 'mismatch' && c && e) {
     const pc = c.base != null ? cmpPct(c.amount, c.base) : '', pe = e.base != null ? cmpPct(e.amount, e.base) : '';
@@ -248,6 +252,7 @@ function cmpCard(it, actions) {
   const st = lb ? `<span class="cmp-st ${lb.tone}">${cmpEsc(lb.text)}</span>`
     : it.status === 'match' ? `<span class="cmp-st ok">ตรงกัน${it.dayShift ? ` (ERP ลงห่าง ${Math.abs(it.dayShift)} วัน)` : ''}</span>`
     : it.status === 'mismatch' ? `<span class="cmp-st bad">ต่าง ${cmpMoney(Math.abs(it.diff))}</span>`
+    : it.dup ? '<span class="cmp-st bad">น่าจะส่งซ้ำ</span>'
     : it.status === 'cs_only' ? '<span class="cmp-st wait">ERP ยังไม่ลง</span>' : `<span class="cmp-st wait">${cmpIsAll() ? 'พนักงานยังไม่ส่ง' : 'ฉันยังไม่ส่ง'}</span>`;
   const me = !cmpIsAll();
   // (คุณออม 18/12) รายละเอียดแยก 3 บรรทัด: รายการ / เลขบิล / คนคีย์ ERP (+พนักงาน ในมุมผู้ตรวจ)
@@ -266,7 +271,7 @@ function cmpCard(it, actions) {
     <div class="cmp-rows">${l2}</div>${nameTag}${repNote}
     <div class="cmp-two"><div><small>${me ? 'ที่ฉันส่ง' : 'พนักงานส่ง'}</small>${cmpSideText(it.cs, it.fee_kind)}</div>
       <div class="${it.status === 'mismatch' ? 'diff' : ''}"><small>ใน ERP</small>${cmpSideText(it.erp, it.fee_kind)}</div></div>
-    ${cmpHints(it)}
+    ${cmpHints(it, rep)}
     ${actions ? cmpActions(it, idx, rep) : ''}
   </div>`;
 }
@@ -296,6 +301,13 @@ function cmpFixOpen(idx) {
   cmpState.fix = { key: it.key, note: '', rows: it.cs.map(l => ({ id: l.id, src: l.src, program: l.program, base: l.base == null ? '' : String(l.base), pct: l.pct == null ? '' : String(l.pct), amount: String(l.amount) })) };
   cmpRepaint();
   const el = document.querySelector('.cmp-fix input:not([disabled])'); if (el) { el.focus(); el.select(); el.scrollIntoView({ block: 'center' }); }
+}
+// ส่งซ้ำ: เปิดฟอร์มแก้ยอดเดิม เติม 0 และเหตุผลให้ พนักงานตรวจแล้วกดส่งเอง
+function cmpFixDup(idx) {
+  cmpFixOpen(idx);
+  const f = cmpState.fix; if (!f) return;
+  f.note = 'ส่งซ้ำ'; f.rows.forEach(r => { if (r.src === 'sale') r.base = '0'; r.amount = '0'; });
+  cmpRepaint();
 }
 function cmpFixClose() { cmpState.fix = null; cmpRepaint(); }
 function cmpFixSet(i, f, v) {
@@ -362,8 +374,9 @@ function cmpActions(it, idx, rep) {
       ${canFix ? `<button class="btn btn-ghost" onclick="cmpFixOpen(${idx})">ฉันส่งผิดเอง</button>` : ''}</div>`;
   }
   if (it.status === 'cs_only') {
+    const mine = !canFix ? '' : it.dup ? `<button class="btn btn-ghost" onclick="cmpFixDup(${idx})">ส่งซ้ำ แก้เป็น 0</button>` : `<button class="btn btn-ghost" onclick="cmpFixOpen(${idx})">ฉันส่งผิดเอง</button>`;
     return `<div class="cmp-btn2"><button class="btn btn-primary" onclick="cmpOpenReport(${idx},'erp_wrong')"><span class="cf-long">แจ้งหน้าร้านให้ลง</span><span class="cf-short">แจ้งให้ลง ERP</span></button>
-      ${canFix ? `<button class="btn btn-ghost" onclick="cmpFixOpen(${idx})">ฉันส่งผิดเอง</button>` : ''}</div>`;
+      ${mine}</div>`;
   }
   // (คุณออม 20/12) ตำแหน่งปุ่มเหมือนกันทุกการ์ด: บนจอ ซ้าย = ฝั่งฉัน · ขวา = ฝั่ง ERP (ใต้กล่องของฝั่งนั้น) — สลับด้วย CSS order ใน rd-compare.css ปุ่ม ERP ยังเขียนก่อนในโค้ด
   return `<div class="cmp-btn2"><button class="btn btn-primary" onclick="cmpOpenReport(${idx},'erp_wrong')"><span class="cf-long">ERP ลงผิด แจ้งหน้าร้าน</span><span class="cf-short">แจ้ง ERP ผิด</span></button>

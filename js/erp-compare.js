@@ -211,6 +211,25 @@
     return { cs: csL, erp: erL };
   }
 
+  // (คุณออม 25/12) "น่าจะส่งซ้ำ": ค่าคอมที่ ERP ไม่มี แต่คนเดียวกันส่งไว้อีกบรรทัด วันเดียวกัน ลูกค้าเดียวกัน ยอดเท่ากัน และรายการเดียวกัน
+  //   บอกเฉพาะบรรทัดที่เกินมา — ถ้า ERP มีครบสองรายการ ทั้งคู่จะ "ตรงกัน" ไม่ขึ้นคำเตือน · dup: 'erp' = อีกบรรทัดมีคู่ใน ERP แล้ว · 'cs' = ERP ยังไม่มีเลยสักบรรทัด
+  const realHn = (h) => /[0-9]/.test(h || '');
+  function sameSale(a, b) {
+    if (a.id === b.id || a.fee_kind !== 'ค่าคอม' || a.fee_kind !== b.fee_kind || a.staffKey !== b.staffKey || a.date !== b.date || !same(a.amount, b.amount)) return false;
+    const cust = realHn(a.hn) && realHn(b.hn) ? a.hn === b.hn : nameSim(a.customer_name, b.customer_name) >= NAME_SIM_MIN;
+    return cust && progMatch(a.program, b.program);
+  }
+  function markDup(items) {
+    const seen = [];
+    items.forEach((it) => {
+      if (it.status !== 'cs_only' || it.cs.length !== 1) return;
+      const l = it.cs[0];
+      if (items.some((o) => o.erp.length && o.cs.some((x) => sameSale(l, x)))) it.dup = 'erp';
+      else if (seen.some((x) => sameSale(l, x))) it.dup = 'cs';
+      seen.push(l);
+    });
+  }
+
   function compare(csLines, erpLines, opts) {
     const o = Object.assign({ from: null, to: null }, opts || {});
     const items = [];
@@ -286,6 +305,7 @@
 
     leftCs.forEach((l) => items.push(makeItem('cs_only', [l], [])));
     leftErp.forEach((l) => items.push(makeItem('erp_only', [], [l])));
+    markDup(items);
 
     // เฉพาะรายการในรอบที่เลือก (ดึงมาเผื่อ ±3 วันไว้จับคู่เท่านั้น)
     const inRange = (it) => {
