@@ -539,7 +539,7 @@ async function opdAutoDeposits() {
 }
 
 // ข้อ 31: ทุกบิลมีป้าย "ลูกค้ามาจาก" — เชื่อมมัดจำแล้วตั้งให้เองตามคนรับมัดจำ (แอดมินออนไลน์ / หน้าร้าน) แก้ได้
-const OPD_SOURCES = ['Walk in', 'ปิดจากแอดมิน', 'แนะนำไว้ (หน้าร้าน)', 'ปิดจากแชท (หน้าร้าน)', 'โทรเข้าเบอร์บริษัท', 'โทร CRM', 'มาใช้คอร์สเดิม'];
+const OPD_SOURCES = ['Walk in', 'ปิดจากแอดมิน', 'แนะนำไว้ (หน้าร้าน)', 'ปิดจาก(แชทออนไลน์)', 'โทรเข้าเบอร์บริษัท', 'โทร CRM', 'มาใช้คอร์สเดิม'];
 function opdSourceOptions(selected) {
   const list = OPD_SOURCES.includes(selected) || !selected ? OPD_SOURCES : [selected, ...OPD_SOURCES];
   return `<option value="" ${selected ? '' : 'selected'}>เลือก</option>` + list.map(v => `<option value="${v.replace(/"/g, '&quot;')}" ${v === selected ? 'selected' : ''}>${v.replace(/</g, '&lt;')}</option>`).join('');
@@ -549,7 +549,7 @@ function opdSetSource(value) {
   if (sel) sel.innerHTML = opdSourceOptions(value);
 }
 function opdSourceFromDeposit(d) {
-  return (d.created_by_role === 'OnlineSales' ? 'ปิดจากแอดมิน' : 'ปิดจากแชท (หน้าร้าน)') + (d.channel ? ' · ' + d.channel : '');
+  return (d.created_by_role === 'OnlineSales' ? 'ปิดจากแอดมิน' : 'ปิดจาก(แชทออนไลน์)') + (d.channel ? ' · ' + d.channel : '');
 }
 
 function opdSelectDeposit(depositId) {
@@ -572,7 +572,7 @@ function opdSelectDeposit(depositId) {
 
 function opdClearDeposit() {
   opdState.linkedDepositId = null;
-  if (/^ปิดจาก(แชท|แอดมิน)/.test(document.getElementById('opd-source')?.value || '')) opdSetSource('');
+  if (/^ปิดจาก(\(?แชท|แอดมิน)/.test(document.getElementById('opd-source')?.value || '')) opdSetSource('');
   if (document.getElementById('opd-deposit-search')) document.getElementById('opd-deposit-search').value = '';
   if (document.getElementById('opd-deposit-results')) document.getElementById('opd-deposit-results').innerHTML = '';
   if (document.getElementById('opd-deposit-info')) document.getElementById('opd-deposit-info').style.display = 'none';
@@ -981,7 +981,7 @@ function opdSalePayType(id, val) {
   s.payType = val;
   if (val === 'จ่ายเต็ม') { s.amountPaid = s.newPrice; s.installmentNo = ''; }
   else if (val !== 'แบ่งชำระ') { s.installmentNo = ''; }
-  if (val === PAY_CHAT_REST) { if (!PAY_CHAT_PCTS.some(x => x[0] === Number(s.commissionPct))) s.commissionPct = 1; opdSetSource('ปิดจากแชท (หน้าร้าน)'); }
+  if (val === PAY_CHAT_REST) { if (!PAY_CHAT_PCTS.some(x => x[0] === Number(s.commissionPct))) s.commissionPct = 1; opdSetSource('ปิดจาก(แชทออนไลน์)'); }
   if (!s.commissionBaseManual) opdCalcSale(s);
   opdRenderSales();
 }
