@@ -230,6 +230,23 @@ const run = (csLines, erpRows, from = '2026-10-26', to = '2026-11-25', reports =
     assert.deepEqual(go([L('a', { hn: '-' }), L('b', { hn: '-', customer_name: 'คนอื่น ข' })], []), []);  // ไม่มี HN ใช้ชื่อแทน
   });
 
+  // (คุณออม 25/12) ค่าคอมเท่ากันแต่ยอดคิดคอมไม่ตรง = ไม่ตรง · มัดจำไม่มียอดคิดคอมใน ERP ไม่เอามาเทียบ
+  await check('ยอดคิดคอมต้องตรงด้วย', () => {
+    const go = (base, cm, row) => {
+      const c = C.explodeCs([{ src: 'sale', id: 'a', date: '2026-12-11', branch: 'พิษณุโลก', hn: 'HN1', customer_name: 'ก', staff_user_id: 'U1', fee_kind: 'ค่าคอม', amount: 75, program: 'Filler', base }]);
+      const e = C.explodeErp([{ id: 'S1', service_date: '2026-12-11', branch: 'พิษณุโลก', customer_hn: 'HN1', customer_name: 'ก', base_amount: row, staff_commissions: [{ emp_code: '9', name: 'x', program: 'Filler', commission_amount: 75, ...cm }] }], [{ id: 'U1', name: 'x', erp_emp_code: '9' }]);
+      return { it: C.compare(c, e)[0], e: e[0] };
+    };
+    assert.equal(go(5000, { source: 'receipt', commission_base: 5000 }, 5000).it.status, 'match');
+    assert.equal(go(5000.4, { source: 'receipt', commission_base: 5000 }, 5000).it.status, 'match');
+    const x = go(5000, { source: 'receipt', commission_base: 7500 }, 7500).it;
+    assert.equal(x.status, 'mismatch'); assert.equal(x.baseDiff, 2500);
+    const d = go(5000, { source: 'deposit' }, 21112);
+    assert.equal(d.it.status, 'match'); assert.equal(d.e.base, null); assert.equal(d.e.paid, null);
+    assert.equal(go(5000, { source: 'receipt' }, 7999).it.status, 'match');               // ERP ไม่ได้เก็บยอดคิดคอม
+    assert.equal(go(5000, { source: 'crm_receipt', rate: 0.015 }, 7999).it.status, 'match');
+  });
+
   for (const r of results) console.log(r.status, r.name, r.detail ? '\n   ' + r.detail : '');
   const f = results.filter(r => r.status === 'FAIL').length;
   console.log(`\n${results.length - f} PASS / ${f} FAIL`);

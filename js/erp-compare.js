@@ -157,15 +157,18 @@
         const sp = splitStaffFee(cm);
         if (!sp.include) return;
         const u = resolve(cm.emp_code, cm.name);
+        // ยอดคิดคอมที่ ERP เก็บไว้จริง · มัดจำ/รับชำระเพิ่ม ไม่ได้เก็บ (base_amount ของแถวคือราคาเต็มของรายการ ไม่ใช่ยอดที่รับครั้งนี้) → ไม่โชว์ ไม่เอามาเทียบ
+        const rate = num(cm.rate), partPay = cm.source === 'deposit' || cm.source === 'receipt_payment';
+        const sureBase = cm.commission_base != null && cm.commission_base !== '' ? num(cm.commission_base) : rate > 0 && sp.comm ? r2(sp.comm / rate) : null;
         const base = {
           side: 'erp', sc_id: row.id, date: iso(row.service_date), branch: normBranch(row.branch), hn: normHn(row.customer_hn),
           customer_name: row.customer_name || '', staff_user_id: u ? u.id : null,
           staffKey: u ? 'u:' + u.id : 'n:' + normName(cm.name), staff_name: normName(cm.name), emp_code: cm.emp_code || null,
-          program: cm.program || row.service_name || '', base: cm.commission_base != null ? num(cm.commission_base) : (row.base_amount == null ? null : num(row.base_amount)),
+          program: cm.program || row.service_name || '', base: sureBase != null ? sureBase : (partPay || row.base_amount == null ? null : num(row.base_amount)), baseSure: sureBase != null,
           receipt_id: row.receipt_id || null, deposit_id: row.deposit_id || null, queue_entry_id: row.queue_entry_id || null,
           bill_ref: row.receipt_no || (row.deposit_no ? 'มัดจำ ' + row.deposit_no : '') || row.queue_ref || '',
           keyed_by_name: row.keyed_by_name || '',
-          paid: row.base_amount == null ? null : num(row.base_amount),
+          paid: partPay || row.base_amount == null ? null : num(row.base_amount),
           sale_text: cm.source === 'deposit' ? 'มัดจำ' : (cm.upsell_type || ''),
         };
         if (Math.abs(sp.hand) > TOL / 2) out.push({ ...base, id: `erp:${row.id}:${idx}:hand`, fee_kind: 'ค่ามือ', amount: r2(sp.hand) });
@@ -218,6 +221,15 @@
     if (a.id === b.id || a.fee_kind !== 'ค่าคอม' || a.fee_kind !== b.fee_kind || a.staffKey !== b.staffKey || a.date !== b.date || !same(a.amount, b.amount)) return false;
     const cust = realHn(a.hn) && realHn(b.hn) ? a.hn === b.hn : nameSim(a.customer_name, b.customer_name) >= NAME_SIM_MIN;
     return cust && progMatch(a.program, b.program);
+  }
+  // (คุณออม 25/12) ค่าคอมเท่ากันอย่างเดียวไม่พอ ยอดที่ทำได้ (ยอดคิดคอม) ต้องตรงด้วย — ต่างไม่เกิน 1 บาท = เศษปัด
+  function markBase(items) {
+    items.forEach((it) => {
+      if (it.status !== 'match' || it.fee_kind !== 'ค่าคอม' || !it.cs.length || !it.erp.length) return;
+      if (it.cs.some((l) => l.base == null) || it.erp.some((l) => !l.baseSure)) return;
+      const d = r2(it.erp.reduce((s, l) => s + l.base, 0) - it.cs.reduce((s, l) => s + l.base, 0));
+      if (Math.abs(d) > 1) { it.status = 'mismatch'; it.baseDiff = d; }
+    });
   }
   function markDup(items) {
     const seen = [];
@@ -306,6 +318,7 @@
     leftCs.forEach((l) => items.push(makeItem('cs_only', [l], [])));
     leftErp.forEach((l) => items.push(makeItem('erp_only', [], [l])));
     markDup(items);
+    markBase(items);
 
     // เฉพาะรายการในรอบที่เลือก (ดึงมาเผื่อ ±3 วันไว้จับคู่เท่านั้น)
     const inRange = (it) => {

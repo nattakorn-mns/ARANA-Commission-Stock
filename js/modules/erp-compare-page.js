@@ -220,6 +220,10 @@ function cmpSideText(lines, kind) {
 }
 // (คุณออม 19/12) สรุป "คาดว่าผิดจากอะไร" ไว้ใต้กล่องตัวเลข — กล่องตัวเลขสองฝั่งจะได้บรรทัดเท่ากัน
 // ยอดรับเงินฝั่ง ERP = ราคารายการหลังหักส่วนลดในใบเสร็จ
+function cmpBaseText(it) {
+  const s = a => a.reduce((n, l) => n + Number(l.base || 0), 0);
+  return `ค่าคอมเท่ากัน แต่ยอดคิดคอมไม่ตรง (ส่ง ${cmpMoney(s(it.cs))} · ERP ${cmpMoney(s(it.erp))})`;
+}
 function cmpHints(it, rep) {
   const out = [], c = it.cs.length === 1 ? it.cs[0] : null, e = it.erp.length === 1 ? it.erp[0] : null;
   if (it.fee_kind !== 'ค่าคอม') return '';
@@ -228,6 +232,7 @@ function cmpHints(it, rep) {
     out.push(it.dup === 'erp' ? 'น่าจะส่งซ้ำ: วันเดียวกัน ลูกค้า รายการ และยอดเท่ากัน ส่งไว้อีกครั้งและตรงกับ ERP แล้ว' : 'น่าจะส่งซ้ำ: วันเดียวกัน ลูกค้า รายการ และยอดเท่ากัน ส่งไว้มากกว่า 1 ครั้ง');
     if (!cmpIsAll()) out.push(rep && rep.kind === 'erp_wrong' && rep.status === 'ส่งแล้ว' ? 'ถ้าซ้ำจริง กด "ยกเลิกเรื่องนี้" ก่อน แล้วกด "ส่งซ้ำ แก้เป็น 0"' : 'ถ้าซ้ำจริง กด "ส่งซ้ำ แก้เป็น 0"');
   }
+  if (it.baseDiff) out.push(cmpBaseText(it));
   over(c, cmpIsAll() ? 'พนักงานส่ง:' : 'ที่ฉันส่ง:'); over(e, 'ใน ERP:');
   if (it.status === 'mismatch' && c && e) {
     const pc = c.base != null ? cmpPct(c.amount, c.base) : '', pe = e.base != null ? cmpPct(e.amount, e.base) : '';
@@ -251,6 +256,7 @@ function cmpCard(it, actions) {
   const e0 = it.erp[0] || {};
   const st = lb ? `<span class="cmp-st ${lb.tone}">${cmpEsc(lb.text)}</span>`
     : it.status === 'match' ? `<span class="cmp-st ok">ตรงกัน${it.dayShift ? ` (ERP ลงห่าง ${Math.abs(it.dayShift)} วัน)` : ''}</span>`
+    : it.baseDiff ? '<span class="cmp-st bad">ยอดคิดคอมไม่ตรง</span>'
     : it.status === 'mismatch' ? `<span class="cmp-st bad">ต่าง ${cmpMoney(Math.abs(it.diff))}</span>`
     : it.dup ? '<span class="cmp-st bad">น่าจะส่งซ้ำ</span>'
     : it.status === 'cs_only' ? '<span class="cmp-st wait">ERP ยังไม่ลง</span>' : `<span class="cmp-st wait">${cmpIsAll() ? 'พนักงานยังไม่ส่ง' : 'ฉันยังไม่ส่ง'}</span>`;
@@ -332,7 +338,7 @@ async function cmpFixSend(idx) {
   const it = cmpState.items[idx], f = cmpState.fix;
   if (!it || !f || f.key !== it.key) return;
   if (f.rows.some(r => String(r.amount).trim() === '' || !(Number(r.amount) >= 0))) { Toast.show('ใส่ยอดเป็นตัวเลข ตั้งแต่ 0 ขึ้นไป', 'error'); return; }
-  if (f.rows.every((r, i) => Math.abs(Number(r.amount) - Number(it.cs[i].amount)) < 0.005)) { Toast.show('ยอดยังเท่าเดิม', 'error'); return; }
+  if (f.rows.every((r, i) => Math.abs(Number(r.amount) - Number(it.cs[i].amount)) < 0.005 && (r.src !== 'sale' || Math.abs(Number(r.base || 0) - Number(it.cs[i].base || 0)) < 0.005))) { Toast.show('ยอดยังเท่าเดิม', 'error'); return; }
   if (!f.note.trim()) { Toast.show('กรุณาบอกว่าส่งผิดเพราะอะไร', 'error'); return; }
   const btn = document.getElementById('cmp-fix-send'); if (btn) btn.disabled = true;
   try {
@@ -429,7 +435,7 @@ function cmpOpenReport(idx, kind) {
       <p style="font-size:13.5px;margin:0 0 8px;">${cmpDay(it.date)} · ${cmpEsc(it.customer_name || it.hn)} · ${cmpEsc(it.fee_kind)} — ที่ส่ง ${cmpMoney(it.csAmount)} / ใน ERP ${cmpMoney(it.erpAmount)}</p>
       <div class="cmp-note" style="color:inherit;">${cmpEsc(hint)}</div>
       <label class="form-label" style="margin-top:10px;">รายละเอียดเพิ่มเติม (ถ้ามี)</label>
-      <textarea id="cmp-note" class="form-textarea" rows="3" placeholder="เช่น ยอดตั้งต้นควรเป็น 20,000"></textarea>
+      <textarea id="cmp-note" class="form-textarea" rows="3" placeholder="เช่น ยอดตั้งต้นควรเป็น 20,000">${it.baseDiff ? cmpEsc(cmpBaseText(it)) : ''}</textarea>
     </div>
     <div class="modal-footer"><button class="btn btn-ghost" onclick="closeModalDirect()">ยกเลิก</button>
       <button class="btn btn-primary" id="cmp-send" onclick="cmpSendReport(${idx})">ส่งเรื่อง</button></div></div>`);
