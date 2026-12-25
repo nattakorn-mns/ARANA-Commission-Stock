@@ -144,6 +144,10 @@ const opdComPcts = () => typeof commissionPctList === 'function' ? commissionPct
 const opdProductPct = () => typeof productCommissionPct === 'function' ? productCommissionPct() : 5;
 const opdProductPcts = () => typeof productCommissionPcts === 'function' ? productCommissionPcts() : [5];
 const PAY_TYPES = ['จ่ายเต็ม', 'มัดจำ', 'แบ่งชำระ', 'จ่ายเพิ่มจากมัดจำ'];
+// (คุณออม 25/12) คอนเซาท์ปิดมัดจำทางแชท (มัดจำลงในฟอร์มจองนัดของ ERP แล้ว) ลูกค้ามาจ่ายส่วนที่เหลือ: 1% หรือ 1.5% ตามโปร ของยอดที่จ่ายวันนั้น · ลูกค้าไม่ได้มัดจำ = ครึ่งหนึ่ง · ไม่นับ KPI · Beauty Consult เท่านั้น
+const PAY_CHAT_REST = 'จ่ายเพิ่ม-ปิดจาก(แชทออนไลน์)';
+const PAY_CHAT_PCTS = [[1, '1% (หัตถการแพทย์)'], [1.5, '1.5% (เลเซอร์ / ทรีทเม้นท์)'], [0.5, '0.5% (หัตถการแพทย์ ไม่ได้มัดจำ)'], [0.75, '0.75% (เลเซอร์ / ทรีทเม้นท์ ไม่ได้มัดจำ)']];
+const opdPayTypes = s => s.type === 'crosssell' && (s.payType === PAY_CHAT_REST || (currentUser && currentUser.position === 'Beauty Consult')) ? [...PAY_TYPES, PAY_CHAT_REST] : PAY_TYPES;
 const INSTALLMENTS = [
   { value: '', label: '— เลือกงวด —' },
   { value: '1', label: 'งวดที่ 1' },
@@ -307,8 +311,8 @@ async function renderOPD(container) {
           <div id="opd-deposit-info" class="alert-box alert-success" style="display:none;margin-top:8px;"></div>
         </div>
         <div class="form-group opd-source">
-          <label class="form-label">ลูกค้ามาจาก</label>
-          <select id="opd-source" class="form-select">${opdSourceOptions('Walk-in หน้าร้าน')}</select>
+          <label class="form-label">ลูกค้ามาจาก <span class="required">*</span></label>
+          <select id="opd-source" class="form-select">${opdSourceOptions('')}</select>
         </div>
       </div>
     </div>
@@ -535,18 +539,17 @@ async function opdAutoDeposits() {
 }
 
 // ข้อ 31: ทุกบิลมีป้าย "ลูกค้ามาจาก" — เชื่อมมัดจำแล้วตั้งให้เองตามคนรับมัดจำ (แอดมินออนไลน์ / หน้าร้าน) แก้ได้
-const OPD_SOURCES = ['Walk-in หน้าร้าน', 'ปิดจากแชท (แอดมิน)', 'ปิดจากแชท (หน้าร้าน)'];
+const OPD_SOURCES = ['Walk in', 'ปิดจากแอดมิน', 'แนะนำไว้ (หน้าร้าน)', 'ปิดจากแชท (หน้าร้าน)', 'โทรเข้าเบอร์บริษัท', 'โทร CRM', 'มาใช้คอร์สเดิม'];
 function opdSourceOptions(selected) {
   const list = OPD_SOURCES.includes(selected) || !selected ? OPD_SOURCES : [selected, ...OPD_SOURCES];
-  return list.map(v => `<option value="${v.replace(/"/g, '&quot;')}" ${v === selected ? 'selected' : ''}>${v.replace(/</g, '&lt;')}</option>`).join('');
+  return `<option value="" ${selected ? '' : 'selected'}>เลือก</option>` + list.map(v => `<option value="${v.replace(/"/g, '&quot;')}" ${v === selected ? 'selected' : ''}>${v.replace(/</g, '&lt;')}</option>`).join('');
 }
 function opdSetSource(value) {
   const sel = document.getElementById('opd-source');
   if (sel) sel.innerHTML = opdSourceOptions(value);
 }
 function opdSourceFromDeposit(d) {
-  const who = d.created_by_role === 'OnlineSales' ? 'แอดมิน' : 'หน้าร้าน';
-  return `ปิดจากแชท (${who})` + (d.channel ? ' · ' + d.channel : '');
+  return (d.created_by_role === 'OnlineSales' ? 'ปิดจากแอดมิน' : 'ปิดจากแชท (หน้าร้าน)') + (d.channel ? ' · ' + d.channel : '');
 }
 
 function opdSelectDeposit(depositId) {
@@ -569,7 +572,7 @@ function opdSelectDeposit(depositId) {
 
 function opdClearDeposit() {
   opdState.linkedDepositId = null;
-  if (/^ปิดจากแชท/.test(document.getElementById('opd-source')?.value || '')) opdSetSource('Walk-in หน้าร้าน');
+  if (/^ปิดจาก(แชท|แอดมิน)/.test(document.getElementById('opd-source')?.value || '')) opdSetSource('');
   if (document.getElementById('opd-deposit-search')) document.getElementById('opd-deposit-search').value = '';
   if (document.getElementById('opd-deposit-results')) document.getElementById('opd-deposit-results').innerHTML = '';
   if (document.getElementById('opd-deposit-info')) document.getElementById('opd-deposit-info').style.display = 'none';
@@ -856,7 +859,7 @@ function opdBuildSaleCard(s) {
         <div class="form-group">
           <label class="form-label">รูปแบบการชำระ</label>
           <select class="form-select" onchange="opdSalePayType('${s.id}',this.value)">
-            ${PAY_TYPES.map(pt => `<option value="${pt}" ${s.payType===pt?'selected':''}>${pt}</option>`).join('')}
+            ${opdPayTypes(s).map(pt => `<option value="${pt}" ${s.payType===pt?'selected':''}>${pt}</option>`).join('')}
           </select>
         </div>
         ${needAmount ? `
@@ -889,7 +892,7 @@ function opdBuildSaleCard(s) {
         </div>
         <div class="form-group">
           <label class="form-label">% ค่าคอม</label>
-          ${isProduct && opdProductPcts().length < 2
+          ${s.payType === PAY_CHAT_REST ? `<select class="form-select" onchange="opdSaleCommPct('${s.id}',this.value)">${PAY_CHAT_PCTS.map(([v, t]) => `<option value="${v}" ${Number(s.commissionPct) === v ? 'selected' : ''}>${t}</option>`).join('')}</select>` : isProduct && opdProductPcts().length < 2
             ? `<input type="text" class="form-input" value="${opdProductPct()}%" readonly style="background:var(--gray-50);" />`
             : `<select class="form-select" onchange="opdSaleCommPct('${s.id}',this.value)">
                 ${(isProduct ? opdProductPcts() : opdComPcts()).map(p => `<option value="${p}" ${s.commissionPct==p?'selected':''}>${p}%</option>`).join('')}
@@ -978,6 +981,7 @@ function opdSalePayType(id, val) {
   s.payType = val;
   if (val === 'จ่ายเต็ม') { s.amountPaid = s.newPrice; s.installmentNo = ''; }
   else if (val !== 'แบ่งชำระ') { s.installmentNo = ''; }
+  if (val === PAY_CHAT_REST) { if (!PAY_CHAT_PCTS.some(x => x[0] === Number(s.commissionPct))) s.commissionPct = 1; opdSetSource('ปิดจากแชท (หน้าร้าน)'); }
   if (!s.commissionBaseManual) opdCalcSale(s);
   opdRenderSales();
 }
@@ -1266,6 +1270,9 @@ async function opdSubmit() {
     Toast.show('มีรายการค่ามือที่ยังไม่ได้เลือกโปรแกรม — กรุณาเลือกโปรแกรมหรือลบแถวนั้น', 'error', 5000); return;
   }
   const saleRows = opdState.sales.filter(s => s.newProgram || Number(s.newPrice));
+  if (!opdState.isShared && !document.getElementById('opd-source')?.value && !document.getElementById('opd-source')?.disabled) {
+    Toast.show('กรุณาเลือก "ลูกค้ามาจาก"', 'error'); document.getElementById('opd-source')?.focus(); return;
+  }
   if (serviceRows.length === 0 && saleRows.length === 0) {
     Toast.show('กรุณาเพิ่มอย่างน้อย 1 รายการ (ค่ามือหรือรายการขาย)', 'error'); return;
   }
@@ -1334,7 +1341,7 @@ async function opdSubmit() {
   const payload = {
     hn, customer_name: customerName, date, branch_name: branch, created_by: currentUser.id,
     linked_deposit_id: opdState.isShared ? null : opdState.linkedDepositId,
-    customer_source: document.getElementById('opd-source')?.value || 'Walk-in หน้าร้าน',
+    customer_source: document.getElementById('opd-source')?.value || '',
     ...opdLinesPayload(),
     late_reason: lateReason || null,
     no_supply_programs: opdNoSupplyCodes(),
