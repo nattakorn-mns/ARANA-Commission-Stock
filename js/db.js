@@ -308,7 +308,7 @@ const DB = {
   // แก้ยอดค่ามือ/ค่าคอมของตัวเองที่แถวเดิม (00510) → { state, erp_amount, cs_amount }
   async fixMyFeeSupabase(payload) { return await this._positionRpc('fix_my_fee', { p_payload: payload }); },
   async myFeeFixesSupabase(from, to) { return (await this._positionRpc('my_fee_fixes', { p_from: from, p_to: to })) || []; },
-  async opdUseDaySupabase(date, share) { return await this._positionRpc('opd_use_day', { p_date: date || null, p_share: !!share }); },
+  async opdUseDaySupabase(date, share, grp) { return await this._positionRpc('opd_use_day', { p_date: date || null, p_share: !!share, ...(grp ? { p_grp: grp } : {}) }); },
   async erpCompareAckSupabase(reportId, note, undo) {
     return await this._positionRpc('erp_compare_ack', { p_report_id: reportId, p_note: note || null, p_undo: !!undo });
   },

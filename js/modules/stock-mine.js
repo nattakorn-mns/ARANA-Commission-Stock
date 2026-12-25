@@ -363,35 +363,44 @@ async function mineExtra(day, seq) {
   if (seq !== mineConfirmSeq || !document.body.contains(el)) return;
   const wait = fixes.filter(x => ['รอยืนยัน', 'รอหน้าร้านแก้', 'หน้าร้านไม่แก้'].includes(x.state));
   mineOpdUse = opd && opd.branch ? opd : null;
-  const s = mineOpdUse && mineOpdUse.shared, n = mineOpdUse ? mineOpdUse.items.length : 0;
   el.innerHTML = (typeof Drafts !== 'undefined' ? Drafts.cardHtml('all') : '')
     + (wait.length ? `<details class="sum-fix"><summary>มี ${wait.length} รายการ : ส่งขอแก้รอยืนยัน</summary>${wait.map(x => `<div><b>${mineEsc(x.customer_name || x.program || '-')}</b> ${mineEsc(x.fee_kind)} ${formatCurrency(x.old || 0)} เป็น ${formatCurrency(x.new || 0)}<small>${x.state === 'รอยืนยัน' ? 'รอผู้ตรวจยืนยัน' : x.state === 'รอหน้าร้านแก้' ? 'รอหน้าร้านแก้ ERP' : 'หน้าร้านไม่แก้ รอผู้ตรวจ'}</small></div>`).join('')}</details>` : '')
-    + (mineOpdUse ? `<div class="sum-opd"><span>สรุปเบิกตาม OPD ของสาขา ${s ? `<small class="ok">ส่งแล้วโดย ${mineEsc(s.by || '-')}${s.changed ? ' · มีรายการเปลี่ยนหลังส่ง' : ''}</small>` : `<small>${n ? n + ' รายการ · ส่งวันละครั้ง คนเดียวแทนทั้งสาขา' : 'ยังไม่มีรายการเบิกตาม OPD'}</small>`}</span>
-        <button class="btn btn-ghost" onclick="mineOpdAsk()" ${n ? '' : 'disabled'}>${s && !s.changed ? 'ดูสรุป' : s ? 'ส่งฉบับแก้ไข' : 'ส่งสรุปเบิก'}</button></div>` : '');
+    + (mineOpdUse ? mineOpdBar() : '');
   if (typeof lucide !== 'undefined') lucide.createIcons();
 }
-function mineOpdText() {
-  const o = mineOpdUse, d = String(o.date).split('-');
-  const sec = (g, t) => { const a = o.items.filter(x => x.grp === g); return a.length ? `[ ${t} ] ${a.length} รายการ\n${a.map(x => `- ${x.name}  ${Number(x.qty)} ${x.unit || ''}`.trimEnd()).join('\n')}\n\n` : ''; };
-  return `สรุปเบิกตาม OPD ประจำวัน${o.shared && o.shared.changed ? ' (ฉบับแก้ไข)' : ''}\nสาขา${o.branch}  ${d[2]}/${d[1]}/${Number(d[0]) + 543}\n\n` + sec('drug', 'ยา') + sec('device', 'อุปกรณ์แพทย์') + sec('treatment', 'ของทรีทเมนท์') + `รวม ${o.items.length} รายการ\nผู้ส่งสรุป: ${o.who}`;
+// (คุณออม 25/12) ส่งแยก 2 ชุดต่อสาขาต่อวัน: ผู้ช่วยแพทย์ (ยา + อุปกรณ์แพทย์) · ทรีทเม้นท์ (ของทรีทเมนท์) · ใครส่งแล้วขึ้นชื่อ (ERP 00521)
+const MINE_OPD = [['med', 'ผู้ช่วยแพทย์'], ['treat', 'ทรีทเม้นท์']];
+const mineOpdItems = g => mineOpdUse.items.filter(x => (x.grp === 'treatment') === (g === 'treat'));
+function mineOpdText(g) {
+  const o = mineOpdUse, d = String(o.date).split('-'), items = mineOpdItems(g), st = (o.shares || {})[g];
+  const sec = (k, t) => { const a = items.filter(x => x.grp === k); return a.length ? `${t}\n${a.map((x, n) => `${n + 1}. ${x.name}\n    ${Number(x.qty)} ${x.unit || ''}`.trimEnd()).join('\n')}` : ''; };
+  return [`สรุปเบิกตาม OPD${st && st.changed ? ' (ฉบับแก้ไข)' : ''}\n${MINE_OPD.find(x => x[0] === g)[1]}\nสาขา${o.branch}\n${d[2]}/${d[1]}/${Number(d[0]) + 543}`,
+    sec('drug', 'ยา'), sec('device', 'อุปกรณ์แพทย์'), sec('treatment', 'ของทรีทเมนท์'), `รวม ${items.length} รายการ\nผู้ส่ง: ${o.who}`].filter(Boolean).join('\n──────────\n');
 }
-function mineOpdAsk() {
+function mineOpdBar() {
+  return MINE_OPD.map(([g, t]) => {
+    const n = mineOpdItems(g).length, s = (mineOpdUse.shares || {})[g], done = s && !s.changed;
+    return `<div class="sum-opd"><span>สรุปเบิกตาม OPD · ${t} <small${done ? ' class="ok"' : ''}>${done ? 'สาขา' + mineEsc(mineOpdUse.branch) : s ? mineEsc(s.by || '-') + ' ส่งแล้ว แต่มีรายการเปลี่ยน' : n ? n + ' รายการ · ส่งวันละครั้ง' : 'ยังไม่มีรายการ'}</small></span>
+        <button class="btn btn-ghost" onclick="mineOpdAsk('${g}')" ${n && !done ? '' : 'disabled'}>${done ? 'ส่งแล้ว โดย ' + mineEsc(s.by || '-') : s ? 'ส่งฉบับแก้ไข' : 'ส่งสรุปเบิก'}</button></div>`;
+  }).join('');
+}
+function mineOpdAsk(g) {
   if (!mineOpdUse) return;
-  openModal(`<div class="modal" style="max-width:520px;"><div class="modal-header"><h3 class="modal-title">สรุปเบิกตาม OPD · สาขา${mineEsc(mineOpdUse.branch)}</h3>
+  openModal(`<div class="modal" style="max-width:520px;"><div class="modal-header"><h3 class="modal-title">สรุปเบิกตาม OPD · ${MINE_OPD.find(x => x[0] === g)[1]}</h3>
       <button class="modal-close btn btn-ghost btn-icon btn-sm" onclick="closeModalDirect()" aria-label="ปิด"><i data-lucide="x"></i></button></div>
-    <div class="modal-body"><pre class="sum-opd-text">${mineEsc(mineOpdText())}</pre></div>
-    <div class="modal-footer"><button class="btn btn-ghost" onclick="mineOpdSend('copy')">คัดลอกข้อความ</button><button class="btn btn-primary" style="background:#06A94A;border-color:#06A94A;" onclick="mineOpdSend('line')">แชร์เข้ากลุ่มไลน์</button></div></div>`);
+    <div class="modal-body"><pre class="sum-opd-text">${mineEsc(mineOpdText(g))}</pre></div>
+    <div class="modal-footer"><button class="btn btn-ghost" onclick="mineOpdSend('copy','${g}')">คัดลอกข้อความ</button><button class="btn btn-primary" style="background:#06A94A;border-color:#06A94A;" onclick="mineOpdSend('line','${g}')">แชร์เข้ากลุ่มไลน์</button></div></div>`);
   lucide.createIcons();
 }
-async function mineOpdSend(how) {
-  const text = mineOpdText(), d = mineOpdUse.date;
+async function mineOpdSend(how, g) {
+  const text = mineOpdText(g), d = mineOpdUse.date;
   try {
     if (how === 'copy') { await navigator.clipboard.writeText(text); Toast.show('คัดลอกแล้ว วางในกลุ่ม LINE ได้เลย', 'success'); }
     else if (navigator.share) await navigator.share({ text });
     else window.open('https://line.me/R/share?text=' + encodeURIComponent(text), '_blank');
   } catch (e) { if (e && e.name === 'AbortError') return; if (how === 'copy') { Toast.show('คัดลอกไม่ได้ กดค้างที่ข้อความแล้วคัดลอก', 'error'); return; } window.open('https://line.me/R/share?text=' + encodeURIComponent(text), '_blank'); }
   closeModalDirect();
-  try { await DB.opdUseDaySupabase(d, true); } catch (e) { Toast.show('แชร์แล้ว แต่บันทึกสถานะ "ส่งแล้ว" ไม่สำเร็จ', 'error', 6000); }
+  try { await DB.opdUseDaySupabase(d, true, g); } catch (e) { Toast.show('แชร์แล้ว แต่บันทึกสถานะ "ส่งแล้ว" ไม่สำเร็จ', 'error', 6000); }
   mineConfirmBar();
 }
 
