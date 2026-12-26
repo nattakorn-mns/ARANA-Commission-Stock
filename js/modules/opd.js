@@ -1334,7 +1334,7 @@ async function opdSubmit() {
   const payload = {
     hn, customer_name: customerName, date, branch_name: branch, created_by: currentUser.id,
     linked_deposit_id: opdState.isShared ? null : opdState.linkedDepositId,
-    customer_source: document.getElementById('opd-source')?.value || 'Walk-in หน้าร้าน',
+    customer_source: document.getElementById('opd-source')?.value || (opdState.editMode ? '' : 'Walk-in หน้าร้าน'),
     ...opdLinesPayload(),
     late_reason: lateReason || null,
     no_supply_programs: opdNoSupplyCodes(),
@@ -1603,7 +1603,15 @@ function opdApplyEditMode() {
   const em = opdState.editMode; if (!em) return;
   const set = (id, v) => { const el = document.getElementById(id); if (el) { el.value = v; if (!em.isOwner) el.disabled = true; } };
   set('opd-hn', em.header.hn); set('opd-customer', em.header.customerName); set('opd-date', em.header.date);
+  // ระบบไม่ได้ส่ง "ลูกค้ามาจาก" ของเดิมกลับมา: ไม่เลือกใหม่ = คงของเดิม (เดิมถูกทับเป็น Walk-in)
   if (em.header.customerSource) opdSetSource(em.header.customerSource);
+  else document.getElementById('opd-source')?.insertAdjacentHTML('afterbegin', '<option value="" selected>ไม่เปลี่ยน (ตามที่ส่งไว้)</option>');
+  // รายการขายเดิมเก็บเป็นชื่อโปรแกรม → จับคู่กลับเป็นรหัสให้ช่องเลือกแสดงถูก
+  const codeOf = v => { const p = opdProgramsCache.find(x => x.code === v) || opdProgramsCache.find(x => x.name === v); return p ? p.code : ''; };
+  opdState.sales.forEach(s => {
+    if (s.type !== 'product') s.newProgram = codeOf(s.newProgram) || s.newProgram;
+    if (s.oldProgram && s.oldProgram !== 'walkin') { const c = codeOf(s.oldProgram); if (c) s.oldProgram = c; else s.oldProgramManual = true; }
+  });
   const src = document.getElementById('opd-source'); if (src && !em.isOwner) src.disabled = true;
   document.querySelectorAll('input[name="bill-mode"]').forEach(r => { r.disabled = true; r.closest('label')?.style.setProperty('display', 'none'); });
   document.getElementById('opd-draft-btn')?.remove();
@@ -1620,6 +1628,7 @@ function opdApplyEditMode() {
     <br><button class="btn btn-ghost btn-sm" data-view-ok style="margin-top:6px;" onclick="opdReset();navigate('history')">ยกเลิกการแก้ไข</button></span>`;
   const form = document.getElementById('opd-form'); if (form) form.insertBefore(banner, form.firstChild);
   ['services', 'sales', 'supplies'].forEach(id => document.getElementById(id + '-body')?.classList.remove('collapsed'));
+  opdRenderServices(); opdRenderSales(); opdRenderSupplies(); // ของเดิมต้องขึ้นให้แก้ ไม่งั้นพนักงานกรอกซ้ำ
   em.snapshot = opdEditSnapshot(em.header.hn, em.header.customerName, em.header.date);
   lucide.createIcons();
 }
