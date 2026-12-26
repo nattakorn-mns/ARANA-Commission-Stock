@@ -545,6 +545,7 @@ function startClock() {
 // ── TOAST ─────────────────────────────────────────────────────
 const Toast = {
   show(msg, type = 'info', duration = 3500) {
+    if (type === 'success') duration = Math.max(duration, 5000);
     const container = document.getElementById('toast-container');
     const id = 'toast-' + Date.now();
     const icons = { success: 'check-circle', error: 'x-circle', warning: 'alert-triangle', info: 'info' };
@@ -568,6 +569,47 @@ const Toast = {
     setTimeout(() => t.remove(), 300);
   }
 };
+
+// ── กำลังบันทึก (คุณออม 26/12) ─────────────────────────────────
+// ระหว่างรอผลบันทึก บังหน้าจอไว้ไม่ให้กดซ้ำ · เน็ตหลุดหรือเกิน 60 วินาที = ไม่รู้ผล ให้เช็กก่อนกดใหม่
+const SAVE_UNKNOWN = 'เน็ตช้าหรือหลุด ยังไม่แน่ใจว่าบันทึกแล้ว — เปิด "ผลงานของฉัน" ดูก่อน ถ้ายังไม่มีรายการค่อยกดบันทึกใหม่';
+const SaveBusy = {
+  n: 0,
+  names: ['createOpdBill', 'appendOpdBill', 'submitBillEdit', 'editOpdBill', 'requestBillEdit', 'createDeposit', 'createDepositAnyBranch', 'submitDepositEdit', 'cancelMyDeposit', 'createChatAppointment',
+    'saveStockRequest', 'cancelMyStockRequest', 'saveWeeklyCount', 'receiveTransfer', 'fixTransferDispatch', 'confirmDailySummary', 'fixMyFee', 'erpCompareMeWrong', 'erpCompareReport', 'erpCompareCancel',
+    'auditBill', 'auditDeposit', 'auditStockRequest', 'auditStockLog', 'auditOpdStockRequest', 'decideBillEdit', 'decideDepositEdit', 'decideChatVisit', 'decideTransferReceipt'],
+  show() {
+    this.n++;
+    if (document.getElementById('save-busy')) return;
+    const el = document.createElement('div');
+    el.id = 'save-busy'; el.setAttribute('role', 'status');
+    el.innerHTML = '<div><i></i><b>กำลังบันทึก…</b><span>รอสักครู่ ไม่ต้องกดซ้ำ</span></div>';
+    document.body.appendChild(el);
+    this.slow = setTimeout(() => { const s = el.querySelector('span'); if (s) s.textContent = 'เน็ตช้า ระบบยังบันทึกอยู่ อย่าเพิ่งปิดหน้านี้'; }, 10000);
+  },
+  hide() {
+    if (--this.n > 0) return;
+    this.n = 0; clearTimeout(this.slow);
+    document.getElementById('save-busy')?.remove();
+  },
+  async run(job, ms = 60000) {
+    let t;
+    this.show();
+    try {
+      return await Promise.race([job(), new Promise((_, no) => { t = setTimeout(() => no(new Error(SAVE_UNKNOWN)), ms); })]);
+    } catch (e) {
+      if (e && !e.code && /failed to fetch|networkerror|load failed|network request failed/i.test(e.message || '')) throw new Error(SAVE_UNKNOWN);
+      throw e;
+    } finally { clearTimeout(t); this.hide(); }
+  },
+  install() {
+    this.names.map(n => n + 'Supabase').forEach(n => {
+      const fn = DB[n];
+      if (typeof fn === 'function' && !fn.busy) { DB[n] = function (...a) { return SaveBusy.run(() => fn.apply(DB, a)); }; DB[n].busy = true; }
+    });
+  }
+};
+if (typeof DB !== 'undefined') SaveBusy.install();
 
 // ── MODAL ─────────────────────────────────────────────────────
 function openModal(html, opts = {}) {
