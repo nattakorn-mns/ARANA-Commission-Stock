@@ -46,6 +46,8 @@ function buildSS(uid, items, selectedCode, onPickFn, placeholder) {
     else if (sel.code.startsWith('svc:') || sel.code.startsWith('shared:')) display = sel.name;
     else if (isProg) display = sel.name;
     else display = sel.name; // Removed code prefix
+  } else if (selectedCode && uid.startsWith('salenp-')) {
+    display = String(selectedCode); // (ออม 26/12) โปรที่ขาย พิมพ์ชื่อเองได้ ไม่ต้องเลือกจากรายการ
   }
   
   const opts = items.map(item => {
@@ -116,6 +118,14 @@ function ssPick(e, uid, code, cbName) {
   if (list) list.style.display = 'none';
   if (cbName && typeof window[cbName] === 'function') window[cbName](code);
 }
+
+// (ออม 26/12) ช่อง "โปรที่ขาย" ของรายการขาย: พิมพ์ชื่อเองได้ (เคสพิเศษ เช่น ยกเลิกโปรเดิมแล้วรวมสองโปร)
+// เดิมพิมพ์แล้วไม่ได้แตะเลือกจากรายการ ชื่อจะหาย บันทึกเป็นค่าว่าง · ตอนนี้เก็บข้อความที่พิมพ์ไว้เป็นชื่อ
+document.addEventListener('input', function(e) {
+  const el = e.target; if (!el || !el.id || el.id.indexOf('ssinput-salenp-') !== 0) return;
+  const s = opdState.sales.find(x => x.id === el.id.slice('ssinput-salenp-'.length)); if (!s) return;
+  s.newProgram = el.value.trim();
+});
 
 document.addEventListener('click', function(e) {
   if (!e.target.closest('.ss-wrap')) {
