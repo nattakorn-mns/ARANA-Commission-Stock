@@ -178,11 +178,9 @@
 input[type="date"], input[type="month"], input[type="time"], input[type="datetime-local"] {
   -webkit-appearance: none; appearance: none; box-sizing: border-box; min-width: 0; max-width: 100%;
 }
-input.form-input[type="date"], input.form-input[type="month"], input.form-input[type="time"], input.form-input[type="datetime-local"],
-input.filter-input[type="date"], input.filter-input[type="month"], input.filter-input[type="time"] {
-  display: block; width: 100%; min-height: 0; line-height: 1.4;
+input.form-input[type="date"], input.form-input[type="month"], input.form-input[type="time"], input.form-input[type="datetime-local"] {
+  display: block; width: 100%; line-height: 1.4;
 }
-input.filter-input[type="date"], input.filter-input[type="month"], input.filter-input[type="time"] { width: auto; display: inline-block; }
 input[type="date"]::-webkit-date-and-time-value, input[type="month"]::-webkit-date-and-time-value,
 input[type="time"]::-webkit-date-and-time-value, input[type="datetime-local"]::-webkit-date-and-time-value {
   text-align: left; margin: 0; min-height: 1.4em;
