@@ -1315,6 +1315,37 @@ async function opdWalkinCheck(hn, name, date, branch, source) {
   return t.trim();
 }
 
+// (คุณออม 26/12) เตือนเมื่อลูกค้าคนเดิม วันเดียวกัน มีคนลงเบิกของตัวเดียวกันไปแล้ว (กันลงซ้ำสองใบ) — เตือนอย่างเดียว ไม่กั้น
+const opdDupKey = v => String(v || '').replace(/\s+/g, '').toLowerCase();
+function opdDupHits(mine, details) {
+  const codes = new Set(mine.map(s => s.productCode)), out = [];
+  (details || []).forEach(d => ((d && d.supplies) || []).forEach(x => {
+    if (codes.has(x.product_code)) out.push(`${x.product_name || x.product_code} ${Number(x.qty) || 0} ${x.unit || ''} (${x.created_by_name || '-'})`.replace(/\s+/g, ' '));
+  }));
+  return out;
+}
+async function opdDupSupplyCheck(hn, name, date) {
+  const mine = opdState.supplies.filter(s => s.productCode);
+  if (!mine.length) return true;
+  try {
+    const day = String(date || '').slice(0, 10), found = new Map();
+    for (const q of [hn, name]) {
+      if (!String(q || '').trim()) continue;
+      (await DB.searchOpenOpdBillsSupabase(String(q).trim(), currentBranch)).forEach(b => {
+        if (String(b.date || '').slice(0, 10) === day && (opdDupKey(b.hn) === opdDupKey(hn) || opdDupKey(b.customerName) === opdDupKey(name))) found.set(b.id, b);
+      });
+    }
+    if (!found.size) return true;
+    const details = await Promise.all([...found.keys()].slice(0, 6).map(id => DB.getBillDetailSupabase(id)));
+    const hits = opdDupHits(mine, details);
+    if (!hits.length) return true;
+    const list = hits.slice(0, 6).map(h => '• ' + h).join('\n') + (hits.length > 6 ? '\n• และอีก ' + (hits.length - 6) + ' รายการ' : '');
+    const ok = window.confirm('ลูกค้าคนนี้วันนี้มีการลงเบิกของตัวเดียวกันไปแล้ว\n' + list + '\n\nถ้าเป็นของชุดเดียวกัน กด ยกเลิก แล้วลบรายการเบิกที่ซ้ำออกก่อน\nถ้าใช้เพิ่มจริง กด ตกลง เพื่อบันทึกต่อ');
+    if (!ok) Toast.show('ยังไม่ได้บันทึก — ลบรายการเบิกที่ซ้ำออก แล้วกดบันทึกอีกครั้ง', 'error', 6000);
+    return ok;
+  } catch (e) { console.error('dup supply check', e); return true; } // ตรวจไม่ได้ ไม่กั้นการบันทึก
+}
+
 async function opdSubmit() {
   const btn = document.getElementById('opd-submit-btn');
 
@@ -1426,6 +1457,13 @@ async function opdSubmit() {
     try { walkinReason = await opdWalkinCheck(hn, customerName, date, branch, document.getElementById('opd-source')?.value || ''); }
     finally { btn.disabled = false; }
     if (walkinReason === false) return;
+  }
+
+  if (!opdState.editMode) {
+    btn.disabled = true; // กันกดซ้ำระหว่างรอผลตรวจ
+    let dupOk = true;
+    try { dupOk = await opdDupSupplyCheck(hn, customerName, date); } finally { btn.disabled = false; }
+    if (!dupOk) return;
   }
 
   btn.classList.add('loading'); btn.disabled = true;
