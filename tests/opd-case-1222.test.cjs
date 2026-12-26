@@ -54,7 +54,7 @@ const photo = "opdState.photos=[{data:'x',name:'OPD_ฟ้า.jpg'}]";
     await e.run('opdSubmit()'); assert.equal(e.calls.length, 0);
   });
   const fee = "opdState.services=[{id:'a',programCode:'P3',programName:'โปร 3999',price:3999,commission:50}];" + photo + ';';
-  const own = (e, d) => { e.el('opd-hn').value = 'HN1'; e.el('opd-customer').value = 'ก'; e.el('opd-date').value = d; };
+  const own = (e, d) => { e.el('opd-hn').value = 'HN1'; e.el('opd-customer').value = 'ก'; e.el('opd-source').value = 'Walk in'; e.el('opd-date').value = d; };
   await t('มีค่ามือแต่ไม่ใส่ของเบิก (แถวว่างไม่นับ) → ไม่บันทึก · ติ๊กไม่มีของเบิก → บันทึกได้', async () => {
     const e = env(); own(e, '2026-12-22'); e.run(fee + "opdState.supplies=[{id:'s',programCode:'P3',productCode:'',qty:1}]");
     await e.run('opdSubmit()'); assert.equal(e.calls.length, 0);
