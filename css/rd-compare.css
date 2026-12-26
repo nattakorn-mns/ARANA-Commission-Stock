@@ -186,3 +186,24 @@ input[type="time"]::-webkit-date-and-time-value, input[type="datetime-local"]::-
   text-align: left; margin: 0; min-height: 1.4em;
 }
 .form-row > .form-group, .form-grid > .form-group { min-width: 0; }
+
+/* (คุณออม 26/12 ตรวจทุกหน้าจอ) ปุ่มข้อความเล็กบนจอสัมผัส: ขยายพื้นที่แตะให้ไม่ต่ำกว่า 36px */
+@media (max-width: 1180px) {
+  .rd-link, .supply-orphan-link { min-height: 36px; display: inline-flex; align-items: center; padding-top: 6px; padding-bottom: 6px; }
+}
+.os-table th, .os-table td { display: table-cell !important; }
+.os-table tr { display: table-row !important; }
+.os-modal .os-table { width: 100% !important; min-width: 0 !important; max-width: 100% !important; table-layout: fixed !important; }
+.os-modal .os-table th, .os-modal .os-table td { white-space: normal !important; word-break: break-word; text-align: left !important; min-width: 0 !important; }
+.os-modal .os-table th { text-align: center !important; }
+.os-modal .os-table td.n { text-align: right !important; white-space: nowrap !important; }
+.os-modal .os-table td.c { text-align: center !important; }
+.os-modal #os-body { overflow-x: auto; }
+@media (max-width: 480px) {
+  .os-modal .os-table { font-size: .72rem; }
+  .os-modal .os-table th, .os-modal .os-table td { padding: 4px 3px; }
+  .os-modal .modal-body { padding-left: 10px; padding-right: 10px; }
+}
+/* มือถือ: ปุ่มช่วงวัน (วันนี้/เมื่อวาน/รอบจ่ายปัจจุบัน) ห้ามหดจนตัวอักษรขาด */
+html body.m-shell .rd-mw .rd-mw-seg button, html body .rd-mw .rd-mw-seg button { flex-shrink: 0; }
+.sum-opd > span { min-width: 0; overflow-wrap: anywhere; }

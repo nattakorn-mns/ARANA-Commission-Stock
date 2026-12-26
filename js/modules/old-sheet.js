@@ -25,8 +25,7 @@ function osTableHtml(rows) {
     <td><div>${osEsc([r.hn, r.customer].filter(Boolean).join(' ') || '-')}</div><div class="it">${osEsc(r.item || '-')}</div></td>
     ${OS_KINDS.map(([k]) => cell(r, k)).join('')}</tr>`).join('');
   return `<table class="os-table"><colgroup><col style="width:9%"><col><col style="width:14%"><col style="width:15%"><col style="width:15%"><col style="width:15%"></colgroup>
-    <thead><tr><th>ที่</th><th>ลูกค้า / รายการ</th>${OS_KINDS.map(([, l]) => `<th>${l}</th>`).join('')}</tr></thead>
-    <tbody>${body}
+    <tbody><tr><th>ที่</th><th>ลูกค้า / รายการ</th>${OS_KINDS.map(([, l]) => `<th>${l}</th>`).join('')}</tr>${body}
       <tr class="tot"><td colspan="2">จำนวนรายการ</td>${OS_KINDS.map(([k]) => `<td class="n">${t[k].n || '-'}</td>`).join('')}</tr>
       <tr class="tot"><td colspan="2">รวมเงิน</td>${OS_KINDS.map(([k]) => `<td class="n">${t[k].n ? osFmt(t[k].amt) : '-'}</td>`).join('')}</tr>
     </tbody></table>
@@ -54,7 +53,7 @@ function osPick(v) { if (!v || v > todayISO()) return; osDate = v; osLoad(); }
 function oldSheetOpen(date) {
   osDate = /^\d{4}-\d{2}-\d{2}$/.test(String(date || '')) && date <= todayISO() ? date : todayISO();
   openModal(`<div class="modal os-modal" style="max-width:560px;">
-    <div class="modal-header"><h3 class="modal-title">ใบสรุปแบบเดิม</h3><button class="modal-close" onclick="closeModalDirect()" aria-label="ปิด">&times;</button></div>
+    <div class="modal-header"><h3 class="modal-title">ใบสรุปแบบเดิม</h3><button class="modal-close btn btn-ghost btn-icon btn-sm" onclick="closeModalDirect()" aria-label="ปิด"><i data-lucide="x"></i></button></div>
     <div class="modal-body">
       <div class="os-bar">
         <button type="button" class="btn btn-ghost btn-sm" onclick="osMove(-1)" aria-label="วันก่อนหน้า">&lsaquo;</button>
@@ -65,6 +64,7 @@ function oldSheetOpen(date) {
       <div id="os-body"></div>
       <p class="os-note">ดูอย่างเดียว · ถ้ารายการผิดให้กด "ขอแก้ไข" ที่รายการนั้นในหน้าผลงานของฉัน</p>
     </div></div>`);
+  if (typeof lucide !== 'undefined') lucide.createIcons();
   osLoad();
 }
 if (typeof module !== 'undefined' && module.exports) module.exports = { osTotals, osTableHtml, osThaiDate, osShift };
