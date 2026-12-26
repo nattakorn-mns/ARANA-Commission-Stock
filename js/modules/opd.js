@@ -1250,6 +1250,11 @@ function opdRemovePhoto(id) {
   opdRenderPhotos();
 }
 
+// ออม 26/12: รายการขายที่บอกโปรที่จองมาแล้ว (ไม่ใช่ Walk-in) แต่ราคาที่จองไว้ยังเป็น 0
+function opdBookedPriceMissing(s) {
+  const p = String((s && s.oldProgram) || '').trim();
+  return !!p && p !== 'walkin' && !(Number(s.oldPrice) > 0);
+}
 // ── Submit ─────────────────────────────────────────────────
 // ตรวจมัดจำออนไลน์ของ Beauty Consult (ออม 26/12): คืน null = ผ่าน · false = หยุดไว้ก่อน · {kind,note} = ส่งได้แต่ขึ้นให้ผู้ตรวจดู
 async function opdDepositCheck(hn, date, source) {
@@ -1302,6 +1307,9 @@ async function opdSubmit() {
   if (!opdState.editMode && saleRows.some(s => !String(s.oldProgram || '').trim())) {
     Toast.show('กรุณาเลือก "โปรแกรมที่ลูกค้าจองมา" ให้ครบทุกรายการขาย (ไม่ได้จองมา เลือก Walk-in)', 'error', 5000); return;
   }
+  // ออม 26/12: เลือกโปรที่จองมาแล้วแต่ราคาที่จองไว้เป็น 0 (ไม่ใช่ Walk-in) → เตือนให้ยืนยันว่า 0 จริง
+  if (!opdState.editMode && saleRows.some(s => opdBookedPriceMissing(s))
+      && !window.confirm('ราคาที่จองไว้ของโปรที่ลูกค้าจองมายังเป็น 0 บาท\n\nถ้าลูกค้าจองมาแบบมีราคา กด "ยกเลิก" แล้วกลับไปใส่ "ราคาที่จองไว้" ให้ถูก\nถ้าเป็นของแถม/ฟรี 0 บาทจริง กด "ตกลง" เพื่อบันทึกต่อ')) return;
   if (serviceRows.length === 0 && saleRows.length === 0) {
     Toast.show('กรุณาเพิ่มอย่างน้อย 1 รายการ (ค่ามือหรือรายการขาย)', 'error'); return;
   }
