@@ -207,3 +207,11 @@ input[type="time"]::-webkit-date-and-time-value, input[type="datetime-local"]::-
 /* มือถือ: ปุ่มช่วงวัน (วันนี้/เมื่อวาน/รอบจ่ายปัจจุบัน) ห้ามหดจนตัวอักษรขาด */
 html body.m-shell .rd-mw .rd-mw-seg button, html body .rd-mw .rd-mw-seg button { flex-shrink: 0; }
 .sum-opd > span { min-width: 0; overflow-wrap: anywhere; }
+
+/* (คุณออม 26/12 ตรวจหน้าผู้ตรวจ/ผู้ดูแล/คลัง) */
+.set-chip button { min-width: 28px; min-height: 28px; display: inline-flex; align-items: center; justify-content: center; }
+@media (max-width: 600px) {
+  /* ฟอร์ม 3 ช่องต่อแถว: มือถือเหลือ 2 ช่อง ช่องสุดท้ายที่เหลือเดี่ยวให้เต็มแถว */
+  .form-row-3 { grid-template-columns: 1fr 1fr !important; }
+  .form-row-3 > .form-group:last-child:nth-child(odd) { grid-column: 1 / -1; }
+}

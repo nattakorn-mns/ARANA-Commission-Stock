@@ -138,7 +138,7 @@ function invRender() {
     <div class="photo-thumbnails" id="inv-thumbs" style="margin-top:10px;"></div>
     <div id="inv-autosave" class="rds-autosave" hidden></div>
 
-    <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:20px;padding-top:16px;border-top:1px solid var(--gray-100);">
+    <div style="display:flex;flex-wrap:wrap;gap:10px;justify-content:flex-end;margin-top:20px;padding-top:16px;border-top:1px solid var(--gray-100);">
       <button class="btn btn-ghost" onclick="invReset()"><i data-lucide="rotate-ccw"></i> ล้างฟอร์ม</button>
       <button class="btn btn-${info.color}" onclick="invSubmit()">
         <i data-lucide="save"></i> ${invFix ? 'ส่งคำขอแก้ไข' : 'บันทึก' + (invTab==='out'?'การเบิก':invTab==='in'?'การรับ':'การโอน')}
