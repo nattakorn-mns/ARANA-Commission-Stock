@@ -258,6 +258,13 @@ const DB = {
       return q ? (await this.searchConfirmedDepositsSupabase(q, branch)).map(d => ({ ...d, payment_status: 'ยืนยันแล้ว', branch_name: branch })) : [];
     }
   },
+  // ตรวจมัดจำออนไลน์ของ Beauty Consult (00530)
+  async onlineDepositCheckSupabase(hn, date) {
+    return await this._positionRpc('opd_online_deposit_check', { p_hn: hn, p_date: date || null });
+  },
+  async depositCheckNoteSupabase(billId, kind, note) {
+    return await this._positionRpc('opd_deposit_check_note', { p_bill_id: billId, p_kind: kind, p_note: note });
+  },
   async lookupErpCustomerSupabase(hn) {
     return await this._positionRpc('lookup_erp_customer', { p_hn: hn });
   },

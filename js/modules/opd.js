@@ -769,7 +769,7 @@ function opdBuildSaleCard(s) {
   oldProgItems.push({ code: 'walkin', name: '🚶 Walk-in (ไม่มีโปรฯเดิม)' });
   
   const chainOpen = opdChainOpen();
-  if (chainOpen.length) {
+  if (isUpsell && chainOpen.length) {
     oldProgItems.push({ isHeader: true, name: '★ อัพต่อจากเพื่อน' });
     chainOpen.forEach(x => oldProgItems.push({ code: 'chain:' + x.id, name: opdEsc(`${x.name} ${x.price ? formatCurrency(x.price) : ''} (${x.by} อัพไว้)`) }));
   }
@@ -814,10 +814,10 @@ function opdBuildSaleCard(s) {
     </button>
 
     <div style="padding:0 16px 16px;">
-      ${isUpsell ? `
+      ${true ? `
       <div class="form-row" style="margin-bottom:10px;">
         <div class="form-group">
-          <label class="form-label">โปรแกรมเดิมที่ลูกค้ามี</label>
+          <label class="form-label">${isUpsell ? 'โปรแกรมเดิมที่ลูกค้ามี' : 'โปรแกรมที่ลูกค้าจองมา'} <span class="required">*</span></label>
           ${buildSS(oldProgUID, oldProgItems, currentOldValue, 'ssSaleOldProg_' + s.id, 'พิมพ์ค้นหาโปรแกรมเดิม...')}
         </div>
         <div class="form-group">
@@ -1251,6 +1251,31 @@ function opdRemovePhoto(id) {
 }
 
 // ── Submit ─────────────────────────────────────────────────
+// ตรวจมัดจำออนไลน์ของ Beauty Consult (ออม 26/12): คืน null = ผ่าน · false = หยุดไว้ก่อน · {kind,note} = ส่งได้แต่ขึ้นให้ผู้ตรวจดู
+async function opdDepositCheck(hn, date, source) {
+  let r;
+  try { r = await DB.onlineDepositCheckSupabase(hn, date); } catch (e) { console.error('online deposit check', e); return null; } // ตรวจไม่ได้ ไม่กั้นการบันทึก
+  const deps = (r && r.deposits) || [], books = (r && r.bookings) || [];
+  const isChat = String(source || '').startsWith(PAY_CHAT_REST);
+  const ask = (msg) => { const t = window.prompt(msg); if (t === null) return null; if (!t.trim()) { Toast.show('กรุณาใส่เหตุผล', 'error'); return null; } return t.trim(); };
+  if (isChat && !deps.length && !books.length) {
+    const why = ask('ไม่พบมัดจำออนไลน์ที่คุณปิดของลูกค้า HN นี้ใน ERP\nถ้ายืนยันว่าเป็น "' + PAY_CHAT_REST + '" กรุณาใส่เหตุผล (รายการนี้จะขึ้นให้ผู้ตรวจดู)');
+    return why ? { kind: 'no_deposit', note: why } : false;
+  }
+  if (!isChat && deps.length) {
+    const d = deps[0];
+    const info = (d.program || 'มัดจำ') + ' · มัดจำ ' + formatCurrency(d.amount) + ' · ยอดที่เหลือ ' + formatCurrency(d.remaining);
+    if (!opdState.isShared && window.confirm('ลูกค้าคนนี้มีมัดจำออนไลน์ที่คุณปิดไว้ใน ERP\n' + info + '\n\nยอดที่ส่งครั้งนี้เป็นยอดจ่ายเพิ่มของมัดจำนั้นใช่ไหม?\n\nตกลง = ใช่ (ระบบจะเปลี่ยน "ลูกค้ามาจาก" เป็น ' + PAY_CHAT_REST + ' ให้)\nยกเลิก = ไม่ใช่ (ต้องใส่เหตุผล)')) {
+      opdSetSource(PAY_CHAT_REST);
+      Toast.show('เปลี่ยน "ลูกค้ามาจาก" เป็น ' + PAY_CHAT_REST + ' แล้ว ตรวจรายการแล้วกดบันทึกอีกครั้ง', 'info', 6000);
+      return false;
+    }
+    const why = ask('ลูกค้ามีมัดจำออนไลน์ที่คุณปิดไว้ (' + info + ')\nกรุณาใส่เหตุผลที่ยอดนี้ไม่ใช่ยอดจ่ายเพิ่มของมัดจำนั้น (รายการนี้จะขึ้นให้ผู้ตรวจดู)');
+    return why ? { kind: 'other_channel', note: why } : false;
+  }
+  return null;
+}
+
 async function opdSubmit() {
   const btn = document.getElementById('opd-submit-btn');
 
@@ -1272,6 +1297,10 @@ async function opdSubmit() {
   const saleRows = opdState.sales.filter(s => s.newProgram || Number(s.newPrice));
   if (!opdState.editMode && !opdState.isShared && !document.getElementById('opd-source')?.value && !document.getElementById('opd-source')?.disabled) {
     Toast.show('กรุณาเลือก "ลูกค้ามาจาก"', 'error'); document.getElementById('opd-source')?.focus(); return;
+  }
+  // ออม 26/12: ทุกรายการขายต้องบอกว่าลูกค้าจองโปรอะไรมา (ไม่ได้จอง = เลือก Walk-in) กันลงขายเพิ่มทั้งที่เป็นโปรที่จองกับแอดมินมาแล้ว
+  if (!opdState.editMode && saleRows.some(s => !String(s.oldProgram || '').trim())) {
+    Toast.show('กรุณาเลือก "โปรแกรมที่ลูกค้าจองมา" ให้ครบทุกรายการขาย (ไม่ได้จองมา เลือก Walk-in)', 'error', 5000); return;
   }
   if (serviceRows.length === 0 && saleRows.length === 0) {
     Toast.show('กรุณาเพิ่มอย่างน้อย 1 รายการ (ค่ามือหรือรายการขาย)', 'error'); return;
@@ -1336,6 +1365,13 @@ async function opdSubmit() {
     return;
   }
 
+  // ออม 26/12: Beauty Consult ที่ปิดจองทางแชท — ตรวจกับมัดจำออนไลน์ใน ERP ก่อนส่ง
+  let depCheck = null;
+  if (!opdState.editMode && saleRows.length && currentUser && currentUser.position === 'Beauty Consult') {
+    depCheck = await opdDepositCheck(hn, date, document.getElementById('opd-source')?.value || sharedDetail?.bill?.customer_source || '');
+    if (depCheck === false) return;
+  }
+
   btn.classList.add('loading'); btn.disabled = true;
 
   const payload = {
@@ -1350,8 +1386,13 @@ async function opdSubmit() {
 
   try {
     if (opdState.editMode) { await opdSubmitEdit(payload); return; }
-    if (opdState.isShared) await DB.appendOpdBillSupabase(opdState.sharedBillId, payload);
-    else await DB.createOpdBillSupabase(payload);
+    let newBill = null;
+    if (opdState.isShared) { await DB.appendOpdBillSupabase(opdState.sharedBillId, payload); newBill = opdState.sharedBillId; }
+    else newBill = await DB.createOpdBillSupabase(payload);
+    if (depCheck && depCheck.kind) {
+      const billId = typeof newBill === 'string' ? newBill : (newBill && (newBill.id || newBill.bill_id));
+      if (billId) { try { await DB.depositCheckNoteSupabase(billId, depCheck.kind, depCheck.note); } catch (e) { console.error('deposit check note', e); } }
+    }
     Toast.show(opdState.isShared ? 'พ่วงรายการกับ OPD เดิมเรียบร้อย ✓' : 'บันทึก OPD เรียบร้อย ✓ — รออนุมัติ', 'success', 4000);
     opdReset();
   } catch (e) {
