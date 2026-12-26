@@ -144,3 +144,15 @@
 .sum-extra .draft-row td:last-child .btn-primary { flex: 1; justify-content: center; }
 .sum-extra .draft-card table, .sum-extra .draft-card tbody { display: block; width: 100%; min-width: 0 !important; }
 .sum-extra .draft-row td:nth-child(2) { text-align: left; }
+
+/* แบบร่างค้างบนมือถือ (คุณออม 26/12): ปุ่ม "ทำต่อ" กับถังขยะลงบรรทัดใหม่ เห็นทันที ไม่ต้องเลื่อนแถว */
+@media (max-width: 640px) {
+  .modal .draft-row, .draft-card .draft-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 10px 12px; }
+  .modal .draft-row td, .draft-card .draft-row td { border: 0; padding: 0; }
+  .modal .draft-row td:nth-child(2), .draft-card .draft-row td:nth-child(2) { flex: 1 1 100%; order: 3; white-space: normal; overflow-wrap: anywhere; text-align: left; }
+  .modal .draft-row td:last-child, .draft-card .draft-row td:last-child { flex: 1 1 100%; order: 4; display: flex; gap: 8px; }
+  .modal .draft-row td:last-child .btn, .draft-card .draft-row td:last-child .btn { min-height: 44px; }
+  .modal .draft-row td:last-child .btn-primary, .draft-card .draft-row td:last-child .btn-primary { flex: 1; justify-content: center; }
+  .modal .draft-row + .draft-row, .draft-card .draft-row + .draft-row { border-top: 1px solid var(--draft-line, #c9a67e); }
+  .modal .table-wrap:has(.draft-row) table, .modal .table-wrap:has(.draft-row) tbody, .draft-card table, .draft-card tbody { display: block; width: 100%; min-width: 0 !important; }
+}
