@@ -421,6 +421,8 @@ const DB = {
   async confirmDailySummarySupabase(date) { return (await this._positionRpc('confirm_daily_summary', { p_date: date || null })) || []; },
   // (คุณออม 19/12) ค่ามือรวมรายวันจากชีตของตัวเอง — ใช้แสดงในผลงานของฉันระหว่างที่ยังส่งค่ามือทางชีต
   async myLegacyHandfeeSupabase() { try { return (await this._positionRpc('my_legacy_handfee')) || []; } catch (e) { console.error('myLegacyHandfeeSupabase error:', e); return []; } },
+  // (คุณออม 26/12) ใบสรุปแบบเดิม — รายการของตัวเอง 1 วัน (00531)
+  async oldSheetSupabase(date) { return await this._positionRpc('opd_old_sheet', { p_date: date || null }); },
   async myDailyConfirmSupabase(date) { return (await this._positionRpc('my_daily_confirm', { p_date: date || null })) || []; },
   // ใบของฉัน / ยกเลิกเอง / ติดตามการแชร์ (SQL ไฟล์ 26)
   async listMyStockRequestsSupabase(kind, days) { return (await this._positionRpc('list_my_stock_requests', { p_kind: kind, p_days: days || 7 })) || []; },

@@ -279,6 +279,7 @@ renderHistory = function(container) {
         <div class="rd-mw-seg" id="sum-period-seg" role="group" aria-label="ช่วงเวลา">${periods.map(([v, t]) => `<button type="button" data-period="${v}"${v === 'today' ? ' class="on"' : ''} onclick="sumPeriod(this.dataset.period)">${t}</button>`).join('')}</div>
         <button type="button" class="rd-mw-datebtn" id="sum-range-btn" aria-expanded="false" aria-controls="sum-range" title="เลือกช่วงวันที่เอง" onclick="sumRangeToggle()"><i data-lucide="calendar-days"></i><span id="sum-range-label">เลือกวันที่</span></button>
       </div>
+      <button type="button" class="rd-mw-oldsheet" title="ดูแบบใบลงค่ามือ/ค่าคอมกระดาษ (ของตัวเอง ทีละวัน)" onclick="oldSheetOpen(summaryLayoutPeriod === 'yesterday' ? sumShiftDay(todayISO(), -1) : (summaryLayoutFrom && (!summaryLayoutTo || summaryLayoutTo === summaryLayoutFrom) ? summaryLayoutFrom : ''))"><i data-lucide="file-text"></i>ใบสรุปแบบเดิม</button>
       <div class="rd-mw-range" id="sum-range">
         <label>วันที่ / ตั้งแต่<input type="date" id="sum-from" onchange="sumRange()"></label>
         <label>ถึง (เว้นว่างได้ถ้าดูวันเดียว)<input type="date" id="sum-to" onchange="sumRange()"></label>

@@ -156,3 +156,20 @@
   .modal .draft-row + .draft-row, .draft-card .draft-row + .draft-row { border-top: 1px solid var(--draft-line, #c9a67e); }
   .modal .table-wrap:has(.draft-row) table, .modal .table-wrap:has(.draft-row) tbody, .draft-card table, .draft-card tbody { display: block; width: 100%; min-width: 0 !important; }
 }
+
+/* ใบสรุปแบบเดิม (คุณออม 26/12) */
+.os-bar { display: flex; align-items: center; justify-content: center; gap: 8px; margin-bottom: 6px; }
+.os-date { position: relative; display: inline-flex; align-items: center; min-height: 40px; padding: 6px 14px; border: 1px solid var(--line, #ece4e9); border-radius: 10px; font-weight: 700; cursor: pointer; }
+.os-date input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.os-who { text-align: center; font-size: .85rem; color: var(--gray-500, #6b7280); margin-bottom: 8px; }
+.os-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: .8rem; }
+.os-table th, .os-table td { border: 1px solid #b9b9b9; padding: 5px 5px; text-align: left; overflow-wrap: anywhere; vertical-align: top; }
+.os-table th { background: #f3f3f3; text-align: center; font-weight: 700; }
+.os-table .n { text-align: right; white-space: nowrap; }
+.os-table .c { text-align: center; }
+.os-table .it { color: var(--gray-500, #6b7280); }
+.os-table .tot td { font-weight: 700; background: #f7f7f7; }
+.os-grand { text-align: right; font-weight: 700; margin-top: 8px; }
+.os-note { font-size: .78rem; color: var(--gray-500, #6b7280); margin-top: 10px; }
+.rd-mw .rd-mw-oldsheet { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 8px 12px; border: 1px solid var(--line, #ece4e9); border-radius: 11px; background: #fff; font-size: .9rem; color: var(--ink-2, #5c4a54); white-space: nowrap; cursor: pointer; margin-top: 8px; }
+.rd-mw .rd-mw-oldsheet svg { width: 16px; height: 16px; }
