@@ -126,6 +126,15 @@ document.addEventListener('input', function(e) {
   const s = opdState.sales.find(x => x.id === el.id.slice('ssinput-salenp-'.length)); if (!s) return;
   s.newProgram = el.value.trim();
 });
+// (ออม 26/12 ด่วน) ช่อง "โปรแกรมที่ลูกค้าจองมา/โปรแกรมเดิม": พิมพ์ชื่อเองแล้วบันทึกได้เลย ไม่ต้องแตะเลือกจากรายการ
+// ข้อความที่พิมพ์ = โหมด "ระบุใหม่เอง" · ถ้าแตะเลือกจากรายการทีหลัง ใช้ตัวที่เลือกแทนตามปกติ
+document.addEventListener('input', function(e) {
+  const el = e.target; if (!el || !el.id || el.id.indexOf('ssinput-saleold-') !== 0) return;
+  const s = opdState.sales.find(x => x.id === el.id.slice('ssinput-saleold-'.length)); if (!s) return;
+  const v = el.value.trim();
+  if (v.indexOf('— ระบุใหม่เอง') === 0) return;
+  s.oldProgramManual = !!v; s.oldProgram = v;
+});
 
 document.addEventListener('click', function(e) {
   if (!e.target.closest('.ss-wrap')) {
