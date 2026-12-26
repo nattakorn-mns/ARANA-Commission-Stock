@@ -60,7 +60,7 @@ function sumRows() {
       const pct = x.commissionPct != null && x.commissionPct !== '' ? Number(x.commissionPct) : (base ? Math.round(earned / base * 10000) / 100 : null);
       // (คุณออม 14/11) ยอดที่ได้ที่พนักงานยืนยันไม่ตรงสูตร → ป้ายแดง "ไม่ตรงสูตร: ระบบคิด ฿X" (ยอด/ค่าคอมที่แสดง ยังเป็นยอดที่ยืนยัน)
       const warn = typeof CommissionCheck !== 'undefined' ? CommissionCheck.auditText(x) : '';
-      rows.push({ es:b.editState, id:b.id, date:b.date, branch:b.branch, customer:b.customerName, program:x.newProgram || programs.join(', ') || '-', source:x.payType === 'จ่ายเพิ่ม-ปิดจาก(แชทออนไลน์)' ? 'มาจ่ายเพิ่ม-แชท' : x.type === 'upsell' ? 'อัพเซลส์' : x.type === 'crosssell' ? 'ขายเพิ่ม' : 'ขายสินค้า', fee:0, pct, base, earned, full: x.type === 'upsell' ? Number(x.commissionBase || x.amountPaid || 0) : Number(x.amountPaid || x.commissionBase || 0), paid:Number(x.amountPaid || 0), status, warn });
+      rows.push({ es:b.editState, id:b.id, date:b.date, branch:b.branch, customer:b.customerName, program:x.newProgram || programs.join(', ') || '-', source:x.payType === 'จ่ายเพิ่ม (ปิดทางแชท)' ? 'มาจ่ายเพิ่ม-แชท' : x.type === 'upsell' ? 'อัพเซลส์' : x.type === 'crosssell' ? 'ขายเพิ่ม' : 'ขายสินค้า', fee:0, pct, base, earned, full: x.type === 'upsell' ? Number(x.commissionBase || x.amountPaid || 0) : Number(x.amountPaid || x.commissionBase || 0), paid:Number(x.amountPaid || 0), status, warn });
     });
   });
   return rows.concat(sumDepositRows(), sumVisitRows(), sumLegacyFeeRows(rows));

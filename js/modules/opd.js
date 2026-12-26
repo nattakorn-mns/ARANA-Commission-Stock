@@ -145,7 +145,7 @@ const opdProductPct = () => typeof productCommissionPct === 'function' ? product
 const opdProductPcts = () => typeof productCommissionPcts === 'function' ? productCommissionPcts() : [5];
 const PAY_TYPES = ['จ่ายเต็ม', 'มัดจำ', 'แบ่งชำระ', 'จ่ายเพิ่มจากมัดจำ'];
 // (คุณออม 25/12) คอนเซาท์ปิดมัดจำทางแชท (มัดจำลงในฟอร์มจองนัดของ ERP แล้ว) ลูกค้ามาจ่ายส่วนที่เหลือ: 1% หรือ 1.5% ตามโปร ของยอดที่จ่ายวันนั้น · ลูกค้าไม่ได้มัดจำ = ครึ่งหนึ่ง · ไม่นับ KPI · Beauty Consult เท่านั้น
-const PAY_CHAT_REST = 'จ่ายเพิ่ม-ปิดจาก(แชทออนไลน์)';
+const PAY_CHAT_REST = 'จ่ายเพิ่ม (ปิดทางแชท)';
 const PAY_CHAT_PCTS = [[1, '1% (หัตถการแพทย์)'], [1.5, '1.5% (เลเซอร์ / ทรีทเม้นท์)'], [0.5, '0.5% (หัตถการแพทย์ ไม่ได้มัดจำ)'], [0.75, '0.75% (เลเซอร์ / ทรีทเม้นท์ ไม่ได้มัดจำ)']];
 const opdPayTypes = s => s.type === 'crosssell' && (s.payType === PAY_CHAT_REST || (currentUser && currentUser.position === 'Beauty Consult')) ? [...PAY_TYPES, PAY_CHAT_REST] : PAY_TYPES;
 const INSTALLMENTS = [
@@ -539,7 +539,7 @@ async function opdAutoDeposits() {
 }
 
 // ข้อ 31: ทุกบิลมีป้าย "ลูกค้ามาจาก" — เชื่อมมัดจำแล้วตั้งให้เองตามคนรับมัดจำ (แอดมินออนไลน์ / หน้าร้าน) แก้ได้
-const OPD_SOURCES = ['Walk in', 'ปิดจากแอดมิน', 'แนะนำไว้ (หน้าร้าน)', 'ปิดจาก(แชทออนไลน์)', 'โทรเข้าเบอร์บริษัท', 'โทร CRM', 'มาใช้คอร์สเดิม'];
+const OPD_SOURCES = ['Walk in', 'ปิดจากแอดมิน', 'แนะนำไว้ (หน้าร้าน)', PAY_CHAT_REST, 'โทรเข้าเบอร์บริษัท', 'โทร CRM', 'ลูกค้าเดิมมาใช้คอร์ส'];
 function opdSourceOptions(selected) {
   const list = OPD_SOURCES.includes(selected) || !selected ? OPD_SOURCES : [selected, ...OPD_SOURCES];
   return `<option value="" ${selected ? '' : 'selected'}>เลือก</option>` + list.map(v => `<option value="${v.replace(/"/g, '&quot;')}" ${v === selected ? 'selected' : ''}>${v.replace(/</g, '&lt;')}</option>`).join('');
@@ -549,7 +549,7 @@ function opdSetSource(value) {
   if (sel) sel.innerHTML = opdSourceOptions(value);
 }
 function opdSourceFromDeposit(d) {
-  return (d.created_by_role === 'OnlineSales' ? 'ปิดจากแอดมิน' : 'ปิดจาก(แชทออนไลน์)') + (d.channel ? ' · ' + d.channel : '');
+  return (d.created_by_role === 'OnlineSales' ? 'ปิดจากแอดมิน' : PAY_CHAT_REST) + (d.channel ? ' · ' + d.channel : '');
 }
 
 function opdSelectDeposit(depositId) {
@@ -572,7 +572,7 @@ function opdSelectDeposit(depositId) {
 
 function opdClearDeposit() {
   opdState.linkedDepositId = null;
-  if (/^ปิดจาก(\(?แชท|แอดมิน)/.test(document.getElementById('opd-source')?.value || '')) opdSetSource('');
+  if (/^(จ่ายเพิ่ม \(ปิดทางแชท|ปิดจากแอดมิน)/.test(document.getElementById('opd-source')?.value || '')) opdSetSource('');
   if (document.getElementById('opd-deposit-search')) document.getElementById('opd-deposit-search').value = '';
   if (document.getElementById('opd-deposit-results')) document.getElementById('opd-deposit-results').innerHTML = '';
   if (document.getElementById('opd-deposit-info')) document.getElementById('opd-deposit-info').style.display = 'none';
@@ -981,7 +981,7 @@ function opdSalePayType(id, val) {
   s.payType = val;
   if (val === 'จ่ายเต็ม') { s.amountPaid = s.newPrice; s.installmentNo = ''; }
   else if (val !== 'แบ่งชำระ') { s.installmentNo = ''; }
-  if (val === PAY_CHAT_REST) { if (!PAY_CHAT_PCTS.some(x => x[0] === Number(s.commissionPct))) s.commissionPct = 1; opdSetSource('ปิดจาก(แชทออนไลน์)'); }
+  if (val === PAY_CHAT_REST) { if (!PAY_CHAT_PCTS.some(x => x[0] === Number(s.commissionPct))) s.commissionPct = 1; opdSetSource(PAY_CHAT_REST); }
   if (!s.commissionBaseManual) opdCalcSale(s);
   opdRenderSales();
 }
@@ -1270,7 +1270,7 @@ async function opdSubmit() {
     Toast.show('มีรายการค่ามือที่ยังไม่ได้เลือกโปรแกรม — กรุณาเลือกโปรแกรมหรือลบแถวนั้น', 'error', 5000); return;
   }
   const saleRows = opdState.sales.filter(s => s.newProgram || Number(s.newPrice));
-  if (!opdState.isShared && !document.getElementById('opd-source')?.value && !document.getElementById('opd-source')?.disabled) {
+  if (!opdState.editMode && !opdState.isShared && !document.getElementById('opd-source')?.value && !document.getElementById('opd-source')?.disabled) {
     Toast.show('กรุณาเลือก "ลูกค้ามาจาก"', 'error'); document.getElementById('opd-source')?.focus(); return;
   }
   if (serviceRows.length === 0 && saleRows.length === 0) {
@@ -1610,7 +1610,15 @@ function opdApplyEditMode() {
   const em = opdState.editMode; if (!em) return;
   const set = (id, v) => { const el = document.getElementById(id); if (el) { el.value = v; if (!em.isOwner) el.disabled = true; } };
   set('opd-hn', em.header.hn); set('opd-customer', em.header.customerName); set('opd-date', em.header.date);
+  // ระบบไม่ได้ส่ง "ลูกค้ามาจาก" ของเดิมกลับมา: ไม่เลือกใหม่ = คงของเดิม (เดิมถูกทับเป็น Walk-in)
   if (em.header.customerSource) opdSetSource(em.header.customerSource);
+  else document.getElementById('opd-source')?.insertAdjacentHTML('afterbegin', '<option value="" selected>ไม่เปลี่ยน (ตามที่ส่งไว้)</option>');
+  // รายการขายเดิมเก็บเป็นชื่อโปรแกรม → จับคู่กลับเป็นรหัสให้ช่องเลือกแสดงถูก
+  const codeOf = v => { const p = opdProgramsCache.find(x => x.code === v) || opdProgramsCache.find(x => x.name === v); return p ? p.code : ''; };
+  opdState.sales.forEach(s => {
+    if (s.type !== 'product') s.newProgram = codeOf(s.newProgram) || s.newProgram;
+    if (s.oldProgram && s.oldProgram !== 'walkin') { const c = codeOf(s.oldProgram); if (c) s.oldProgram = c; else s.oldProgramManual = true; }
+  });
   const src = document.getElementById('opd-source'); if (src && !em.isOwner) src.disabled = true;
   document.querySelectorAll('input[name="bill-mode"]').forEach(r => { r.disabled = true; r.closest('label')?.style.setProperty('display', 'none'); });
   document.getElementById('opd-draft-btn')?.remove();
@@ -1627,6 +1635,7 @@ function opdApplyEditMode() {
     <br><button class="btn btn-ghost btn-sm" data-view-ok style="margin-top:6px;" onclick="opdReset();navigate('history')">ยกเลิกการแก้ไข</button></span>`;
   const form = document.getElementById('opd-form'); if (form) form.insertBefore(banner, form.firstChild);
   ['services', 'sales', 'supplies'].forEach(id => document.getElementById(id + '-body')?.classList.remove('collapsed'));
+  opdRenderServices(); opdRenderSales(); opdRenderSupplies(); // ของเดิมต้องขึ้นให้แก้ ไม่งั้นพนักงานกรอกซ้ำ
   em.snapshot = opdEditSnapshot(em.header.hn, em.header.customerName, em.header.date);
   lucide.createIcons();
 }
