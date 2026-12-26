@@ -173,3 +173,18 @@
 .os-note { font-size: .78rem; color: var(--gray-500, #6b7280); margin-top: 10px; }
 .rd-mw .rd-mw-oldsheet { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 8px 12px; border: 1px solid var(--line, #ece4e9); border-radius: 11px; background: #fff; font-size: .9rem; color: var(--ink-2, #5c4a54); white-space: nowrap; cursor: pointer; margin-top: 8px; }
 .rd-mw .rd-mw-oldsheet svg { width: 16px; height: 16px; }
+
+/* (คุณออม 26/12) ไอแพด/ไอโฟน: ช่องวันที่ เดือน เวลา กว้างและสูงเกินช่อง จนทับช่องข้าง ๆ → ล็อกให้อยู่ในช่องและสูงเท่าช่องอื่น */
+input[type="date"], input[type="month"], input[type="time"], input[type="datetime-local"] {
+  -webkit-appearance: none; appearance: none; box-sizing: border-box; min-width: 0; max-width: 100%;
+}
+input.form-input[type="date"], input.form-input[type="month"], input.form-input[type="time"], input.form-input[type="datetime-local"],
+input.filter-input[type="date"], input.filter-input[type="month"], input.filter-input[type="time"] {
+  display: block; width: 100%; min-height: 0; line-height: 1.4;
+}
+input.filter-input[type="date"], input.filter-input[type="month"], input.filter-input[type="time"] { width: auto; display: inline-block; }
+input[type="date"]::-webkit-date-and-time-value, input[type="month"]::-webkit-date-and-time-value,
+input[type="time"]::-webkit-date-and-time-value, input[type="datetime-local"]::-webkit-date-and-time-value {
+  text-align: left; margin: 0; min-height: 1.4em;
+}
+.form-row > .form-group, .form-grid > .form-group { min-width: 0; }

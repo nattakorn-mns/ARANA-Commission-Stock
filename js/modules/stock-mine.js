@@ -374,7 +374,15 @@ const MINE_OPD = [['med', 'ห้องหัตถการ'], ['treat', 'ห�
 const mineOpdItems = g => mineOpdUse.items.filter(x => (x.grp === 'treatment') === (g === 'treat'));
 function mineOpdText(g) {
   const o = mineOpdUse, d = String(o.date).split('-'), items = mineOpdItems(g), st = (o.shares || {})[g];
-  const sec = (k, t) => { const a = items.filter(x => x.grp === k); return a.length ? `${t}\n${a.map((x, n) => `${n + 1}. ${x.name}\n    ${Number(x.qty)} ${x.unit || ''}`.trimEnd()).join('\n')}` : ''; };
+  // (คุณออม 26/12 · ERP 00533) แยกส่วนตามหมวดเดียวกับหน้านับสต๊อก · 1 รายการ = 1 บรรทัด · ฐานข้อมูลเรียงมาให้แล้ว (sec/so/ord)
+  const line = (x, n) => `${n + 1}. ${x.name} ${Number(x.qty)} ${x.unit || ''}`.trimEnd();
+  const head = `สรุปเบิกใช้ในบริการ\n${MINE_OPD.find(x => x[0] === g)[1]}${st && st.changed ? ' (ฉบับแก้ไข)' : ''}\nสาขา${o.branch}\n${d[2]}/${d[1]}/${Number(d[0]) + 543}`;
+  const foot = `รวม ${items.length} รายการ\nผู้ส่ง: ${o.who}`;
+  if (items.some(x => x.sec)) {
+    const names = []; items.forEach(x => { const s = x.sec || 'อื่นๆ'; if (!names.includes(s)) names.push(s); });
+    return [head, ...names.map(s => `${s}\n${items.filter(x => (x.sec || 'อื่นๆ') === s).map(line).join('\n')}`), foot].join('\n──────────\n');
+  }
+  const sec = (k, t) => { const a = items.filter(x => x.grp === k); return a.length ? `${t}\n${a.map(line).join('\n')}` : ''; };
   return [`สรุปเบิกใช้ในบริการ\n${MINE_OPD.find(x => x[0] === g)[1]}${st && st.changed ? ' (ฉบับแก้ไข)' : ''}\nสาขา${o.branch}\n${d[2]}/${d[1]}/${Number(d[0]) + 543}`,
     sec('drug', 'ยา'), sec('device', 'อุปกรณ์แพทย์'), sec('treatment', 'ของทรีทเมนท์'), `รวม ${items.length} รายการ\nผู้ส่ง: ${o.who}`].filter(Boolean).join('\n──────────\n');
 }
