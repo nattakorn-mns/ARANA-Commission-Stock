@@ -582,6 +582,7 @@ const DB = {
     return (await this._appRpc('list_bill_edit_requests', { p_status: status || null })) || [];
   },
 
+  // (คุณออม 26/12) หน้าเว็บนี้ไม่มีปุ่มอนุมัติคำขอแก้บิลแล้ว — อนุมัติที่ ERP เมนู "ตรวจค่าคอม/ค่ามือ" แท็บ "รอยืนยัน" (public.cs_request_decide)
   async decideBillEditRequestSupabase(requestId, approve, note) {
     return this._requireAffected(await this._appRpc('decide_bill_edit_request', { p_request_id: requestId, p_approve: !!approve, p_note: note || null }));
   },
@@ -866,6 +867,12 @@ const DB = {
   },
   async listMyChatCommissionsSupabase() {
     try { return (await this._positionRpc('list_my_chat_commissions')) || []; } catch (e) { return []; }
+  },
+
+  // ── รูป OPD ของตัวเอง (คุณออม 26/12): ได้เฉพาะรูปที่ตัวเองแนบ ภายในวันที่แนบ + 3 วัน · ระบบจดทุกครั้งที่เรียก ──
+  async getMyOpdPhotosSupabase(billId) {
+    try { return await this._positionRpc('my_opd_photos', { p_bill_id: billId }); }
+    catch (error) { console.error('getMyOpdPhotosSupabase error:', error); return null; }
   },
 
   // ── คลังรูป (SQL ไฟล์ 20) ──

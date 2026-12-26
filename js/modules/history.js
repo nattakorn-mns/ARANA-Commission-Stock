@@ -342,7 +342,16 @@ async function histViewBill(billId) {
     branch: d.bill.branch_name, status: d.bill.status || listed.status, auditNote: d.bill.audit_note || listed.auditNote } : listed;
   const supplies = (d?.supplies || []).map(s => ({ productCode: s.product_code, productName: s.product_name, qty: s.qty, unit: s.unit }));
   const images = (d?.images || []).map(im => ({ data: im.file_url })).filter(im => im.data || !histCanSeeOpdPhotos());
-  histOpenBillModal(bill, services, sales, supplies, images);
+  // (คุณออม 26/12) พนักงานดูได้เฉพาะรูปที่ตัวเองแนบ ภายในวันที่แนบ + 3 วัน
+  // ตรงนี้นับจากข้อมูลกำกับรูปเท่านั้น (ไม่โหลดรูป ไม่ถูกจดว่าเปิดดู) — รูปจริงโหลดเมื่อกดปุ่ม "ดูรูปที่แนบ" ซึ่งระบบจดทุกครั้ง
+  let myPhotos = null;
+  if (d && !histCanSeeOpdPhotos() && currentUser && typeof DB.getMyOpdPhotosSupabase === 'function') {
+    const today = bangkokISO();
+    const untils = (d.images || []).filter(im => im.uploaded_by && im.uploaded_by === currentUser.id && im.uploaded_at)
+      .map(im => histOpdPhotoUntil(im.uploaded_at)).filter(u => u && today <= u);
+    if (untils.length) myPhotos = { billId, n: untils.length, until: untils.sort().pop() };
+  }
+  histOpenBillModal(bill, services, sales, supplies, images, myPhotos);
 }
 
 // (คุณออม 22/12) รูป OPD ดูได้เฉพาะผู้ตรวจ/บัญชี/ผู้ดูแลระบบ — พนักงานเห็นแค่ว่าส่งแล้วกี่รูป
@@ -350,8 +359,25 @@ function histCanSeeOpdPhotos() {
   return ['Audit', 'CommissionAudit', 'StockAudit', 'Admin'].includes(currentUser && currentUser.role);
 }
 
-function histOpenBillModal(bill, services, sales, supplies, images) {
+// วันที่แนบรูป (เวลาไทย) + 3 วัน — แค่ใช้ตัดสินว่าจะโชว์ปุ่มไหม ตัวตัดสินจริงอยู่ที่ระบบหลังบ้าน
+function histOpdPhotoUntil(uploadedAt) {
+  const t = new Date(uploadedAt);
+  if (isNaN(t)) return '';
+  const p = bangkokISO(t).split('-').map(Number);
+  return new Date(Date.UTC(p[0], p[1] - 1, p[2] + 3)).toISOString().slice(0, 10);
+}
+
+// กดปุ่ม = ขอรูปของตัวเองจากระบบ (ระบบจดการเปิดดู) แล้วเปิดดูเต็มจอ · ไม่เก็บรูปค้างไว้ในหน้าเว็บ
+async function histViewMyOpdPhotos(billId) {
+  const r = await DB.getMyOpdPhotosSupabase(billId);
+  const list = r && r.in_window ? (r.photos || []).map(p => p.file_url).filter(u => typeof u === 'string' && u.indexOf('data:image/') === 0) : [];
+  if (!list.length) { Toast.show(r ? 'พ้นช่วงที่ดูรูปได้แล้ว' : 'เปิดรูปไม่สำเร็จ กรุณาลองใหม่', 'error', 4000); return; }
+  if (typeof StockCam !== 'undefined' && StockCam.view) StockCam.view(list, 0);
+}
+
+function histOpenBillModal(bill, services, sales, supplies, images, myPhotos) {
   const showPhotos = histCanSeeOpdPhotos();
+  const ownPhotos = !showPhotos && myPhotos && myPhotos.n > 0 ? myPhotos : null;
   const totalService = services.filter(s=>!s.is_superseded).reduce((a,s)=>a+(s.commission||0),0);
   const totalCommission = sales.filter(s=>!s.is_superseded).reduce((a,s)=>a+(s.commissionAmt||0),0);
 
@@ -383,7 +409,7 @@ function histOpenBillModal(bill, services, sales, supplies, images) {
         <div style="flex:1; min-width:300px; max-width:400px; background:var(--gray-50); border-right:1px solid var(--gray-200); padding:20px; max-height:600px; overflow-y:auto;">
           <h4 style="font-size:0.9rem;font-weight:700;color:var(--gray-700);margin-bottom:12px;display:flex;align-items:center;gap:6px;"><i data-lucide="camera" style="width:16px;height:16px;"></i> รูป OPD</h4>
           <div style="display:flex;flex-direction:column;gap:12px;">
-            ${!showPhotos ? `<div style="padding:14px; font-size:0.86rem; color:var(--gray-700); background:var(--white); border:1px solid var(--gray-200); border-radius:var(--radius-md);">${images.length ? `ส่งรูปแล้ว ${images.length} รูป` : 'ยังไม่มีรูป'}<br><span style="font-size:0.76rem;color:var(--gray-500);">รูป OPD ดูได้เฉพาะบัญชีและผู้ตรวจ</span></div>` : images.length 
+            ${!showPhotos ? `<div style="padding:14px; font-size:0.86rem; color:var(--gray-700); background:var(--white); border:1px solid var(--gray-200); border-radius:var(--radius-md);">${images.length ? `ส่งรูปแล้ว ${images.length} รูป` : 'ยังไม่มีรูป'}<br><span style="font-size:0.76rem;color:var(--gray-500);">${ownPhotos ? 'ดูได้เฉพาะรูปที่คุณแนบเอง' : 'รูป OPD ดูได้เฉพาะบัญชีและผู้ตรวจ'}</span>${ownPhotos ? `<button class="btn btn-ghost" style="display:block;margin-top:10px;" onclick="histViewMyOpdPhotos('${ownPhotos.billId}')">ดูรูปที่แนบ (${ownPhotos.n} รูป) · ดูได้ถึง ${formatDate(ownPhotos.until)}</button>` : ''}</div>` : images.length
               ? images.map(img => `<img src="${img.data}" style="width:100%; border-radius:var(--radius-md); border:1px solid var(--gray-200); box-shadow:var(--glass-shadow);" />`).join('') 
               : '<div style="padding:20px; text-align:center; color:var(--gray-400); font-size:0.8rem; border:1px dashed var(--gray-300); border-radius:var(--radius-md);">ไม่มีรูปภาพที่บันทึกไว้</div>'
             }

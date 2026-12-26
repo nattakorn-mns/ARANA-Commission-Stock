@@ -1302,17 +1302,41 @@ async function opdDepositCheck(hn, date, source) {
 
 // ตรวจ Walk-in (ออม 26/12): เลือก Walk-in แต่ลูกค้ามีมัดจำออนไลน์ หรือมีนัดวันนี้ที่จองไว้ก่อน → ต้องใส่เหตุผล
 // คืน null = ผ่าน · false = หยุดไว้ก่อน · ข้อความ = เหตุผลที่พนักงานใส่
-async function opdWalkinCheck(hn, name, date, branch, source) {
+// shared = พ่วงใบของคนอื่น (แก้ "ลูกค้ามาจาก" ของใบนั้นเองไม่ได้ → ข้อความบอกให้แจ้งเจ้าของใบ)
+async function opdWalkinCheck(hn, name, date, branch, source, shared) {
   if (!/^walk/i.test(String(source || '').trim())) return null;
   let r;
   try { r = await DB.walkinCheckSupabase(hn, name, date, branch); } catch (e) { console.error('walk-in check', e); return null; } // ตรวจไม่ได้ ไม่กั้นการบันทึก
   const hits = (r && r.hits) || [];
   if (!hits.length) return null;
   const list = hits.slice(0, 4).map(h => '• ' + h).join('\n') + (hits.length > 4 ? '\n• และอีก ' + (hits.length - 4) + ' รายการ' : '');
-  const t = window.prompt('คุณเลือก "ลูกค้ามาจาก" เป็น Walk-in แต่ใน ERP พบว่าลูกค้าคนนี้\n' + list + '\n\nถ้าลูกค้าจองผ่านแอดมิน/แชทมาก่อน กด ยกเลิก แล้วเปลี่ยน "ลูกค้ามาจาก" ให้ถูก\nถ้ายืนยันว่าเป็น Walk-in จริง กรุณาใส่เหตุผล (รายการนี้จะขึ้นให้ผู้ตรวจดู)');
-  if (t === null) { Toast.show('ยังไม่ได้บันทึก — ใส่เหตุผล Walk-in หรือเปลี่ยน "ลูกค้ามาจาก" แล้วกดบันทึกอีกครั้ง (ถ้าไม่มีช่องให้พิมพ์ขึ้นมา ให้รีเฟรชหน้า)', 'info', 7000); return false; }
+  const t = window.prompt(shared
+    ? 'OPD ใบนี้ลง "ลูกค้ามาจาก" เป็น Walk-in แต่ใน ERP พบว่าลูกค้าคนนี้\n' + list + '\n\nถ้าลูกค้าจองผ่านแอดมิน/แชทมาก่อน กด ยกเลิก แล้วแจ้งพนักงานเจ้าของใบให้แก้ "ลูกค้ามาจาก" ก่อน\nถ้ายืนยันว่าเป็น Walk-in จริง กรุณาใส่เหตุผล (รายการนี้จะขึ้นให้ผู้ตรวจดู)'
+    : 'คุณเลือก "ลูกค้ามาจาก" เป็น Walk-in แต่ใน ERP พบว่าลูกค้าคนนี้\n' + list + '\n\nถ้าลูกค้าจองผ่านแอดมิน/แชทมาก่อน กด ยกเลิก แล้วเปลี่ยน "ลูกค้ามาจาก" ให้ถูก\nถ้ายืนยันว่าเป็น Walk-in จริง กรุณาใส่เหตุผล (รายการนี้จะขึ้นให้ผู้ตรวจดู)');
+  if (t === null) {
+    Toast.show(shared ? 'ยังไม่ได้บันทึก — ใส่เหตุผล Walk-in หรือแจ้งพนักงานเจ้าของใบให้แก้ "ลูกค้ามาจาก" แล้วกดบันทึกอีกครั้ง (ถ้าไม่มีช่องให้พิมพ์ขึ้นมา ให้รีเฟรชหน้า)'
+      : 'ยังไม่ได้บันทึก — ใส่เหตุผล Walk-in หรือเปลี่ยน "ลูกค้ามาจาก" แล้วกดบันทึกอีกครั้ง (ถ้าไม่มีช่องให้พิมพ์ขึ้นมา ให้รีเฟรชหน้า)', 'info', 7000);
+    return false;
+  }
   if (!t.trim()) { Toast.show('กรุณาใส่เหตุผลที่เลือก Walk-in', 'error'); return false; }
   return t.trim();
+}
+
+// "ลูกค้ามาจาก" ที่การบันทึกครั้งนี้ตั้ง/คงไว้ (ใช้ตรวจ Walk-in) — คืน '' = ครั้งนี้ไม่ได้แตะช่องทางของใบ ไม่ต้องตรวจ
+// ใบใหม่ = ช่องที่เลือก · แก้ใบเดิม = เฉพาะเจ้าของใบและส่วนค่ามือ/ค่าคอมถูกแก้ (ระบบเขียนช่องทางเฉพาะกรณีนี้) · พ่วง = ช่องทางของใบเดิม
+function opdWalkinSource(hn, customerName, date, sharedDetail) {
+  const picked = document.getElementById('opd-source')?.value || '';
+  const em = opdState.editMode;
+  if (em) {
+    if (!em.isOwner || !em.snapshot) return '';
+    if (opdEditSnapshot(hn, customerName, date).commission === em.snapshot.commission) return '';
+    // ถามเฉพาะเมื่อเพิ่งเปลี่ยนเป็น Walk-in หรือแก้ HN/วันที่ของใบ (เหตุผลเดิมตอนเปิดใบยังใช้ได้ ไม่ถามซ้ำทุกครั้งที่แก้ยอด)
+    const h = em.header || {}, was = h.customerSource || '', now = picked || was, isWalk = v => /^walk/i.test(String(v || '').trim());
+    const moved = String(hn || '').trim() !== String(h.hn || '').trim() || String(date || '').slice(0, 10) !== String(h.date || '').slice(0, 10);
+    return isWalk(now) && (!isWalk(was) || moved) ? now : '';
+  }
+  if (opdState.isShared) return (sharedDetail && sharedDetail.bill && sharedDetail.bill.customer_source) || '';
+  return picked;
 }
 
 // (คุณออม 26/12) เตือนเมื่อลูกค้าคนเดิม วันเดียวกัน มีคนลงเบิกของตัวเดียวกันไปแล้ว (กันลงซ้ำสองใบ) — เตือนอย่างเดียว ไม่กั้น
@@ -1452,11 +1476,21 @@ async function opdSubmit() {
     if (depCheck === false) return;
   }
   let walkinReason = null;
-  if (!opdState.editMode && !opdState.isShared && saleRows.length && !(depCheck && depCheck.kind)) {
-    btn.disabled = true; // กันกดซ้ำระหว่างรอผลตรวจ
-    try { walkinReason = await opdWalkinCheck(hn, customerName, date, branch, document.getElementById('opd-source')?.value || ''); }
-    finally { btn.disabled = false; }
-    if (walkinReason === false) return;
+  // ตรวจทั้งใบใหม่ แก้ใบเดิม และพ่วงใบคนอื่น (ออม 26/12) — ตรวจไม่ได้ ไม่กั้นการบันทึก
+  const walkinSource = opdWalkinSource(hn, customerName, date, sharedDetail);
+  // เหตุผลที่ใส่ไปแล้วในการแก้ครั้งนี้ ใช้ต่อ ไม่ถามซ้ำ (เช่น กดยกเลิกช่องเหตุผลการแก้ไข แล้วกดบันทึกใหม่)
+  const walkinKey = [hn, String(date || '').slice(0, 10), walkinSource].join('|');
+  const walkinKept = opdState.editMode && opdState.editMode.walkinKept;
+  if (walkinSource && saleRows.length && !(depCheck && depCheck.kind)) {
+    if (walkinKept && walkinKept.key === walkinKey) walkinReason = walkinKept.reason;
+    else {
+      btn.disabled = true; // กันกดซ้ำระหว่างรอผลตรวจ
+      try { walkinReason = await opdWalkinCheck(hn, customerName, date, branch, walkinSource, opdState.isShared && !opdState.editMode); }
+      catch (e) { console.error('walk-in check', e); walkinReason = null; }
+      finally { btn.disabled = false; }
+      if (walkinReason === false) return;
+      if (walkinReason && opdState.editMode) opdState.editMode.walkinKept = { key: walkinKey, reason: walkinReason };
+    }
   }
 
   if (!opdState.editMode) {

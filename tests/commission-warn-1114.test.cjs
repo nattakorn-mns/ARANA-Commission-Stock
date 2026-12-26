@@ -135,19 +135,14 @@ async function check(name, fn) { try { await fn(); results.push({ name, status: 
       assert.ok(e.notices.length);
     }
   });
-  await check('ผู้ตรวจ: ส่วนคำขอแก้ไขมัดจำ แสดงช่องที่เปลี่ยน · ไม่อนุมัติต้องมีเหตุผล · เรียก decide_deposit_edit', async () => {
+  await check('ผู้ตรวจ: ส่วนคำขอแก้ไขมัดจำ แสดงช่องที่เปลี่ยน · ดูอย่างเดียว (ตัดสินที่ ERP)', async () => {
     const e = env(['js/modules/audit.js']);
     e.ctx.r = { old_payload: { deposit_amount: 500, branch_name: 'พิษณุโลก', note: null, is_surgery: false, commission_amt: 15 },
                 new_payload: { deposit_amount: 800, branch_name: 'พิษณุโลก', note: '', is_surgery: true, commission_amt: 24 } };
     assert.deepEqual(JSON.parse(e.run('JSON.stringify(audDepEditChanges(r).map(c => [c.label, c.from, c.to]))')),
       [['ศัลยกรรม', 'ไม่ใช่', 'ใช่'], ['ยอดมัดจำ', '฿500', '฿800'], ['ค่าคอม', '฿15', '฿24']]);
-    e.run(`audDoDeclineDepEdit('R1')`);
-    assert.ok(!e.calls.some(c => c.name === 'decide_deposit_edit'), 'ไม่มีเหตุผล ต้องไม่ส่ง');
-    e.el('aud-dep-decline-note').value = 'ยอดเดิมถูกแล้ว';
-    e.run(`audDoDeclineDepEdit('R1')`);
-    await new Promise(r => setImmediate(r));
-    const c = e.calls.find(x => x.name === 'decide_deposit_edit');
-    assert.deepEqual([c.args.p_request_id, c.args.p_approve, c.args.p_note], ['R1', false, 'ยอดเดิมถูกแล้ว']);
+    assert.equal(e.run('typeof audDoDeclineDepEdit'), 'undefined', 'ปุ่มตัดสินย้ายไป ERP แล้ว');
+    assert.equal(e.run('typeof audDecideDepEdit'), 'undefined');
   });
   await check('หน้าเทียบกับ ERP: "ฉันส่งผิดเอง" แก้ที่แถวเดิม ไม่เปิดฟอร์มอื่น (25/12)', () => {
     const src = fs.readFileSync(path.join(repo, 'js/modules/erp-compare-page.js'), 'utf8');

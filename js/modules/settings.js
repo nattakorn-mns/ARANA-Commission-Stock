@@ -311,7 +311,7 @@ async function setLoadPeriod() {
       <div><small>รอบถัดไป</small><b>${setThaiDate(st.next_period_start)} – ${setThaiDate(st.next_period_end)}</b></div>
       <div><small>คำขอแก้ไขที่ยังรออนุมัติในรอบนี้</small><b style="color:${pending ? 'var(--red-600)' : 'var(--green-600)'};">${pending} รายการ</b></div>
     </div>
-    ${pending ? `<div class="alert-box alert-warning" style="margin-top:12px;"><i data-lucide="alert-triangle"></i><span>ยังมีคำขอแก้ไขรออนุมัติ ${pending} รายการ — อนุมัติ/ไม่อนุมัติให้ครบที่ Audit Room แท็บ "คำขอแก้ไขบิล" ก่อนปิดรอบ</span></div>` : ''}
+    ${pending ? `<div class="alert-box alert-warning" style="margin-top:12px;"><i data-lucide="alert-triangle"></i><span>ยังมีคำขอแก้ไขรออนุมัติ ${pending} รายการ — อนุมัติ/ไม่อนุมัติให้ครบที่ ERP เมนู "ตรวจค่าคอม/ค่ามือ" แท็บ "รอยืนยัน" ก่อนปิดรอบ</span></div>` : ''}
     ${!st.next_period_ended ? `<p style="margin-top:12px;font-size:.85rem;color:var(--gray-500);">รอบนี้ยังไม่จบ — ปิดได้ตั้งแต่วันที่ 26</p>` : ''}
     <div class="set-save-row"><button class="btn btn-primary" ${pending || !st.next_period_ended ? 'disabled' : ''} onclick="setClosePeriod('${st.next_period_end}')">
       <i data-lucide="lock"></i> ปิดรอบ ${setThaiDate(st.next_period_start)} – ${setThaiDate(st.next_period_end)}</button></div>`;

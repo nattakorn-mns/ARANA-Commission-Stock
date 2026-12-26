@@ -495,9 +495,8 @@ function audNavImg(dir, total) {
   audUpdateTransform();
 }
 
-// ── คำขอแก้ไขบิล (ข้อ 29): พนักงานแก้แล้วมีผลทันที → คุณออมอนุมัติ / ไม่อนุมัติ = คืนข้อมูลเดิม ──
+// ── คำขอแก้ไขบิล (ข้อ 29): พนักงานแก้แล้วมีผลทันที · หน้านี้ดูอย่างเดียว (ออม 26/12: อนุมัติที่ ERP เมนู ตรวจค่าคอม/ค่ามือ แท็บ รอยืนยัน ที่เดียว) ──
 function audCanAccessEditRequests() { return ['Admin', 'Audit', 'CommissionAudit', 'StockAudit'].includes(currentUser.role); }
-function audCanDecideEdits() { return ['Admin', 'CommissionAudit'].includes(currentUser.role); }
 let audEditRequests = [];
 let audEditFilter = 'รออนุมัติ';
 let audEditsNewFlow = true;
@@ -520,10 +519,9 @@ async function audRenderEditRequests(body) {
   const esc = v => String(v ?? '-').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const who = r => esc(r.requested_by_nickname ? `${r.requested_by_name} (${r.requested_by_nickname})` : r.requested_by_name);
   const parts = r => [r.edit_commission ? 'ค่ามือ/ค่าคอม' : '', r.edit_supplies ? 'รายการเบิก' : ''].filter(Boolean).join(', ') || 'เพิ่มรูป';
-  const canDecide = audCanDecideEdits();
   body.innerHTML = `<div class="glass-card" style="margin-bottom:12px;padding:12px 16px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
       <span style="font-weight:700;color:var(--gray-700);">การแก้ไขบิลรออนุมัติ</span>
-      <span style="font-size:.8rem;color:var(--gray-500);">พนักงานแก้แล้ว ข้อมูลใหม่มีผลทันที · อนุมัติ = ใช้ข้อมูลใหม่ต่อ · ไม่อนุมัติ = ระบบคืนข้อมูลเดิมให้</span>
+      <span style="font-size:.8rem;color:var(--gray-500);">อนุมัติคำขอที่ ERP เมนู "ตรวจค่าคอม/ค่ามือ" แท็บ "รอยืนยัน"</span>
       <select class="filter-select" style="margin-left:auto;width:auto;" onchange="audEditFilter=this.value;audRenderEditRequests(document.getElementById('aud-body'))">
         ${['รออนุมัติ', 'อนุมัติแล้ว', 'ไม่อนุมัติ', ''].map(s => `<option value="${s}" ${s === audEditFilter ? 'selected' : ''}>${s || 'ทั้งหมด'}</option>`).join('')}
       </select></div>
@@ -536,8 +534,7 @@ async function audRenderEditRequests(body) {
       <td>${statusBadge(r.status)}</td>
       <td class="nowrap">${audEditsNewFlow && r.old_payload
           ? `<button class="btn btn-ghost btn-sm" data-view-ok onclick="audShowEditDiff('${r.id}')"><i data-lucide="git-compare"></i> ก่อน/หลัง</button>`
-          : `<button class="btn btn-ghost btn-sm" data-view-ok onclick="audViewEditRequestBill('${r.bill_id}')"><i data-lucide="eye"></i></button>`}
-        ${r.status === 'รออนุมัติ' && (canDecide || !audEditsNewFlow) ? `<button class="btn btn-success btn-sm" onclick="audDecideEdit('${r.id}', true)">อนุมัติ</button> <button class="btn btn-danger btn-sm" onclick="audPromptDeclineEdit('${r.id}')">ไม่อนุมัติ</button>` : ''}</td>
+          : `<button class="btn btn-ghost btn-sm" data-view-ok onclick="audViewEditRequestBill('${r.bill_id}')"><i data-lucide="eye"></i></button>`}</td>
     </tr>`).join('') : '<tr><td colspan="8"><div class="empty-state">ไม่มีรายการ</div></td></tr>'}
     </tbody></table></div></div>
     <div id="aud-dep-edits" style="margin-top:16px;"></div>`;
@@ -572,10 +569,9 @@ async function audRenderDepositEdits() {
     box.innerHTML = missing ? '' : `<div class="glass-card" style="padding:14px;">โหลดคำขอแก้ไขมัดจำไม่สำเร็จ: ${esc(DB.stockErrorText(e))}</div>`;
     return;
   }
-  const canDecide = audCanDecideEdits();
   const who = r => esc(r.requested_by_nickname ? `${r.requested_by_name} (${r.requested_by_nickname})` : r.requested_by_name);
   box.innerHTML = `<div class="glass-card" style="margin-bottom:12px;padding:12px 16px;"><span style="font-weight:700;color:var(--gray-700);">การแก้ไขมัดจำ</span>
-      <span style="font-size:.8rem;color:var(--gray-500);margin-left:8px;">มัดจำทางแชท / CRM / หน้าร้าน · ตัวกรองสถานะใช้ร่วมกับตารางบิลด้านบน</span></div>
+      <span style="font-size:.8rem;color:var(--gray-500);margin-left:8px;">มัดจำทางแชท / CRM / หน้าร้าน · อนุมัติที่ ERP เมนู "ตรวจค่าคอม/ค่ามือ" แท็บ "รอยืนยัน"</span></div>
     <div class="glass-card" style="padding:0;overflow:hidden;"><div class="table-wrap"><table><thead><tr><th>วันที่แก้</th><th>มัดจำ</th><th>สาขา</th><th>ผู้แก้</th><th>ส่วนที่แก้</th><th>เหตุผล</th><th>สถานะ</th><th></th></tr></thead><tbody>
     ${audDepEdits.length ? audDepEdits.map(r => `<tr>
       <td class="nowrap">${formatDate(r.created_at)}</td>
@@ -584,8 +580,7 @@ async function audRenderDepositEdits() {
       <td style="font-size:.82rem;">${esc(audDepEditChanges(r).map(c => c.label).join(', ') || 'เพิ่มรูป')}</td>
       <td style="max-width:260px;font-size:.82rem;">${esc(r.reason)}${r.decision_note ? `<br><small style="color:var(--gray-500);">ผล: ${esc(r.decision_note)}</small>` : ''}</td>
       <td>${statusBadge(r.status)}</td>
-      <td class="nowrap"><button class="btn btn-ghost btn-sm" data-view-ok onclick="audShowDepEditDiff('${r.id}')"><i data-lucide="git-compare"></i> ก่อน/หลัง</button>
-        ${r.status === 'รออนุมัติ' && canDecide ? `<button class="btn btn-success btn-sm" onclick="audDecideDepEdit('${r.id}', true)">อนุมัติ</button> <button class="btn btn-danger btn-sm" onclick="audPromptDeclineDepEdit('${r.id}')">ไม่อนุมัติ</button>` : ''}</td>
+      <td class="nowrap"><button class="btn btn-ghost btn-sm" data-view-ok onclick="audShowDepEditDiff('${r.id}')"><i data-lucide="git-compare"></i> ก่อน/หลัง</button></td>
     </tr>`).join('') : '<tr><td colspan="8"><div class="empty-state">ไม่มีรายการ</div></td></tr>'}
     </tbody></table></div></div>`;
   lucide.createIcons();
@@ -601,26 +596,10 @@ function audShowDepEditDiff(requestId) {
       ${changes.length ? changes.map(c => `<tr class="aud-diff-changed"><td class="col-text">${esc(c.label)}</td><td class="col-text">${esc(c.from)}</td><td class="col-text">${esc(c.to)}</td></tr>`).join('')
         : '<tr><td colspan="3" class="col-text">ไม่มีช่องที่เปลี่ยน (แนบรูปเพิ่มอย่างเดียว)</td></tr>'}
       </tbody></table></div></div>
-    <div class="modal-footer"><button class="btn btn-ghost" onclick="closeModalDirect()">ปิด</button>
-      ${r.status === 'รออนุมัติ' && audCanDecideEdits() ? `<button class="btn btn-danger" onclick="audPromptDeclineDepEdit('${r.id}')">ไม่อนุมัติ (คืนข้อมูลเดิม)</button><button class="btn btn-success" onclick="audDecideDepEdit('${r.id}', true)">อนุมัติ</button>` : ''}</div></div>`, { width: '780px' });
+    <div class="modal-footer"><button class="btn btn-ghost" onclick="closeModalDirect()">ปิด</button></div></div>`, { width: '780px' });
   lucide.createIcons();
 }
-async function audDecideDepEdit(requestId, approve, note) {
-  try {
-    await DB.decideDepositEditSupabase(requestId, approve, note || null);
-    closeModalDirect();
-    Toast.show(approve ? 'อนุมัติการแก้ไขมัดจำแล้ว ✓' : 'ไม่อนุมัติแล้ว — คืนข้อมูลมัดจำเดิมให้แล้ว', approve ? 'success' : 'error');
-    audRenderDepositEdits();
-  } catch (e) { Toast.show('ทำรายการไม่สำเร็จ: ' + DB.stockErrorText(e), 'error', 5000); }
-}
-function audPromptDeclineDepEdit(requestId) {
-  openModal(`<div class="modal"><div class="modal-header"><h3 class="modal-title">ไม่อนุมัติการแก้ไขมัดจำ</h3></div><div class="modal-body"><p style="margin:0 0 8px;font-size:.85rem;color:var(--gray-600);">ระบบจะคืนข้อมูลมัดจำเดิมให้</p><label class="form-label">เหตุผล <span class="required">*</span></label><textarea id="aud-dep-decline-note" class="form-textarea" rows="3"></textarea></div><div class="modal-footer"><button class="btn btn-ghost" onclick="closeModalDirect()">ยกเลิก</button><button class="btn btn-danger" onclick="audDoDeclineDepEdit('${requestId}')">ยืนยันไม่อนุมัติ</button></div></div>`);
-}
-function audDoDeclineDepEdit(requestId) {
-  const note = document.getElementById('aud-dep-decline-note')?.value.trim();
-  if (!note) { Toast.show('กรุณาระบุเหตุผล', 'error'); return; }
-  audDecideDepEdit(requestId, false, note);
-}
+// (คุณออม 27/12) อนุมัติ/ไม่อนุมัติการแก้ไขมัดจำ ย้ายไปที่ ERP แท็บ "รอยืนยัน" ทางเดียว หน้านี้ดูอย่างเดียว
 
 function audViewEditRequestBill(billId) {
   if (audCanAccessCommission()) audOpenBill(billId); else audOpenStockRequest(billId);
@@ -661,30 +640,7 @@ function audShowEditDiff(requestId) {
       </tbody></table></div>
       <button class="btn btn-ghost btn-sm" style="margin-top:10px;" data-view-ok onclick="closeModalDirect();audViewEditRequestBill('${r.bill_id}')"><i data-lucide="eye"></i> เปิดบิลเต็ม</button>
     </div>
-    <div class="modal-footer"><button class="btn btn-ghost" onclick="closeModalDirect()">ปิด</button>
-      ${r.status === 'รออนุมัติ' && audCanDecideEdits() ? `<button class="btn btn-danger" onclick="audPromptDeclineEdit('${r.id}')">ไม่อนุมัติ (คืนข้อมูลเดิม)</button><button class="btn btn-success" onclick="audDecideEdit('${r.id}', true)">อนุมัติ</button>` : ''}</div></div>`, { width: '880px' });
-}
-
-async function audDecideEdit(requestId, approve, note) {
-  try {
-    if (audEditsNewFlow) await DB.decideBillEditSupabase(requestId, approve, note || null);
-    else await DB.decideBillEditRequestSupabase(requestId, approve, note || null);
-    closeModalDirect();
-    Toast.show(audEditsNewFlow
-      ? (approve ? 'อนุมัติการแก้ไขแล้ว ✓' : 'ไม่อนุมัติแล้ว — คืนข้อมูลเดิมให้แล้ว')
-      : (approve ? 'อนุมัติคำขอแก้ไขแล้ว — พนักงานแก้บิลได้' : 'ไม่อนุมัติคำขอแก้ไขแล้ว'), approve ? 'success' : 'error');
-    audRenderEditRequests(document.getElementById('aud-body'));
-  } catch (e) { Toast.show('ทำรายการไม่สำเร็จ: ' + DB.stockErrorText(e), 'error', 5000); }
-}
-
-function audPromptDeclineEdit(requestId) {
-  openModal(`<div class="modal"><div class="modal-header"><h3 class="modal-title">ไม่อนุมัติคำขอแก้ไข</h3></div><div class="modal-body"><label class="form-label">เหตุผล <span class="required">*</span></label><textarea id="aud-edit-decline-note" class="form-textarea" rows="3"></textarea></div><div class="modal-footer"><button class="btn btn-ghost" onclick="closeModalDirect()">ยกเลิก</button><button class="btn btn-danger" onclick="audDoDeclineEdit('${requestId}')">ยืนยันไม่อนุมัติ</button></div></div>`);
-}
-
-function audDoDeclineEdit(requestId) {
-  const note = document.getElementById('aud-edit-decline-note')?.value.trim();
-  if (!note) { Toast.show('กรุณาระบุเหตุผล', 'error'); return; }
-  audDecideEdit(requestId, false, note);
+    <div class="modal-footer"><button class="btn btn-ghost" onclick="closeModalDirect()">ปิด</button></div></div>`, { width: '880px' });
 }
 
 async function audRenderDeposits(body) {
