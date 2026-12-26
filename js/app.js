@@ -871,7 +871,15 @@ function fileToBase64(file) {
   });
 }
 
+// (ออม 26/12) เดิมแปะโค้ดของ onConfirm ลงในปุ่มเป็นข้อความ ตัวแปรที่อยู่นอกฟังก์ชัน (เช่น วันที่ของสรุปรายวัน) จึงหาย กดยืนยันแล้วเงียบ
+// แก้เป็นเก็บฟังก์ชันจริงไว้แล้วเรียกตรงๆ
+let confirmDialogCb = null;
+function confirmDialogRun() {
+  const fn = confirmDialogCb; confirmDialogCb = null;
+  try { if (typeof fn === 'function') fn(); } finally { closeModalDirect(); }
+}
 function confirmDialog(msg, onConfirm) {
+  confirmDialogCb = onConfirm;
   const html = `
     <div class="modal">
       <div class="modal-header">
@@ -883,7 +891,7 @@ function confirmDialog(msg, onConfirm) {
       </div>
       <div class="modal-footer">
         <button class="btn btn-ghost" onclick="closeModalDirect()">ยกเลิก</button>
-        <button class="btn btn-danger" onclick="(${onConfirm.toString()})(); closeModalDirect();">ยืนยัน</button>
+        <button class="btn btn-danger" onclick="confirmDialogRun()">ยืนยัน</button>
       </div>
     </div>`;
   openModal(html);

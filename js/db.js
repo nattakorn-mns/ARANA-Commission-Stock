@@ -265,6 +265,10 @@ const DB = {
   async depositCheckNoteSupabase(billId, kind, note) {
     return await this._positionRpc('opd_deposit_check_note', { p_bill_id: billId, p_kind: kind, p_note: note });
   },
+  // ตรวจ Walk-in กับมัดจำออนไลน์/นัดใน ERP (00537)
+  async walkinCheckSupabase(hn, name, date, branch) {
+    return await this._positionRpc('opd_walkin_check', { p_hn: hn, p_name: name || null, p_date: date || null, p_branch: branch || null });
+  },
   async lookupErpCustomerSupabase(hn) {
     return await this._positionRpc('lookup_erp_customer', { p_hn: hn });
   },

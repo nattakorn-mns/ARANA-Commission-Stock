@@ -1281,6 +1281,21 @@ async function opdDepositCheck(hn, date, source) {
   return null;
 }
 
+// ตรวจ Walk-in (ออม 26/12): เลือก Walk-in แต่ลูกค้ามีมัดจำออนไลน์ หรือมีนัดวันนี้ที่จองไว้ก่อน → ต้องใส่เหตุผล
+// คืน null = ผ่าน · false = หยุดไว้ก่อน · ข้อความ = เหตุผลที่พนักงานใส่
+async function opdWalkinCheck(hn, name, date, branch, source) {
+  if (!/^walk/i.test(String(source || '').trim())) return null;
+  let r;
+  try { r = await DB.walkinCheckSupabase(hn, name, date, branch); } catch (e) { console.error('walk-in check', e); return null; } // ตรวจไม่ได้ ไม่กั้นการบันทึก
+  const hits = (r && r.hits) || [];
+  if (!hits.length) return null;
+  const list = hits.slice(0, 4).map(h => '• ' + h).join('\n') + (hits.length > 4 ? '\n• และอีก ' + (hits.length - 4) + ' รายการ' : '');
+  const t = window.prompt('คุณเลือก "ลูกค้ามาจาก" เป็น Walk-in แต่ใน ERP พบว่าลูกค้าคนนี้\n' + list + '\n\nถ้าลูกค้าจองผ่านแอดมิน/แชทมาก่อน กด ยกเลิก แล้วเปลี่ยน "ลูกค้ามาจาก" ให้ถูก\nถ้ายืนยันว่าเป็น Walk-in จริง กรุณาใส่เหตุผล (รายการนี้จะขึ้นให้ผู้ตรวจดู)');
+  if (t === null) { Toast.show('ยังไม่ได้บันทึก — ใส่เหตุผล Walk-in หรือเปลี่ยน "ลูกค้ามาจาก" แล้วกดบันทึกอีกครั้ง (ถ้าไม่มีช่องให้พิมพ์ขึ้นมา ให้รีเฟรชหน้า)', 'info', 7000); return false; }
+  if (!t.trim()) { Toast.show('กรุณาใส่เหตุผลที่เลือก Walk-in', 'error'); return false; }
+  return t.trim();
+}
+
 async function opdSubmit() {
   const btn = document.getElementById('opd-submit-btn');
 
@@ -1304,8 +1319,15 @@ async function opdSubmit() {
     Toast.show('กรุณาเลือก "ลูกค้ามาจาก"', 'error'); document.getElementById('opd-source')?.focus(); return;
   }
   // ออม 26/12: ทุกรายการขายต้องบอกว่าลูกค้าจองโปรอะไรมา (ไม่ได้จอง = เลือก Walk-in) กันลงขายเพิ่มทั้งที่เป็นโปรที่จองกับแอดมินมาแล้ว
-  if (!opdState.editMode && saleRows.some(s => !String(s.oldProgram || '').trim())) {
-    Toast.show('กรุณาเลือก "โปรแกรมที่ลูกค้าจองมา" ให้ครบทุกรายการขาย (ไม่ได้จองมา เลือก Walk-in)', 'error', 5000); return;
+  const noBooked = opdState.editMode ? null : saleRows.find(s => !String(s.oldProgram || '').trim());
+  if (noBooked) {
+    // ออม 26/12: บอกให้ชัดว่ารายการไหน แล้วเลื่อนไปที่ช่องนั้น (เดิมบอกรวมๆ พนักงานหาไม่เจอว่าช่องไหนว่าง)
+    const no = opdState.sales.indexOf(noBooked) + 1;
+    const label = noBooked.newProgram ? (opdSaleProgramFields(noBooked).new_program || '') : '';
+    Toast.show('รายการขายที่ ' + no + (label ? ' (' + label + ')' : '') + (noBooked.oldProgramManual ? ' เลือก "พิมพ์ชื่อเอง" ไว้ แต่ยังไม่ได้พิมพ์ชื่อโปรแกรมที่จองมา' : ' ยังไม่ได้เลือก "โปรแกรมที่ลูกค้าจองมา" — แตะช่องแล้วเลือกจากรายการ (ไม่ได้จองมา เลือก Walk-in)'), 'error', 8000);
+    const card = document.getElementById('salecard-' + noBooked.id);
+    if (card) { if (card.scrollIntoView) card.scrollIntoView({ behavior: 'smooth', block: 'start' }); if (card.style) { card.style.outline = '2px solid #DC2626'; setTimeout(() => { card.style.outline = ''; }, 6000); } }
+    return;
   }
   // ออม 26/12: เลือกโปรที่จองมาแล้วแต่ราคาที่จองไว้เป็น 0 (ไม่ใช่ Walk-in) → เตือนให้ยืนยันว่า 0 จริง
   if (!opdState.editMode && saleRows.some(s => opdBookedPriceMissing(s))
@@ -1379,6 +1401,13 @@ async function opdSubmit() {
     depCheck = await opdDepositCheck(hn, date, document.getElementById('opd-source')?.value || sharedDetail?.bill?.customer_source || '');
     if (depCheck === false) return;
   }
+  let walkinReason = null;
+  if (!opdState.editMode && !opdState.isShared && saleRows.length && !(depCheck && depCheck.kind)) {
+    btn.disabled = true; // กันกดซ้ำระหว่างรอผลตรวจ
+    try { walkinReason = await opdWalkinCheck(hn, customerName, date, branch, document.getElementById('opd-source')?.value || ''); }
+    finally { btn.disabled = false; }
+    if (walkinReason === false) return;
+  }
 
   btn.classList.add('loading'); btn.disabled = true;
 
@@ -1388,6 +1417,7 @@ async function opdSubmit() {
     customer_source: document.getElementById('opd-source')?.value || '',
     ...opdLinesPayload(),
     late_reason: lateReason || null,
+    walkin_reason: walkinReason || null,
     no_supply_programs: opdNoSupplyCodes(),
     images: opdState.photos.map(p => ({ data: p.data, name: p.name }))
   };
