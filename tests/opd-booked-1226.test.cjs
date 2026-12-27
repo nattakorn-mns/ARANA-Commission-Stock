@@ -19,7 +19,7 @@ function env(pos, check) {
   return { ctx, run, el, calls, notices, notes, asked, win };
 }
 async function t(name, fn) { try { await fn(); pass++; console.log('PASS ' + name); } catch (e) { fail++; console.log('FAIL ' + name + '\n  ' + e.message); } }
-const sale = "opdAddSale('crosssell');opdSaleNewProgram(opdState.sales[0].id,'P3');opdState.photos=[{data:'x',name:'a.jpg'}];";
+const sale = "opdAddSale('crosssell');opdSaleNewProgram(opdState.sales[0].id,'P3');opdState.photos=[{data:'x',name:'a.jpg'}];(s=>{if(!Number(s.amountPaid)){s.amountPaid=3999;opdCalcSale(s);}})(opdState.sales[0]);";
 const none = { deposits: [], bookings: [] }, dep = { deposits: [{ program: 'pico', amount: 1000, remaining: 1812 }], bookings: [] };
 (async () => {
   await t('การ์ดขายเพิ่มมีช่องโปรแกรมที่ลูกค้าจองมา ไม่มีตัวเลือกอัพต่อจากเพื่อน', async () => {

@@ -305,7 +305,7 @@ async function renderOPD(container) {
         <div class="form-row">
           <div class="form-group">
             <label class="form-label">วันที่รับบริการ <span class="required">*</span></label>
-            <input id="opd-date" type="date" class="form-input" value="${todayISO()}" max="${todayISO()}" oninput="opdSyncLate()" onchange="opdSyncLate()" />
+            <input id="opd-date" type="date" class="form-input" value="${todayISO()}" max="${todayISO()}" oninput="opdSyncLate()" onchange="opdSyncLate();opdPickRefresh()" />
           </div>
           <div class="form-group">
             <label class="form-label">สาขา</label>
@@ -315,12 +315,12 @@ async function renderOPD(container) {
         <div class="form-row">
           <div class="form-group">
             <label class="form-label">HN <span class="required">*</span></label>
-            <input id="opd-hn" class="form-input" placeholder="HN หรือแค่เลข เช่น 755" oninput="opdCheckHn(this.value)" />
+            <input id="opd-hn" class="form-input" placeholder="HN หรือแค่เลข เช่น 755" oninput="opdCheckHn(this.value)" onchange="opdPickRefresh()" />
             <div id="opd-hn-hint" style="font-size:.78rem;margin-top:4px;min-height:1em;"></div>
           </div>
           <div class="form-group">
             <label class="form-label">ชื่อลูกค้า <span class="required">*</span></label>
-            <input id="opd-customer" class="form-input" placeholder="ชื่อ-นามสกุล" />
+            <input id="opd-customer" class="form-input" placeholder="ชื่อ-นามสกุล" onchange="opdPickRefresh()" />
           </div>
         </div>
         <div class="form-group opd-deposit-link">
@@ -331,7 +331,7 @@ async function renderOPD(container) {
         </div>
         <div class="form-group opd-source">
           <label class="form-label">ลูกค้ามาจาก <span class="required">*</span></label>
-          <select id="opd-source" class="form-select">${opdSourceOptions('')}</select>
+          <select id="opd-source" class="form-select" onchange="opdSourceChanged()">${opdSourceOptions('')}</select>
         </div>
       </div>
     </div>
@@ -558,14 +558,129 @@ async function opdAutoDeposits() {
 }
 
 // ข้อ 31: ทุกบิลมีป้าย "ลูกค้ามาจาก" — เชื่อมมัดจำแล้วตั้งให้เองตามคนรับมัดจำ (แอดมินออนไลน์ / หน้าร้าน) แก้ได้
-const OPD_SOURCES = ['Walk in', 'ปิดจากแอดมิน', 'แนะนำไว้ (หน้าร้าน)', PAY_CHAT_REST, 'โทรเข้าเบอร์บริษัท', 'โทร CRM', 'ลูกค้าเดิมมาใช้คอร์ส'];
+// (คุณออม 27/12) ลูกค้าที่หน้าร้านแนะนำไว้แล้วมัดจำ กลับมาจ่ายเพิ่ม
+const SRC_STORE_REST = 'จ่ายเพิ่ม - แนะนำไว้ (หน้าร้าน)';
+const OPD_SOURCES = ['Walk in', 'ปิดจากแอดมิน', 'แนะนำไว้ (หน้าร้าน)', SRC_STORE_REST, PAY_CHAT_REST, 'โทรเข้าเบอร์บริษัท', 'โทร CRM', 'ลูกค้าเดิมมาใช้คอร์ส'];
 function opdSourceOptions(selected) {
   const list = OPD_SOURCES.includes(selected) || !selected ? OPD_SOURCES : [selected, ...OPD_SOURCES];
   return `<option value="" ${selected ? '' : 'selected'}>เลือก</option>` + list.map(v => `<option value="${v.replace(/"/g, '&quot;')}" ${v === selected ? 'selected' : ''}>${v.replace(/</g, '&lt;')}</option>`).join('');
 }
 function opdSetSource(value) {
   const sel = document.getElementById('opd-source');
-  if (sel) sel.innerHTML = opdSourceOptions(value);
+  if (sel) { sel.innerHTML = opdSourceOptions(value); sel.value = value || ''; }
+  opdSourceChanged();
+}
+
+// ── ใบมัดจำ/นัดของลูกค้าใน ERP ให้กดเลือกบนการ์ดรายการขาย (คุณออม 27/12) ──────────
+// ช่องทางที่บอกว่าลูกค้ามีมัดจำ/จองไว้ก่อน → ระบบหาใบมัดจำที่ยังไม่ใช้ + นัดแอดมินของวันนั้นมาให้เลือก
+// เลือกแล้วเติมชื่อโปร + ยอดมัดจำให้ · พิมพ์เอง/แก้เองได้เสมอ ไม่กั้นการบันทึก
+const OPD_PICK_SOURCES = [SRC_STORE_REST, PAY_CHAT_REST, 'ปิดจากแอดมิน', 'โทร CRM'];
+const opdPickSource = v => OPD_PICK_SOURCES.find(x => String(v || '').startsWith(x)) || '';
+let opdPickState = { key: '', rows: null };
+function opdPickContext() {
+  if (opdState.editMode || opdState.isShared) return null;
+  const val = id => String((document.getElementById(id) || {}).value || '').trim();
+  const hn = val('opd-hn'), name = val('opd-customer'), date = val('opd-date'), src = opdPickSource(val('opd-source'));
+  if (!src || !hn || !name) return null;
+  return { hn, name, date, src, key: [hn, name, date, currentBranch].join('|') };
+}
+// ลูกค้า/วันที่เปลี่ยน: ใบที่เลือกไว้เป็นของลูกค้าคนก่อน → เอาออกพร้อมชื่อโปร/ยอดที่เติมให้ (ที่พิมพ์ทับเองแล้วไม่แตะ)
+function opdPickDrop() {
+  (opdState.sales || []).forEach(s => { if (opdSalePick(s)) { s.oldProgram = ''; s.oldProgramManual = false; if (s.type !== 'upsell') s.oldPrice = 0; } if (s.pick) s.pick = null; });
+}
+// หาใบมัดจำ/นัดของลูกค้า (เมื่อ HN + ชื่อ + ช่องทางครบ) · หาไม่ได้/ระบบล่ม = ไม่แสดงอะไร ใช้งานได้ตามเดิม
+async function opdPickRefresh() {
+  const c = opdPickContext();
+  if (!c) { if (opdPickState.key) opdPickDrop(); opdPickState = { key: '', rows: null }; if (opdState.sales.length) opdRenderSales(); return; }
+  if (opdPickState.key === c.key) { if (opdPickState.rows && opdState.sales.length) opdRenderSales(); return; }
+  opdPickDrop();
+  opdPickState = { key: c.key, rows: null };
+  let rows = null;
+  try { const r = await DB.depositPickSupabase(c.hn, c.name, c.date, currentBranch); rows = (r && r.rows) || []; }
+  catch (e) { console.error('deposit pick', e); }
+  if (opdPickState.key !== c.key) return; // ระหว่างรอ พนักงานเปลี่ยนลูกค้าไปแล้ว
+  opdPickState.rows = rows;
+  if (opdState.sales.length) opdRenderSales();
+}
+// "ลูกค้ามาจาก" เปลี่ยน: ตั้งรูปแบบการชำระของรายการขายแรกตามช่องทาง (ถ้ายังไม่ได้กรอกอะไร) แล้วหาใบมัดจำ
+function opdSourceChanged() {
+  const s = opdState.sales[0];
+  if (s && !opdState.editMode && !s.payTouched && !s.newProgram && !Number(s.newPrice) && !Number(s.amountPaid)) {
+    const pt = opdDefaultPayType(s.type);
+    if (pt !== s.payType) { s.payType = pt; if (pt === PAY_CHAT_REST && !PAY_CHAT_PCTS.some(x => x[0] === Number(s.commissionPct))) s.commissionPct = 1; opdCalcSale(s); opdRenderSales(); }
+  }
+  opdPickRefresh();
+}
+// รูปแบบการชำระตั้งต้นตามช่องทาง (เปลี่ยนได้): ช่องทาง "จ่ายเพิ่ม…" = จ่ายเพิ่มจากมัดจำ
+// Beauty Consult ที่ปิดทางแชท ใช้รูปแบบ "จ่ายเพิ่ม (ปิดทางแชท)" ของตัวเองตามกติกา 25/12
+function opdDefaultPayType(type) {
+  const src = String((document.getElementById('opd-source') || {}).value || '');
+  if (opdState.isShared || type !== 'crosssell') return 'จ่ายเต็ม'; // อัพเซลส์คงจ่ายเต็ม (สูตร = ยอดชำระ − ราคาโปรเดิม) ไม่เปลี่ยนเองตามช่องทาง
+  if (src.startsWith(PAY_CHAT_REST)) return type === 'crosssell' && currentUser && currentUser.position === 'Beauty Consult' ? PAY_CHAT_REST : 'จ่ายเพิ่มจากมัดจำ';
+  if (src.startsWith(SRC_STORE_REST)) return 'จ่ายเพิ่มจากมัดจำ';
+  return 'จ่ายเต็ม';
+}
+const opdPickDm = d => { const t = String(d || '').slice(0, 10); return t.length === 10 ? t.slice(8, 10) + '/' + t.slice(5, 7) : ''; };
+function opdPickWho(r) {
+  const g = r.group === 'admin' ? 'แอดมิน' : r.group === 'crm' ? 'CRM' : r.group === 'store' ? (r.channel === 'store' ? 'หน้าร้านแนะนำไว้' : r.channel === 'online' ? 'หน้าร้านทางแชท' : 'หน้าร้าน') : '';
+  return [g, r.closer].filter(Boolean).join(' ');
+}
+// ข้อความ 1 บรรทัดของแต่ละใบ
+function opdPickRowText(r) {
+  const amt = formatCurrency(Number(r.amount) || 0);
+  if (r.kind === 'consult') return 'จองปรึกษา (ยังไม่เลือกโปร) · มัดจำตามกติกา ' + amt;
+  if (r.kind === 'nodep') return opdPickStoredText(r) + ' · มัดจำตามกติกา ' + amt;
+  return [opdPickStoredText(r), 'มัดจำไว้ ' + amt, r.received ? 'รับ ' + opdPickDm(r.received) : '', opdPickWho(r), r.appt ? 'นัด ' + opdPickDm(r.appt) : ''].filter(Boolean).join(' · ');
+}
+// ข้อความที่เก็บในช่อง "โปรแกรมที่ลูกค้าจองมา" ของบิล
+function opdPickStoredText(r) {
+  if (r.kind === 'consult') return 'จองปรึกษา (ยังไม่เลือกโปร)';
+  // ช่องโปรในใบมัดจำของ ERP มักพ่วงรายการของแถมต่อท้าย → เก็บเฉพาะชื่อโปร (ถ้าตัดแล้วไม่เหลืออะไร ใช้ข้อความเดิม)
+  const full = String(r.program || '').trim();
+  const prog = full.replace(/\s*(ราคา\s*)?ของแถม.*$/, '').trim() || full || 'ไม่ระบุโปร';
+  if (r.kind === 'nodep') return 'นัด' + (r.group === 'crm' ? ' CRM' : r.group === 'store' ? 'หน้าร้าน' : 'แอดมิน') + ' (ไม่สะดวกโอนจอง) - ' + prog;
+  return 'มัดจำ - ' + prog;
+}
+// ใบที่รายการขายนี้เลือกไว้ และยังไม่ได้พิมพ์ชื่อทับเอง (พิมพ์ทับ = ไม่ถือว่าเลือกใบนั้นแล้ว)
+function opdSalePick(s) {
+  return s && s.pick && s.oldProgramManual && s.oldProgram === s.pick.text ? s.pick : null;
+}
+function opdPickBlockHtml(s) {
+  if (s.type === 'product') return '';
+  const c = opdPickContext();
+  if (!c || opdPickState.key !== c.key || !Array.isArray(opdPickState.rows)) return '';
+  if (!opdPickState.rows.length) return '<div class="opd-pick-none">ไม่พบใบมัดจำ/นัดของลูกค้าคนนี้ใน ERP — พิมพ์เองได้</div>';
+  const cur = opdSalePick(s);
+  return '<div class="opd-pick"><div class="opd-pick-head">ใบมัดจำ/นัดของลูกค้าใน ERP — แตะเพื่อเลือก</div>'
+    + opdPickState.rows.map((r, i) => `<button type="button" class="opd-pick-row${cur && cur.id === r.id ? ' on' : ''}" onclick="opdPickRow('${s.id}',${i})">${opdEsc(opdPickRowText(r))}</button>`).join('') + '</div>';
+}
+// กดเลือกใบ → เติมชื่อโปร + ยอด (กดใบเดิมซ้ำ = เอาออก) · แก้ต่อด้วยมือได้ทุกช่อง
+// ขายเพิ่ม: ช่องยอดเป็น "มัดจำไว้" = ยอดมัดจำ (ไม่อยู่ในสูตรค่าคอม) · อัพเซลส์: ช่องยอดยังเป็นราคาเต็มของโปรเดิม (สูตร = ยอดชำระ − ราคาโปรเดิม) จึงเติมราคาเต็มจากใบมัดจำ ไม่เติมยอดมัดจำ
+function opdPickRow(id, i) {
+  const s = opdState.sales.find(x => x.id === id), r = (opdPickState.rows || [])[i];
+  if (!s || !r) return;
+  const cur = opdSalePick(s);
+  if (cur && cur.id === r.id) { s.pick = null; s.oldProgram = ''; s.oldProgramManual = false; if (s.type !== 'upsell') s.oldPrice = 0; }
+  else {
+    const text = opdPickStoredText(r);
+    s.oldProgramManual = true; s.oldProgram = text;
+    s.pick = { id: r.id, kind: r.kind, group: r.group || '', channel: r.channel || '', text, label: opdPickRowText(r), amount: Number(r.amount) || 0 };
+    if (s.type !== 'upsell') s.oldPrice = Number(r.amount) || 0; // อัพเซลส์: ราคาโปรเดิมอยู่ในสูตรค่าคอม ให้พนักงานใส่เอง ไม่เติมจาก ERP
+  }
+  if (!s.commissionBaseManual) opdCalcSale(s);
+  opdRenderSales();
+}
+// ช่องทางที่ควรเป็นของใบที่เลือก ('' = บอกไม่ได้ ไม่เตือน)
+function opdPickExpectedSource(p) {
+  if (p.kind === 'consult' || p.group === 'admin') return 'ปิดจากแอดมิน';
+  if (p.group === 'crm') return 'โทร CRM';
+  if (p.group === 'store') return p.kind !== 'deposit' || p.channel === 'online' ? PAY_CHAT_REST : p.channel === 'store' ? SRC_STORE_REST : '';
+  return '';
+}
+// รายการขายที่เลือกใบมัดจำ/นัดไว้ แต่ "ลูกค้ามาจาก" ไม่ตรงกับคนปิดของใบนั้น
+function opdPickMismatches(sales, source) {
+  return (sales || []).map(s => { const p = opdSalePick(s); return p ? { pick: p, expected: opdPickExpectedSource(p) } : null; })
+    .filter(x => x && x.expected && !String(source || '').startsWith(x.expected));
 }
 function opdSourceFromDeposit(d) {
   return (d.created_by_role === 'OnlineSales' ? 'ปิดจากแอดมิน' : PAY_CHAT_REST) + (d.channel ? ' · ' + d.channel : '');
@@ -654,6 +769,7 @@ function opdApplyHn(x, chosen) {
     + (x.branch !== currentBranch ? ' <span style="color:var(--gray-500);">(ลูกค้าสาขาอื่น มาใช้บริการที่สาขานี้)</span>' : '')
     + (x.active === false ? ' <b style="color:var(--orange-600,#c2410c);">[' + esc(x.status || 'ระงับ') + ']</b>' : '') + '</span>';
   opdAutoDeposits();
+  opdPickRefresh();
 }
 function opdPickHn(i) { opdApplyHn((window._opdHnMatches || [])[i], true); }
 
@@ -751,7 +867,7 @@ function opdAddSale(type) {
     id, type,
     oldProgram: '', oldProgramManual: false, oldPrice: 0,
     newProgram: '', newPrice: 0,
-    payType: 'จ่ายเต็ม', installmentNo: '',
+    payType: opdState.sales.length ? 'จ่ายเต็ม' : opdDefaultPayType(type), installmentNo: '',
     amountPaid: 0, commissionBase: 0, commissionBaseManual: false, commissionNote: '',
     commissionPct: 1, commissionAmt: 0
   });
@@ -763,6 +879,7 @@ function opdAddSale(type) {
   }
   opdHideTypePicker();
   opdRenderSales();
+  opdPickRefresh();
 }
 
 function opdRenderSales() {
@@ -834,13 +951,14 @@ function opdBuildSaleCard(s) {
 
     <div style="padding:0 16px 16px;">
       ${true ? `
+      ${opdPickBlockHtml(s)}
       <div class="form-row" style="margin-bottom:10px;">
         <div class="form-group">
           <label class="form-label">${isUpsell ? 'โปรแกรมเดิมที่ลูกค้ามี' : 'โปรแกรมที่ลูกค้าจองมา'} <span class="required">*</span></label>
           ${buildSS(oldProgUID, oldProgItems, currentOldValue, 'ssSaleOldProg_' + s.id, 'พิมพ์ค้นหาโปรแกรมเดิม...')}
         </div>
         <div class="form-group">
-          <label class="form-label">${isUpsell ? 'ราคาโปรแกรมเดิม (฿)' : 'ราคาโปรที่จองมา (฿)'} <span style="font-weight:400;color:var(--gray-500);font-size:0.78em;">ราคาเต็มของโปร ไม่ใช่ยอดมัดจำ</span></label>
+          <label class="form-label">${!isUpsell && opdSalePick(s) ? 'มัดจำไว้ (฿)' : (isUpsell ? 'ราคาโปรแกรมเดิม (฿)' : 'ราคาโปรที่จองมา (฿)') + ' <span style="font-weight:400;color:var(--gray-500);font-size:0.78em;">ราคาเต็มของโปร ไม่ใช่ยอดมัดจำ</span>'}</label>
           <input type="number" class="form-input" id="upsell-oldprice-${s.id}"
             value="${s.oldPrice||''}" placeholder="0" ${opdIsChain(s.oldProgram) && (opdChainItem(s.oldProgram) || {}).price ? 'readonly style="background:var(--gray-50);"' : ''}
             oninput="opdSaleNumInput('${s.id}','oldPrice',this.value)" />
@@ -966,6 +1084,7 @@ function opdSaleNewProgram(id, code) {
 function opdUpsellOldSelect(id, val) {
   const s = opdState.sales.find(x => x.id === id);
   if (!s) return;
+  s.pick = null;
   
   if (val === 'manual') {
     s.oldProgramManual = true; s.oldProgram = ''; s.oldPrice = 0;
@@ -997,7 +1116,7 @@ function opdUpsellOldSelect(id, val) {
 function opdSalePayType(id, val) {
   const s = opdState.sales.find(x => x.id === id);
   if (!s) return;
-  s.payType = val;
+  s.payType = val; s.payTouched = true;
   if (val === 'จ่ายเต็ม') { s.amountPaid = s.newPrice; s.installmentNo = ''; }
   else if (val !== 'แบ่งชำระ') { s.installmentNo = ''; }
   if (val === PAY_CHAT_REST) { if (!PAY_CHAT_PCTS.some(x => x[0] === Number(s.commissionPct))) s.commissionPct = 1; opdSetSource(PAY_CHAT_REST); }
@@ -1406,6 +1525,9 @@ async function opdSubmit() {
   // ออม 26/12: เลือกโปรที่จองมาแล้วแต่ราคาที่จองไว้เป็น 0 (ไม่ใช่ Walk-in) → เตือนให้ยืนยันว่า 0 จริง
   if (!opdState.editMode && saleRows.some(s => opdBookedPriceMissing(s))
       && !window.confirm('ราคาโปรที่ลูกค้าจองมายังเป็น 0 บาท\n\nถ้าลูกค้าจองมาแบบมีราคา กด "ยกเลิก" แล้วกลับไปใส่ "ราคาโปรที่จองมา" ให้ถูก (ราคาเต็มของโปร ไม่ใช่ยอดมัดจำ)\nถ้าเป็นของแถม/ฟรี 0 บาทจริง กด "ตกลง" เพื่อบันทึกต่อ')) return;
+  // 27/12: รูปแบบชำระที่ไม่ใช่จ่ายเต็ม ระบบไม่เติมยอดให้ → ยอดที่ชำระวันนี้ยัง 0 = ค่าคอม 0 ให้ถามก่อน
+  const noPaid = opdState.editMode ? null : saleRows.find(s => s.payType !== 'จ่ายเต็ม' && Number(s.newPrice) > 0 && !Number(s.amountPaid));
+  if (noPaid && !window.confirm('รายการขายที่ ' + (opdState.sales.indexOf(noPaid) + 1) + ' ยังไม่ได้ใส่ "ยอดที่ชำระวันนี้" (0 บาท)\nค่าคอมของรายการนี้จะเป็น 0\n\nกด ยกเลิก เพื่อกลับไปใส่ยอด · กด ตกลง ถ้าวันนี้ไม่ได้รับเงินจริง')) return;
   if (serviceRows.length === 0 && saleRows.length === 0) {
     Toast.show('กรุณาเพิ่มอย่างน้อย 1 รายการ (ค่ามือหรือรายการขาย)', 'error'); return;
   }
@@ -1493,6 +1615,22 @@ async function opdSubmit() {
     }
   }
 
+  // ออม 27/12: ใบมัดจำ/นัดที่เลือก ต้องสอดคล้องกับ "ลูกค้ามาจาก" — ไม่ตรง = เตือน (บันทึกต่อได้ แล้วขึ้นให้ผู้ตรวจดู)
+  // ข้ามเมื่อคำถามมัดจำออนไลน์/Walk-in ข้างบนถามและเก็บเหตุผลเรื่องช่องทางไปแล้ว (ไม่ถามซ้ำเรื่องเดียวกัน)
+  let pickNote = null;
+  if (!opdState.editMode && !opdState.isShared && !(depCheck && depCheck.kind) && !walkinReason) {
+    const src = document.getElementById('opd-source')?.value || '';
+    const bad = opdPickMismatches(saleRows, src);
+    if (bad.length) {
+      const list = bad.map(x => '• ' + x.pick.label + '\n   ช่องทางของใบนี้คือ "' + x.expected + '"').join('\n');
+      if (!window.confirm('"ลูกค้ามาจาก" ที่เลือกคือ "' + src + '"\nแต่ใบมัดจำ/นัดที่เลือกไว้ไม่ตรงกัน\n' + list + '\n\nกด ยกเลิก เพื่อกลับไปแก้ "ลูกค้ามาจาก" ให้ตรง\nกด ตกลง เพื่อบันทึกตามนี้ (รายการนี้จะขึ้นให้ผู้ตรวจดู)')) {
+        Toast.show('ยังไม่ได้บันทึก — แก้ "ลูกค้ามาจาก" ให้ตรงกับใบมัดจำ/นัดที่เลือก แล้วกดบันทึกอีกครั้ง', 'info', 6000);
+        return;
+      }
+      pickNote = 'เลือกช่องทาง "' + src + '" แต่ใบที่เลือก: ' + bad.map(x => x.pick.label + ' (ช่องทางของใบ: ' + x.expected + ')').join(' / ');
+    }
+  }
+
   if (!opdState.editMode) {
     btn.disabled = true; // กันกดซ้ำระหว่างรอผลตรวจ
     let dupOk = true;
@@ -1518,10 +1656,9 @@ async function opdSubmit() {
     let newBill = null;
     if (opdState.isShared) { await DB.appendOpdBillSupabase(opdState.sharedBillId, payload); newBill = opdState.sharedBillId; }
     else newBill = await DB.createOpdBillSupabase(payload);
-    if (depCheck && depCheck.kind) {
-      const billId = typeof newBill === 'string' ? newBill : (newBill && (newBill.id || newBill.bill_id));
-      if (billId) { try { await DB.depositCheckNoteSupabase(billId, depCheck.kind, depCheck.note); } catch (e) { console.error('deposit check note', e); } }
-    }
+    const billId = typeof newBill === 'string' ? newBill : (newBill && (newBill.id || newBill.bill_id));
+    if (depCheck && depCheck.kind && billId) { try { await DB.depositCheckNoteSupabase(billId, depCheck.kind, depCheck.note); } catch (e) { console.error('deposit check note', e); } }
+    if (pickNote && billId) { try { await DB.pickMismatchNoteSupabase(billId, pickNote); } catch (e) { console.error('pick mismatch note', e); } }
     Toast.show(opdState.isShared ? 'พ่วงรายการกับ OPD เดิมเรียบร้อย ✓' : 'บันทึก OPD เรียบร้อย ✓ — รออนุมัติ', 'success', 4000);
     opdReset();
   } catch (e) {
@@ -1737,6 +1874,7 @@ function opdSaveDraft() {
 }
 
 function opdReset() {
+  opdPickState = { key: '', rows: null };
   opdState = { billId: null, isShared: false, sharedBillId: null, sharedBillServices: [], linkedDepositId: null, photos: [], services: [], sales: [], supplies: [] };
   renderOPD(document.getElementById('page-content'));
 }

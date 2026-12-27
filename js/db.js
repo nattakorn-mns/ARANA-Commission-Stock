@@ -269,6 +269,13 @@ const DB = {
   async walkinCheckSupabase(hn, name, date, branch) {
     return await this._positionRpc('opd_walkin_check', { p_hn: hn, p_name: name || null, p_date: date || null, p_branch: branch || null });
   },
+  // ใบมัดจำที่ยังไม่ใช้ + นัดแอดมินของวันนั้น ของลูกค้าคนนี้ ให้กดเลือกในรายการขาย (00556)
+  async depositPickSupabase(hn, name, date, branch) {
+    return await this._positionRpc('opd_deposit_pick', { p_hn: hn, p_name: name || null, p_date: date || null, p_branch: branch || null });
+  },
+  async pickMismatchNoteSupabase(billId, note) {
+    return await this._positionRpc('opd_pick_mismatch_note', { p_bill_id: billId, p_note: note });
+  },
   async lookupErpCustomerSupabase(hn) {
     return await this._positionRpc('lookup_erp_customer', { p_hn: hn });
   },

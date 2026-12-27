@@ -88,6 +88,12 @@
 #opd-form .opd-late {margin:10px 0;padding:12px;border:1px solid #f0c36d;border-radius:10px;background:#fff8e8;}
 #opd-form .opd-late-note {font-size:.76rem;color:#7a5a12;margin-top:4px;}
 #opd-form .opd-chain-warn {font-size:.8rem;font-weight:600;color:#b45309;margin:-2px 0 10px;}
+/* ใบมัดจำ/นัดของลูกค้าใน ERP ให้กดเลือก (คุณออม 27/12) */
+#opd-form .opd-pick {margin:0 0 12px;}
+#opd-form .opd-pick-head {font-size:.78rem;font-weight:600;color:var(--gray-600);margin-bottom:4px;}
+#opd-form .opd-pick-row {display:block;width:100%;text-align:left;padding:8px 10px;margin:0 0 4px;border:1px solid var(--gray-200);border-radius:8px;background:#fff;font:inherit;font-size:.82rem;line-height:1.35;color:var(--gray-800);cursor:pointer;}
+#opd-form .opd-pick-row.on {border-color:var(--burgundy-600);background:var(--burgundy-50);font-weight:600;}
+#opd-form .opd-pick-none {font-size:.78rem;color:var(--gray-500);margin:0 0 10px;}
 #opd-form .supply-others {font-size:.8rem;color:#475569;background:#f1f5f9;border-radius:8px;padding:6px 10px;margin:6px 0;}
 #opd-form .supply-none {display:flex;align-items:center;gap:8px;font-size:.86rem;min-height:36px;cursor:pointer;}
 #opd-form .supply-none input {width:18px;height:18px;accent-color:var(--burgundy-600);}
