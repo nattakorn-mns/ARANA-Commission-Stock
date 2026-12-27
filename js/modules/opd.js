@@ -840,7 +840,7 @@ function opdBuildSaleCard(s) {
           ${buildSS(oldProgUID, oldProgItems, currentOldValue, 'ssSaleOldProg_' + s.id, 'พิมพ์ค้นหาโปรแกรมเดิม...')}
         </div>
         <div class="form-group">
-          <label class="form-label">ราคาที่จองไว้ (฿)</label>
+          <label class="form-label">${isUpsell ? 'ราคาโปรแกรมเดิม (฿)' : 'ราคาโปรที่จองมา (฿)'} <span style="font-weight:400;color:var(--gray-500);font-size:0.78em;">ราคาเต็มของโปร ไม่ใช่ยอดมัดจำ</span></label>
           <input type="number" class="form-input" id="upsell-oldprice-${s.id}"
             value="${s.oldPrice||''}" placeholder="0" ${opdIsChain(s.oldProgram) && (opdChainItem(s.oldProgram) || {}).price ? 'readonly style="background:var(--gray-50);"' : ''}
             oninput="opdSaleNumInput('${s.id}','oldPrice',this.value)" />
@@ -1405,7 +1405,7 @@ async function opdSubmit() {
   }
   // ออม 26/12: เลือกโปรที่จองมาแล้วแต่ราคาที่จองไว้เป็น 0 (ไม่ใช่ Walk-in) → เตือนให้ยืนยันว่า 0 จริง
   if (!opdState.editMode && saleRows.some(s => opdBookedPriceMissing(s))
-      && !window.confirm('ราคาที่จองไว้ของโปรที่ลูกค้าจองมายังเป็น 0 บาท\n\nถ้าลูกค้าจองมาแบบมีราคา กด "ยกเลิก" แล้วกลับไปใส่ "ราคาที่จองไว้" ให้ถูก\nถ้าเป็นของแถม/ฟรี 0 บาทจริง กด "ตกลง" เพื่อบันทึกต่อ')) return;
+      && !window.confirm('ราคาโปรที่ลูกค้าจองมายังเป็น 0 บาท\n\nถ้าลูกค้าจองมาแบบมีราคา กด "ยกเลิก" แล้วกลับไปใส่ "ราคาโปรที่จองมา" ให้ถูก (ราคาเต็มของโปร ไม่ใช่ยอดมัดจำ)\nถ้าเป็นของแถม/ฟรี 0 บาทจริง กด "ตกลง" เพื่อบันทึกต่อ')) return;
   if (serviceRows.length === 0 && saleRows.length === 0) {
     Toast.show('กรุณาเพิ่มอย่างน้อย 1 รายการ (ค่ามือหรือรายการขาย)', 'error'); return;
   }
