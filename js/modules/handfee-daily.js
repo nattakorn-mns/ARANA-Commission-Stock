@@ -197,6 +197,8 @@ function hfdPaintOwn(rows, pull) {
         if (rp.status === 'ส่งไม่สำเร็จ') b.push(`<button class="btn btn-primary" onclick="hfdOpenReport(${idx},'erp_wrong')">ส่งอีกครั้ง</button>`);
         if (['กำลังส่ง', 'ส่งแล้ว', 'ส่งไม่สำเร็จ'].includes(rp.status)) b.push(`<button class="btn btn-ghost" onclick="hfdCancel('${rp.id}')">ยกเลิกเรื่องนี้</button>`);
         btns = b.length ? `<div class="cmp-btn1">${b.join('')}</div>` : '';
+      } else if (r.user_id && r.status === 'nosend' && cmpIsLate(r.date)) {
+        btns = CMP_LATE_BOX;
       } else if (r.user_id) {
         btns = `<div class="cmp-btn2"><button class="btn btn-primary" onclick="hfdOpenReport(${idx},'erp_wrong')">${Math.abs(r.erp) < HFD_TOL ? 'แจ้งให้ลง ERP' : 'แจ้ง ERP ผิด'}</button>
           <button class="btn btn-ghost" onclick="hfdOpenReport(${idx},'me_wrong')">ฉันส่งผิดเอง</button></div>`;

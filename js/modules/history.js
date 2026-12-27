@@ -270,7 +270,7 @@ function histRender() {
                     <i data-lucide="eye"></i>
                   </button>
                   ${b.editState && b.editState.request_status === 'รออนุมัติ'
-                    ? '<span class="badge badge-pending" title="แก้ไขแล้ว รอคุณออมอนุมัติ">รออนุมัติการแก้ไข</span>'
+                    ? '<span class="badge badge-pending" title="แก้ไขแล้ว รอคุณออมอนุมัติ">รออนุมัติการแก้ไข</span>' + `<button class="btn btn-ghost btn-sm" onclick="histDoEditBill('${b.id}')">แก้รายการเบิก</button>`
                     : (b.status !== 'ฉบับร่าง' ? `
                   <button class="btn btn-primary btn-sm" title="แก้ไขบิล" onclick="histDoEditBill('${b.id}')">
                     <i data-lucide="edit"></i> แก้ไขบิล
@@ -521,7 +521,7 @@ function histEditActions(bill) {
   const statusText = s => s || '—';
   let html = `<span class="hist-bill-status" style="font-size:.78rem;color:var(--gray-500);margin-right:6px;">สถานะตรวจ ค่ามือ/ค่าคอม: ${statusText(bill.commissionStatus || bill.status)}</span>`;   // (คุณออม 19/12) รายการเบิกยังไม่โชว์ รอทำส่วนเบิกสต๊อก
   // ข้อ 29: แก้ได้ทุกเมื่อ (ใส่เหตุผลตอนบันทึก) ยกเว้นการแก้ไขครั้งก่อนยังรอคุณออมอนุมัติ
-  if (es.request_status === 'รออนุมัติ') html += '<span class="badge badge-pending" style="margin-right:6px;">แก้ไขแล้ว รอคุณออมอนุมัติ</span>';
+  if (es.request_status === 'รออนุมัติ') html += '<span class="badge badge-pending" style="margin-right:6px;">แก้ไขแล้ว รอคุณออมอนุมัติ</span>' + `<button class="btn btn-ghost" onclick="histDoEditBill('${bill.id}')">แก้รายการเบิก</button>`;
   else {
     if (es.last_request && es.last_request.status === 'ไม่อนุมัติ') html += `<span class="badge badge-rejected" style="margin-right:6px;" title="${String(es.last_request.decision_note || '').replace(/"/g, '&quot;')}">การแก้ไขล่าสุดไม่อนุมัติ (คืนข้อมูลเดิมแล้ว)</span>`;
     html += `<button class="btn btn-primary" onclick="histDoEditBill('${bill.id}')"><i data-lucide="pencil"></i> แก้ไขบิล</button>`;

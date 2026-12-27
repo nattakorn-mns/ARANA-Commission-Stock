@@ -36,6 +36,16 @@ const none = { deposits: [], bookings: [] }, dep = { deposits: [{ program: 'pico
     await e.run('opdSubmit()'); const s = e.calls[0].sales[0];
     assert.equal(s.old_program, 'โปร 3999'); assert.equal(s.old_price, 3999); assert.equal(s.commission_base, 3999);
   });
+  for (const src of ['แนะนำไว้ (หน้าร้าน)', 'จ่ายเพิ่ม - แนะนำไว้ (หน้าร้าน)']) await t(src + ': Walk-in ไม่ได้ · เลือกโปร/พิมพ์เองได้', async () => {
+    const e = env('ทรีทเม้นท์', none); e.el('opd-source').value = src; e.run(sale);
+    assert.ok(!e.run('opdBuildSaleCard(opdState.sales[0])').includes('Walk-in (ไม่มี'));
+    e.run("opdUpsellOldSelect(opdState.sales[0].id,'walkin')"); await e.run('opdSubmit()'); assert.equal(e.calls.length, 0); assert.match(e.notices.at(-1)[0], /แนะนำไว้/);
+    e.win.yes = true; e.run("opdUpsellOldSelect(opdState.sales[0].id,'P3')"); await e.run('opdSubmit()'); assert.equal(e.calls.length, 1, JSON.stringify(e.notices));
+  });
+  await t('เปลี่ยนช่องทางเป็นแนะนำไว้หลังเลือก Walk-in: ล้างช่องให้เลือกใหม่', async () => {
+    const e = env('ทรีทเม้นท์', none); e.el('opd-source').value = 'Walk in'; e.run(sale + "opdUpsellOldSelect(opdState.sales[0].id,'walkin')");
+    e.el('opd-source').value = 'แนะนำไว้ (หน้าร้าน)'; e.run('opdSourceChanged()'); assert.equal(e.run('opdState.sales[0].oldProgram'), '');
+  });
   await t('ไม่ใช่ Beauty Consult → ไม่ถามเรื่องมัดจำ', async () => {
     const e = env('ทรีทเม้นท์', dep); e.el('opd-source').value = 'Walk in'; e.run(sale + "opdUpsellOldSelect(opdState.sales[0].id,'walkin')");
     await e.run('opdSubmit()'); assert.equal(e.asked.length, 0); assert.equal(e.calls.length, 1);
@@ -47,7 +57,7 @@ const none = { deposits: [], bookings: [] }, dep = { deposits: [{ program: 'pico
     assert.deepEqual(e.notes[0], ['BILL1', 'no_deposit', 'ลูกค้าโอนเข้าบัญชีร้าน']);
   });
   await t('BC มีมัดจำออนไลน์แต่ส่งช่องทางอื่น: ตอบใช่ = เปลี่ยนช่องทาง ยังไม่บันทึก · ตอบไม่ใช่ + เหตุผล = บันทึก', async () => {
-    const e = env('Beauty Consult', dep); e.el('opd-source').value = 'แนะนำไว้ (หน้าร้าน)'; e.run(sale + "opdUpsellOldSelect(opdState.sales[0].id,'walkin')");
+    const e = env('Beauty Consult', dep); e.el('opd-source').value = 'แนะนำไว้ (หน้าร้าน)'; e.run(sale + "opdUpsellOldSelect(opdState.sales[0].id,'P3')");
     e.win.yes = true; await e.run('opdSubmit()'); assert.equal(e.calls.length, 0); assert.ok(e.el('opd-source').innerHTML.includes('จ่ายเพิ่ม (ปิดทางแชท)'));
     e.win.yes = false; e.win.why = 'ซื้อของอีกอย่าง'; e.el('opd-source').value = 'แนะนำไว้ (หน้าร้าน)'; await e.run('opdSubmit()');
     assert.equal(e.calls.length, 1); assert.equal(e.notes[0][1], 'other_channel');

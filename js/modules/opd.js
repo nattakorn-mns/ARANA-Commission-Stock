@@ -605,7 +605,15 @@ async function opdPickRefresh() {
   if (opdState.sales.length) opdRenderSales();
 }
 // "ลูกค้ามาจาก" เปลี่ยน: ตั้งรูปแบบการชำระของรายการขายแรกตามช่องทาง (ถ้ายังไม่ได้กรอกอะไร) แล้วหาใบมัดจำ
+// (คุณออม 27/12) ช่องทาง "แนะนำไว้ (หน้าร้าน)" ทั้งสองแบบ = มีโปรที่แนะนำไว้แล้ว → ช่องโปรที่จองมาเลือก Walk-in ไม่ได้
+function opdNeedsBooked(src) {
+  return /แนะนำไว้/.test(String(src === undefined ? ((document.getElementById('opd-source') || {}).value || '') : src));
+}
 function opdSourceChanged() {
+  if (!opdState.editMode && opdState.sales.length) {
+    if (opdNeedsBooked()) opdState.sales.forEach(x => { if (x.oldProgram === 'walkin') { x.oldProgram = ''; x.oldPrice = 0; opdCalcSale(x); } });
+    opdRenderSales();
+  }
   const s = opdState.sales[0];
   if (s && !opdState.editMode && !s.payTouched && !s.newProgram && !Number(s.newPrice) && !Number(s.amountPaid)) {
     const pt = opdDefaultPayType(s.type);
@@ -904,7 +912,7 @@ function opdBuildSaleCard(s) {
 
   // Build old-program options for upsell using buildSS array format
   const oldProgItems = [];
-  oldProgItems.push({ code: 'walkin', name: '🚶 Walk-in (ไม่มีโปรฯเดิม)' });
+  if (!opdNeedsBooked() || s.oldProgram === 'walkin') oldProgItems.push({ code: 'walkin', name: '🚶 Walk-in (ไม่มีโปรฯเดิม)' });
   
   const chainOpen = opdChainOpen();
   if (isUpsell && chainOpen.length) {
@@ -1552,6 +1560,16 @@ async function opdSubmit() {
     if (card) { if (card.scrollIntoView) card.scrollIntoView({ behavior: 'smooth', block: 'start' }); if (card.style) { card.style.outline = '2px solid #DC2626'; setTimeout(() => { card.style.outline = ''; }, 6000); } }
     return;
   }
+  // คุณออม 27/12: ลูกค้าแนะนำไว้ (หน้าร้าน) ต้องบอกโปรที่แนะนำไว้ เลือก Walk-in ไม่ได้ (แก้ใบเดิม: ตรวจเฉพาะเมื่อแก้ส่วนค่ามือ/ค่าคอม)
+  const em0 = opdState.editMode;
+  const srcNow = document.getElementById('opd-source')?.value || (em0 ? (em0.header || {}).customerSource : sharedDetail?.bill?.customer_source) || '';
+  const badWalk = opdNeedsBooked(srcNow) && (!em0 || !em0.snapshot || opdEditSnapshot(hn, customerName, date).commission !== em0.snapshot.commission)
+    ? saleRows.find(s => /^\s*walk/i.test(String(s.oldProgram || ''))) : null;
+  if (badWalk) {
+    Toast.show('ลูกค้ามาจาก "แนะนำไว้ (หน้าร้าน)" เลือก Walk-in ไม่ได้ — รายการขายที่ ' + (opdState.sales.indexOf(badWalk) + 1) + ' ให้เลือกหรือพิมพ์โปรแกรมที่แนะนำไว้ ถ้าลูกค้าเดินเข้ามาเองจริง ให้เปลี่ยน "ลูกค้ามาจาก" เป็น Walk in', 'error', 9000);
+    const card = document.getElementById('salecard-' + badWalk.id); if (card && card.scrollIntoView) card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    return;
+  }
   // ออม 26/12: เลือกโปรที่จองมาแล้วแต่ราคาที่จองไว้เป็น 0 (ไม่ใช่ Walk-in) → เตือนให้ยืนยันว่า 0 จริง
   if (!opdState.editMode && saleRows.some(s => opdBookedPriceMissing(s))
       && !window.confirm('ราคาโปรที่ลูกค้าจองมายังเป็น 0 บาท\n\nถ้าลูกค้าจองมาแบบมีราคา กด "ยกเลิก" แล้วกลับไปใส่ "ราคาโปรที่จองมา" ให้ถูก (ราคาเต็มของโปร ไม่ใช่ยอดมัดจำ)\nถ้าเป็นของแถม/ฟรี 0 บาทจริง กด "ตกลง" เพื่อบันทึกต่อ')) return;
@@ -1754,6 +1772,7 @@ async function opdSubmitEdit(payload) {
   const editCommission = now.commission !== em.snapshot.commission;
   const editSupplies = now.supplies !== em.snapshot.supplies;
   if (!editCommission && !editSupplies && !payload.images.length) { Toast.show('ยังไม่ได้แก้ไขอะไร', 'warning'); return; }
+  if (editCommission && em.requestStatus === 'รออนุมัติ') { Toast.show('ค่ามือ/ค่าคอมของใบนี้รอคุณออมอนุมัติอยู่ ตอนนี้แก้ได้เฉพาะรายการเบิกกับเพิ่มรูป', 'error', 6000); return; }
   const full = { ...payload, edit_commission: editCommission, edit_supplies: editSupplies };
   if (em.useRequestFlow !== false) { opdAskEditReason(full); return; }
   const locked = (editCommission && em.commissionLocked) || (editSupplies && em.suppliesLocked);
@@ -1772,7 +1791,7 @@ function opdAskEditReason(payload) {
   window._opdPendingEdit = payload;
   openModal(`<div class="modal" style="max-width:460px;"><div class="modal-header"><h3 class="modal-title"><i data-lucide="pencil"></i>เหตุผลที่แก้ไข</h3></div>
     <div class="modal-body">
-      <p style="margin:0 0 10px;font-size:.85rem;color:var(--gray-600);">${payload.edit_commission ? 'การแก้ไขมีผลทันที แล้วส่งให้คุณออมอนุมัติ — ถ้าไม่อนุมัติ ระบบจะคืนข้อมูลเดิมให้' : 'มีผลทันที ไม่ต้องรออนุมัติ บัญชีจะตรวจรายการเบิกต่อ'}</p>
+      <p style="margin:0 0 10px;font-size:.85rem;color:var(--gray-600);">${payload.edit_commission ? 'การแก้ไขมีผลทันที แล้วส่งค่ามือ/ค่าคอมให้คุณออมอนุมัติ — ถ้าไม่อนุมัติ ระบบจะคืนยอดเดิมให้' + (payload.edit_supplies ? ' · รายการเบิกไม่ต้องรออนุมัติ ส่งให้บัญชีตรวจเลย' : '') : 'มีผลทันที ไม่ต้องรออนุมัติ บัญชีจะตรวจรายการเบิกต่อ'}</p>
       <textarea id="opd-edit-reason" class="form-input" rows="3" placeholder="เช่น ใส่ราคาผิด / เลือกโปรแกรมผิด"></textarea>
     </div>
     <div class="modal-footer"><button class="btn btn-ghost" onclick="closeModalDirect()">ยกเลิก</button>
@@ -1796,7 +1815,7 @@ async function opdSendEdit() {
       // ยังไม่ได้ติดตั้ง SQL ไฟล์ 18 → ใช้วิธีแก้แบบเดิม
       closeModalDirect(); em.useRequestFlow = false; await opdSubmitEdit(payload); return;
     }
-    const map = { PERIOD_CLOSED: 'รอบค่าคอมนี้ปิดแล้ว แก้ไขไม่ได้', REQUEST_ALREADY_OPEN: 'การแก้ไขครั้งก่อนของบิลนี้ยังรอคุณออมอนุมัติ' };
+    const map = { PERIOD_CLOSED: 'รอบค่าคอมนี้ปิดแล้ว แก้ไขไม่ได้', REQUEST_ALREADY_OPEN: 'ค่ามือ/ค่าคอมของใบนี้รอคุณออมอนุมัติอยู่ ตอนนี้แก้ได้เฉพาะรายการเบิกกับเพิ่มรูป' };
     const code = Object.keys(map).find(k => (e.message || '').includes(k));
     Toast.show('บันทึกไม่สำเร็จ: ' + (code ? map[code] : DB.stockErrorText(e)), 'error', 6000);
     return;
@@ -1970,7 +1989,7 @@ function opdApplyEditMode() {
   banner.className = 'alert-box alert-warning'; banner.style.marginBottom = '16px';
   banner.innerHTML = `<i data-lucide="pencil"></i><span>กำลังแก้ไขบิล <strong>${em.header.hn}</strong> — ${em.header.customerName}<br>
     ${em.useRequestFlow === false ? `ค่ามือ/ค่าคอม: ${partText(em.commissionLocked)} · รายการเบิก: ${partText(em.suppliesLocked)}<br>`
-      : 'แก้แล้วกดบันทึก ระบบจะถามเหตุผล — ข้อมูลใหม่มีผลทันที · แก้ค่ามือ/ค่าคอมต้องรอคุณออมอนุมัติ แก้รายการเบิกหรือเพิ่มรูปไม่ต้องรอ<br>'}
+      : (em.requestStatus === 'รออนุมัติ' ? 'ค่ามือ/ค่าคอมรอคุณออมอนุมัติอยู่ ตอนนี้แก้ได้เฉพาะรายการเบิกกับเพิ่มรูป<br>' : 'แก้แล้วกดบันทึก ระบบจะถามเหตุผล — ข้อมูลใหม่มีผลทันที · แก้ค่ามือ/ค่าคอมต้องรอคุณออมอนุมัติ แก้รายการเบิกหรือเพิ่มรูปไม่ต้องรอ<br>')}
     ส่วนที่แก้จะกลับไปรอตรวจใหม่ ส่วนที่ไม่แก้คงสถานะเดิม · รูปเดิม ${em.existingPhotos} รูปยังอยู่ ถ่ายเพิ่มได้
     <br><button class="btn btn-ghost btn-sm" data-view-ok style="margin-top:6px;" onclick="opdReset();navigate('history')">ยกเลิกการแก้ไข</button></span>`;
   const form = document.getElementById('opd-form'); if (form) form.insertBefore(banner, form.firstChild);

@@ -353,6 +353,11 @@ async function cmpFixSend(idx) {
   cmpReload();
 }
 
+// (คุณออม 27/12) ERP มีแต่พนักงานไม่ได้ส่ง และเลยวันแล้ว: ผิดกติกา ขอแก้เองไม่ได้ (ฐานข้อมูลกันซ้ำอีกชั้น) — ผู้ตรวจยังแจ้งแทนได้
+const CMP_LATE_FROM = '2026-12-27';
+const CMP_LATE_BOX = '<div class="cmp-hint" role="note"><b>ผิดกติกา</b><span>ลืมส่งภายในวัน ส่งย้อนหลังไม่ได้</span></div>';
+function cmpIsLate(date) { const d = String(date || '').slice(0, 10); return !cmpIsAll() && d >= CMP_LATE_FROM && d < todayISO(); }
+
 function cmpActions(it, idx, rep) {
   const own = !!it.staff_user_id && it.staff_user_id === (cmpState.data.me || {}).id;
   const canReport = !!it.staff_user_id && (cmpIsAll() || own);
@@ -384,6 +389,7 @@ function cmpActions(it, idx, rep) {
     return `<div class="cmp-btn2"><button class="btn btn-primary" onclick="cmpOpenReport(${idx},'erp_wrong')"><span class="cf-long">แจ้งหน้าร้านให้ลง</span><span class="cf-short">แจ้งให้ลง ERP</span></button>
       ${mine}</div>`;
   }
+  if (cmpIsLate(it.date)) return CMP_LATE_BOX;
   // (คุณออม 20/12) ตำแหน่งปุ่มเหมือนกันทุกการ์ด: บนจอ ซ้าย = ฝั่งฉัน · ขวา = ฝั่ง ERP (ใต้กล่องของฝั่งนั้น) — สลับด้วย CSS order ใน rd-compare.css ปุ่ม ERP ยังเขียนก่อนในโค้ด
   return `<div class="cmp-btn2"><button class="btn btn-primary" onclick="cmpOpenReport(${idx},'erp_wrong')"><span class="cf-long">ERP ลงผิด แจ้งหน้าร้าน</span><span class="cf-short">แจ้ง ERP ผิด</span></button>
     <button class="btn btn-ghost" onclick="cmpSendMore(${idx})"><span class="cf-long">ส่งรายการนี้เพิ่ม</span><span class="cf-short">ส่งเพิ่ม</span></button></div>`;
