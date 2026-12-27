@@ -36,15 +36,33 @@ const none = { deposits: [], bookings: [] }, dep = { deposits: [{ program: 'pico
     await e.run('opdSubmit()'); const s = e.calls[0].sales[0];
     assert.equal(s.old_program, 'โปร 3999'); assert.equal(s.old_price, 3999); assert.equal(s.commission_base, 3999);
   });
-  for (const src of ['แนะนำไว้ (หน้าร้าน)', 'จ่ายเพิ่ม - แนะนำไว้ (หน้าร้าน)']) await t(src + ': Walk-in ไม่ได้ · เลือกโปร/พิมพ์เองได้', async () => {
+  for (const src of ['แนะนำไว้ (หน้าร้าน)', 'จ่ายเพิ่ม - แนะนำไว้ (หน้าร้าน)', 'ปิดจากแอดมิน']) await t(src + ': Walk-in ไม่ได้ · เลือกโปร/พิมพ์เองได้', async () => {
     const e = env('ทรีทเม้นท์', none); e.el('opd-source').value = src; e.run(sale);
     assert.ok(!e.run('opdBuildSaleCard(opdState.sales[0])').includes('Walk-in (ไม่มี'));
-    e.run("opdUpsellOldSelect(opdState.sales[0].id,'walkin')"); await e.run('opdSubmit()'); assert.equal(e.calls.length, 0); assert.match(e.notices.at(-1)[0], /แนะนำไว้/);
+    e.run("opdUpsellOldSelect(opdState.sales[0].id,'walkin')"); await e.run('opdSubmit()'); assert.equal(e.calls.length, 0); assert.ok(e.notices.at(-1)[0].includes('"' + src + '" เลือก Walk-in ไม่ได้'));
     e.win.yes = true; e.run("opdUpsellOldSelect(opdState.sales[0].id,'P3')"); await e.run('opdSubmit()'); assert.equal(e.calls.length, 1, JSON.stringify(e.notices));
   });
   await t('เปลี่ยนช่องทางเป็นแนะนำไว้หลังเลือก Walk-in: ล้างช่องให้เลือกใหม่', async () => {
     const e = env('ทรีทเม้นท์', none); e.el('opd-source').value = 'Walk in'; e.run(sale + "opdUpsellOldSelect(opdState.sales[0].id,'walkin')");
     e.el('opd-source').value = 'แนะนำไว้ (หน้าร้าน)'; e.run('opdSourceChanged()'); assert.equal(e.run('opdState.sales[0].oldProgram'), '');
+  });
+  const rest = (type, pay, inst) => "opdAddSale('" + type + "');opdState.photos=[{data:'x',name:'a.jpg'}];opdSalePayType(opdState.sales[0].id,'" + pay + "');opdState.sales[0].installmentNo='" + (inst || '') + "';";
+  const paid = "(s=>{s.amountPaid=1000;opdCalcSale(s);})(opdState.sales[0]);", src2 = 'จ่ายเพิ่ม - แนะนำไว้ (หน้าร้าน)';
+  for (const [type, pay, inst] of [['crosssell', 'แบ่งชำระ', '3'], ['crosssell', 'จ่ายเพิ่มจากมัดจำ'], ['upsell', 'จ่ายเพิ่มจากมัดจำ']]) await t('มาจ่ายเพิ่ม ' + type + ' ' + pay + ': เว้นช่องโปรใหม่ได้ ค่าคอมจากยอดวันนี้', async () => {
+    const e = env('ทรีทเม้นท์', none); e.el('opd-source').value = src2; e.run(rest(type, pay, inst) + "opdUpsellOldSelect(opdState.sales[0].id,'P3');opdState.sales[0].oldPrice=3999;" + paid);
+    assert.ok(e.run('opdBuildSaleCard(opdState.sales[0])').includes('เว้นว่างได้'));
+    await e.run('opdSubmit()'); assert.equal(e.calls.length, 1, JSON.stringify(e.notices)); const s = e.calls[0].sales[0];
+    assert.equal(s.old_program, 'โปร 3999'); assert.equal(s.new_program, 'โปร 3999'); assert.equal(s.new_price, 3999); assert.equal(s.amount_paid, 1000); assert.equal(s.commission_base, 1000); if (inst) assert.equal(s.installment_no, inst);
+  });
+  await t('มาจ่ายเพิ่มแต่ไม่บอกโปรเดิม หรือเป็น Walk-in: ไม่บันทึก · จ่ายเต็ม/อัพเซลส์แบ่งชำระ ยังต้องใส่โปรใหม่', async () => {
+    const e = env('ทรีทเม้นท์', none); e.el('opd-source').value = 'Walk in'; e.win.yes = true; e.run(rest('crosssell', 'แบ่งชำระ', '3') + paid);
+    await e.run('opdSubmit()'); assert.equal(e.calls.length, 0);
+    e.run("opdUpsellOldSelect(opdState.sales[0].id,'walkin')"); await e.run('opdSubmit()'); assert.equal(e.calls.length, 0); assert.match(e.notices.at(-1)[0], /จ่ายเพิ่มของโปรไหน/);
+    assert.equal(e.run("opdCanSkipNew({type:'crosssell',payType:'จ่ายเต็ม'})||opdCanSkipNew({type:'crosssell',payType:'มัดจำ'})||opdCanSkipNew({type:'upsell',payType:'แบ่งชำระ'})"), false);
+  });
+  await t('มาจ่ายเพิ่มแต่ลืมใส่ยอดวันนี้: ถามก่อน', async () => {
+    const e = env('ทรีทเม้นท์', none); e.el('opd-source').value = src2; e.run(rest('crosssell', 'แบ่งชำระ', '3') + "opdUpsellOldSelect(opdState.sales[0].id,'P3');opdState.sales[0].oldPrice=3999;opdState.sales[0].amountPaid=0;");
+    await e.run('opdSubmit()'); assert.equal(e.calls.length, 0); assert.match(e.asked.at(-1), /ยอดที่ชำระวันนี้/);
   });
   await t('ไม่ใช่ Beauty Consult → ไม่ถามเรื่องมัดจำ', async () => {
     const e = env('ทรีทเม้นท์', dep); e.el('opd-source').value = 'Walk in'; e.run(sale + "opdUpsellOldSelect(opdState.sales[0].id,'walkin')");

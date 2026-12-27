@@ -605,10 +605,17 @@ async function opdPickRefresh() {
   if (opdState.sales.length) opdRenderSales();
 }
 // "ลูกค้ามาจาก" เปลี่ยน: ตั้งรูปแบบการชำระของรายการขายแรกตามช่องทาง (ถ้ายังไม่ได้กรอกอะไร) แล้วหาใบมัดจำ
-// (คุณออม 27/12) ช่องทาง "แนะนำไว้ (หน้าร้าน)" ทั้งสองแบบ = มีโปรที่แนะนำไว้แล้ว → ช่องโปรที่จองมาเลือก Walk-in ไม่ได้
+// (คุณออม 27/12) ช่องทาง "แนะนำไว้ (หน้าร้าน)" ทั้งสองแบบ และ "ปิดจากแอดมิน" = มีโปรที่แนะนำ/จองไว้แล้ว → ช่องโปรที่จองมาเลือก Walk-in ไม่ได้
 function opdNeedsBooked(src) {
-  return /แนะนำไว้/.test(String(src === undefined ? ((document.getElementById('opd-source') || {}).value || '') : src));
+  return /แนะนำไว้|ปิดจากแอดมิน/.test(String(src === undefined ? ((document.getElementById('opd-source') || {}).value || '') : src));
 }
+// (คุณออม 27/12) ลูกค้ามาจ่ายงวด/จ่ายเพิ่มของโปรเดิม ไม่ได้ซื้อใหม่: ใส่โปรช่องเดียว (โปรที่จองมา) ช่อง "โปรแกรมใหม่ที่ขาย" เว้นว่างได้
+// อัพเซลส์แบบแบ่งชำระไม่เข้าเงื่อนไข เพราะสูตรหักราคาโปรเดิมออก
+function opdCanSkipNew(s) {
+  return s.payType === 'จ่ายเพิ่มจากมัดจำ' ? s.type !== 'product' : s.type === 'crosssell' && (s.payType === 'แบ่งชำระ' || s.payType === PAY_CHAT_REST);
+}
+const opdRestOnly = s => opdCanSkipNew(s) && !s.newProgram && !!(String(s.oldProgram || '').trim() || Number(s.amountPaid));
+const opdSaleFilled = s => !!(s.newProgram || Number(s.newPrice) || opdRestOnly(s));
 function opdSourceChanged() {
   if (!opdState.editMode && opdState.sales.length) {
     if (opdNeedsBooked()) opdState.sales.forEach(x => { if (x.oldProgram === 'walkin') { x.oldProgram = ''; x.oldPrice = 0; opdCalcSale(x); } });
@@ -991,7 +998,7 @@ function opdBuildSaleCard(s) {
             ? `<label class="form-label">สินค้าที่ขาย <span class="required">*</span></label>
                <input type="text" class="form-input" value="${(s.newProgram || '').replace(/"/g, '&quot;')}" placeholder="พิมพ์ชื่อสินค้า"
                  oninput="opdSaleTextInput('${s.id}','newProgram',this.value)" />`
-            : `<label class="form-label">โปรแกรมใหม่ที่ขาย <span class="required">*</span></label>
+            : `<label class="form-label">โปรแกรมใหม่ที่ขาย ${opdCanSkipNew(s) ? '<span style="font-weight:400;color:var(--gray-500);font-size:0.78em;">จ่ายเพิ่มของโปรเดิม เว้นว่างได้</span>' : '<span class="required">*</span>'}</label>
                ${buildSS(newProgUID, programs, s.newProgram, 'ssSaleNewProg_' + s.id, 'พิมพ์ค้นหาโปรแกรม...')}`}
         </div>
         <div class="form-group">
@@ -1545,7 +1552,7 @@ async function opdSubmit() {
   if (serviceRows.some(s => !s.programCode)) {
     Toast.show('มีรายการค่ามือที่ยังไม่ได้เลือกโปรแกรม — กรุณาเลือกโปรแกรมหรือลบแถวนั้น', 'error', 5000); return;
   }
-  const saleRows = opdState.sales.filter(s => s.newProgram || Number(s.newPrice));
+  const saleRows = opdState.sales.filter(opdSaleFilled);
   if (!opdState.editMode && !opdState.isShared && !document.getElementById('opd-source')?.value && !document.getElementById('opd-source')?.disabled) {
     Toast.show('กรุณาเลือก "ลูกค้ามาจาก"', 'error'); document.getElementById('opd-source')?.focus(); return;
   }
@@ -1560,13 +1567,21 @@ async function opdSubmit() {
     if (card) { if (card.scrollIntoView) card.scrollIntoView({ behavior: 'smooth', block: 'start' }); if (card.style) { card.style.outline = '2px solid #DC2626'; setTimeout(() => { card.style.outline = ''; }, 6000); } }
     return;
   }
-  // คุณออม 27/12: ลูกค้าแนะนำไว้ (หน้าร้าน) ต้องบอกโปรที่แนะนำไว้ เลือก Walk-in ไม่ได้ (แก้ใบเดิม: ตรวจเฉพาะเมื่อแก้ส่วนค่ามือ/ค่าคอม)
+  // จ่ายงวด/จ่ายเพิ่มที่เว้นช่องโปรใหม่ไว้ ต้องรู้ว่าจ่ายของโปรไหน
+  const restNo = saleRows.find(s => opdRestOnly(s) && /^\s*(walk.*)?$/i.test(String(s.oldProgram || '')));
+  if (restNo) {
+    Toast.show('รายการขายที่ ' + (opdState.sales.indexOf(restNo) + 1) + ' ลูกค้ามาจ่ายเพิ่มของโปรไหน ให้เลือกโปรเดิมในช่อง "' + (restNo.type === 'upsell' ? 'โปรแกรมเดิมที่ลูกค้ามี' : 'โปรแกรมที่ลูกค้าจองมา') + '" (ถ้าขายโปรใหม่ ให้เลือกในช่อง "โปรแกรมใหม่ที่ขาย")', 'error', 7000);
+    const card = document.getElementById('salecard-' + restNo.id); if (card && card.scrollIntoView) card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    return;
+  }
+  // คุณออม 27/12: ลูกค้าแนะนำไว้ (หน้าร้าน) / ปิดจากแอดมิน ต้องบอกโปรที่แนะนำหรือจองไว้ เลือก Walk-in ไม่ได้ (แก้ใบเดิม: ตรวจเฉพาะเมื่อแก้ส่วนค่ามือ/ค่าคอม)
   const em0 = opdState.editMode;
   const srcNow = document.getElementById('opd-source')?.value || (em0 ? (em0.header || {}).customerSource : sharedDetail?.bill?.customer_source) || '';
   const badWalk = opdNeedsBooked(srcNow) && (!em0 || !em0.snapshot || opdEditSnapshot(hn, customerName, date).commission !== em0.snapshot.commission)
     ? saleRows.find(s => /^\s*walk/i.test(String(s.oldProgram || ''))) : null;
   if (badWalk) {
-    Toast.show('ลูกค้ามาจาก "แนะนำไว้ (หน้าร้าน)" เลือก Walk-in ไม่ได้ — รายการขายที่ ' + (opdState.sales.indexOf(badWalk) + 1) + ' ให้เลือกหรือพิมพ์โปรแกรมที่แนะนำไว้ ถ้าลูกค้าเดินเข้ามาเองจริง ให้เปลี่ยน "ลูกค้ามาจาก" เป็น Walk in', 'error', 9000);
+    const admin = /ปิดจากแอดมิน/.test(srcNow);
+    Toast.show('ลูกค้ามาจาก "' + srcNow + '" เลือก Walk-in ไม่ได้ — รายการขายที่ ' + (opdState.sales.indexOf(badWalk) + 1) + (admin ? ' ให้เลือกหรือพิมพ์โปรแกรมที่จองกับแอดมิน (นัดมาปรึกษา ยังไม่เลือกโปร ให้พิมพ์ "จองปรึกษา")' : ' ให้เลือกหรือพิมพ์โปรแกรมที่แนะนำไว้') + ' ถ้าลูกค้าเดินเข้ามาเองจริง ให้เปลี่ยน "ลูกค้ามาจาก" เป็น Walk in', 'error', 9000);
     const card = document.getElementById('salecard-' + badWalk.id); if (card && card.scrollIntoView) card.scrollIntoView({ behavior: 'smooth', block: 'start' });
     return;
   }
@@ -1574,7 +1589,7 @@ async function opdSubmit() {
   if (!opdState.editMode && saleRows.some(s => opdBookedPriceMissing(s))
       && !window.confirm('ราคาโปรที่ลูกค้าจองมายังเป็น 0 บาท\n\nถ้าลูกค้าจองมาแบบมีราคา กด "ยกเลิก" แล้วกลับไปใส่ "ราคาโปรที่จองมา" ให้ถูก (ราคาเต็มของโปร ไม่ใช่ยอดมัดจำ)\nถ้าเป็นของแถม/ฟรี 0 บาทจริง กด "ตกลง" เพื่อบันทึกต่อ')) return;
   // 27/12: รูปแบบชำระที่ไม่ใช่จ่ายเต็ม ระบบไม่เติมยอดให้ → ยอดที่ชำระวันนี้ยัง 0 = ค่าคอม 0 ให้ถามก่อน
-  const noPaid = opdState.editMode ? null : saleRows.find(s => s.payType !== 'จ่ายเต็ม' && Number(s.newPrice) > 0 && !Number(s.amountPaid));
+  const noPaid = opdState.editMode ? null : saleRows.find(s => s.payType !== 'จ่ายเต็ม' && (Number(s.newPrice) > 0 || opdRestOnly(s)) && !Number(s.amountPaid));
   if (noPaid && !window.confirm('รายการขายที่ ' + (opdState.sales.indexOf(noPaid) + 1) + ' ยังไม่ได้ใส่ "ยอดที่ชำระวันนี้" (0 บาท)\nค่าคอมของรายการนี้จะเป็น 0\n\nกด ยกเลิก เพื่อกลับไปใส่ยอด · กด ตกลง ถ้าวันนี้ไม่ได้รับเงินจริง')) return;
   if (serviceRows.length === 0 && saleRows.length === 0) {
     Toast.show('กรุณาเพิ่มอย่างน้อย 1 รายการ (ค่ามือหรือรายการขาย)', 'error'); return;
@@ -1725,9 +1740,9 @@ function opdLinesPayload() {
       .filter(s => s.programCode || num(s.price) || num(s.commission))
       .map(s => ({ program_code: s.programCode, price: num(s.price), commission: num(s.commission) })),
     sales: opdState.sales
-      .filter(s => s.newProgram || num(s.newPrice))
+      .filter(opdSaleFilled)
       .map(s => ({
-        type: s.type, ...opdSaleProgramFields(s), old_price: num(s.oldPrice), new_price: num(s.newPrice),
+        type: s.type, ...opdSaleProgramFields(s), old_price: num(s.oldPrice), new_price: num(s.newPrice) || (opdRestOnly(s) && !opdSalePick(s) ? num(s.oldPrice) : 0),
         pay_type: s.payType || '', installment_no: s.installmentNo || null,
         commission_base_manual: !!s.commissionBaseManual, commission_note: s.commissionNote || '',
         amount_paid: num(s.amountPaid), commission_base: num(s.commissionBase), commission_pct: num(s.commissionPct), commission_amt: num(s.commissionAmt)
@@ -1755,6 +1770,7 @@ function opdSaleProgramFields(s) {
   const nw = pick(s.newProgram, s.type === 'product');
   const chain = opdIsChain(s.oldProgram) ? opdChainItem(s.oldProgram) : null;
   const old = chain ? { name: chain.name, code: chain.code } : pick(s.oldProgram, s.oldProgramManual);
+  if (opdRestOnly(s)) return { old_program: old.name, old_program_code: old.code, new_program: old.name, new_program_code: old.code };
   return { old_program: old.name, old_program_code: old.code, new_program: nw.name, new_program_code: nw.code };
 }
 
