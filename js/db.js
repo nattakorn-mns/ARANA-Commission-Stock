@@ -3,16 +3,15 @@
  * db.js — Seed data from real APSX exports + employee list
  */
 
-// Commission = base × pct / 100, rounded to satang half-away-from-zero — the same rule as
-// Postgres round(numeric, 2) in create_deposit — computed in integers so 2999 × 1.5% gives
-// 44.99 on screen exactly as the database stores it (float math would show 44.98).
+// ค่าคอม = ยอด × % / 100 ตัดเศษทิ้งที่ทศนิยม 2 ตำแหน่ง ไม่ปัดขึ้น (ออม 27/12/2569: 1,999 × 1.5% = 29.985 ต้องได้ 29.98)
+// กติกาเดียวกับ trunc(numeric, 2) ในฐานข้อมูล (00564) · คิดเป็นจำนวนเต็มเพื่อไม่ให้เศษทศนิยมของเครื่องทำให้เพี้ยน
 function roundCommission(base, pct) {
   const baseSatang = Math.round(Number(base || 0) * 100);
   const pctUnits = Math.round(Number(pct || 0) * 10000);
   const num = baseSatang * pctUnits, den = 1000000;
   const sign = num < 0 ? -1 : 1, abs = Math.abs(num);
-  const q = Math.floor(abs / den), r = abs - q * den;
-  return sign * (q + (r * 2 >= den ? 1 : 0)) / 100;
+  const q = Math.floor(abs / den);
+  return sign * q / 100;
 }
 
 // Parse a user-typed quantity keeping fractions (0.5 ยูนิต/ซีซี are real usage). Returns null when invalid.

@@ -321,7 +321,7 @@ function cmpFixSet(i, f, v) {
   r[f] = v;
   // ยอดคิดคอม × % = ค่าคอม คำนวณให้เอง (แก้ค่าคอมตรง ๆ ทีหลังได้)
   if (f !== 'amount' && r.base !== '' && r.pct !== '') {
-    r.amount = String(Math.round(Number(r.base) * Number(r.pct)) / 100);
+    r.amount = String(Math.floor(Math.round(Number(r.base) * 100) * Math.round(Number(r.pct) * 10000) / 1000000) / 100); // ตัดเศษทิ้ง กติกาเดียวกับฟอร์ม (ออม 27/12/2569)
     const el = document.getElementById('cmp-fix-amt-' + i); if (el) el.value = r.amount;
   }
 }

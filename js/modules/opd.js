@@ -161,6 +161,8 @@ const COM_PCTS = [0, 0.5, 0.65, 0.75, 1, 1.3, 1.5, 2, 2.5, 3, 5];
 // ตัวเลือก % และ % ขายสินค้า มาจากเมนูตั้งค่า (settings.js) — ถ้ายังไม่โหลดใช้ค่าเดิม
 const opdComPcts = () => typeof commissionPctList === 'function' ? commissionPctList() : COM_PCTS;
 const opdProductPct = () => typeof productCommissionPct === 'function' ? productCommissionPct() : 5;
+// ออม 27/12/2569: % ขายสินค้า บอกท้ายตัวเลือกว่าใช้กับสินค้าอะไร (น้ำหอม NALA ไม่ส่งทางฟอร์มนี้)
+const PRODUCT_PCT_HINT = { 5: 'ยา/ผลิตภัณฑ์ศัลยกรรม, น้ำหอม Promaya', 10: 'กันแดด Skinnara', 15: 'ครีมฝ้า / เซ็ตฝ้า Skinnara' };
 const opdProductPcts = () => typeof productCommissionPcts === 'function' ? productCommissionPcts() : [5];
 const PAY_TYPES = ['จ่ายเต็ม', 'มัดจำ', 'แบ่งชำระ', 'จ่ายเพิ่มจากมัดจำ'];
 // (คุณออม 25/12) คอนเซาท์ปิดมัดจำทางแชท (มัดจำลงในฟอร์มจองนัดของ ERP แล้ว) ลูกค้ามาจ่ายส่วนที่เหลือ: 1% หรือ 1.5% ตามโปร ของยอดที่จ่ายวันนั้น · ลูกค้าไม่ได้มัดจำ = ครึ่งหนึ่ง · ไม่นับ KPI · Beauty Consult เท่านั้น
@@ -1032,7 +1034,7 @@ function opdBuildSaleCard(s) {
           ${s.payType === PAY_CHAT_REST ? `<select class="form-select" onchange="opdSaleCommPct('${s.id}',this.value)">${PAY_CHAT_PCTS.map(([v, t]) => `<option value="${v}" ${Number(s.commissionPct) === v ? 'selected' : ''}>${t}</option>`).join('')}</select>` : isProduct && opdProductPcts().length < 2
             ? `<input type="text" class="form-input" value="${opdProductPct()}%" readonly style="background:var(--gray-50);" />`
             : `<select class="form-select" onchange="opdSaleCommPct('${s.id}',this.value)">
-                ${(isProduct ? opdProductPcts() : opdComPcts()).map(p => `<option value="${p}" ${s.commissionPct==p?'selected':''}>${p}%</option>`).join('')}
+                ${(isProduct ? opdProductPcts() : opdComPcts()).map(p => `<option value="${p}" ${s.commissionPct==p?'selected':''}>${p}%${isProduct && PRODUCT_PCT_HINT[p] ? ' · ' + PRODUCT_PCT_HINT[p] : ''}</option>`).join('')}
                </select>`
           }
         </div>
