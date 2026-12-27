@@ -135,6 +135,8 @@
 .sum-opd small { display: block; font-weight: 400; color: var(--ink3, #6b7280); font-size: 12.5px; }
 .sum-opd small.ok { color: var(--ok); }
 .sum-opd .btn { flex-shrink: 0; min-height: 40px; white-space: nowrap; }
+/* (คุณออม 27/12) ป้าย "ทำแทน" — คนลงไม่ใช่ตำแหน่งเจ้าของห้อง · ใช้ร่วม ผลงานของฉัน / ดูบิล / หน้าตรวจ */
+.cover-tag { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--line, #e5e7eb); background: var(--surface, #fff); color: var(--ink3, #6b7280); font-size: 11.5px; font-weight: 600; font-style: normal; line-height: 1.5; white-space: nowrap; vertical-align: middle; }
 .sum-opd-text { white-space: pre-wrap; font: inherit; font-size: 14px; background: var(--brand-soft); border-radius: 10px; padding: 12px; margin: 0; }
 .sum-extra .draft-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 8px 10px; }
 .sum-extra .draft-row td { border: 0; padding: 0; }

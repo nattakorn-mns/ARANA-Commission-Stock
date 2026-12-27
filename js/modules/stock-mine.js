@@ -370,6 +370,7 @@ async function mineExtra(day, seq) {
 }
 // (คุณออม 25/12) ส่งแยก 2 ชุดต่อสาขาต่อวัน: ผู้ช่วยแพทย์ (ยา + อุปกรณ์แพทย์) · ทรีทเม้นท์ (ของทรีทเมนท์) · ใครส่งแล้วขึ้นชื่อ (ERP 00521)
 // ขึ้นตามตำแหน่ง · ตำแหน่งนั้นหยุดหรือลาทั้งสาขา คนที่ทำแทนเห็น (groups จากฐานข้อมูล)
+// (คุณออม 27/12 · ERP 00551) คนที่ลงรายการของห้องที่ไม่ใช่ตำแหน่งตัวเองในวันนั้น เห็นและส่งสรุปของห้องนั้นได้ + ป้าย "ทำแทน" (cover จากฐานข้อมูล ไม่มีช่องติ๊ก)
 const MINE_OPD = [['med', 'ห้องหัตถการ'], ['treat', 'ห้องทรีทเม้นท์']];
 const mineOpdItems = g => mineOpdUse.items.filter(x => (x.grp === 'treatment') === (g === 'treat'));
 function mineOpdText(g) {
@@ -389,7 +390,7 @@ function mineOpdText(g) {
 function mineOpdBar() {
   return MINE_OPD.filter(x => (mineOpdUse.groups || []).includes(x[0])).map(([g, t]) => {
     const n = mineOpdItems(g).length, s = (mineOpdUse.shares || {})[g], done = s && !s.changed;
-    return `<div class="sum-opd"><span>สรุปเบิกใช้ในบริการ ${t} <small${done ? ' class="ok"' : ''}>${done ? 'สาขา' + mineEsc(mineOpdUse.branch) : s ? mineEsc(s.by || '-') + ' ส่งแล้ว แต่มีรายการเปลี่ยน' : n ? n + ' รายการ · ส่งวันละครั้ง' : 'ยังไม่มีรายการ'}</small></span>
+    return `<div class="sum-opd"><span>สรุปเบิกใช้ในบริการ ${t}${(mineOpdUse.cover || []).includes(g) ? '<em class="cover-tag">ทำแทน</em>' : ''} <small${done ? ' class="ok"' : ''}>${done ? 'สาขา' + mineEsc(mineOpdUse.branch) : s ? mineEsc(s.by || '-') + ' ส่งแล้ว แต่มีรายการเปลี่ยน' : n ? n + ' รายการ · ส่งวันละครั้ง' : 'ยังไม่มีรายการ'}</small></span>
         <button class="btn btn-ghost" onclick="mineOpdAsk('${g}')" ${n && !done ? '' : 'disabled'}>${done ? 'ส่งแล้ว โดย ' + mineEsc(s.by || '-') : s ? 'ส่งฉบับแก้ไข' : 'ส่งสรุปเบิก'}</button></div>`;
   }).join('');
 }

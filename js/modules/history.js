@@ -340,7 +340,7 @@ async function histViewBill(billId) {
   if (!d) Toast.show('โหลดรูปและรายการเบิกของบิลนี้ไม่สำเร็จ — แสดงเฉพาะยอดของคุณ', 'error', 4000);
   const bill = d ? { ...listed, hn: d.bill.hn, customerName: d.bill.customer_name, date: d.bill.bill_date,
     branch: d.bill.branch_name, status: d.bill.status || listed.status, auditNote: d.bill.audit_note || listed.auditNote } : listed;
-  const supplies = (d?.supplies || []).map(s => ({ productCode: s.product_code, productName: s.product_name, qty: s.qty, unit: s.unit }));
+  const supplies = (d?.supplies || []).map(s => ({ productCode: s.product_code, productName: s.product_name, qty: s.qty, unit: s.unit, isCover: !!s.is_cover }));
   const images = (d?.images || []).map(im => ({ data: im.file_url })).filter(im => im.data || !histCanSeeOpdPhotos());
   // (คุณออม 26/12) พนักงานดูได้เฉพาะรูปที่ตัวเองแนบ ภายในวันที่แนบ + 3 วัน
   // ตรงนี้นับจากข้อมูลกำกับรูปเท่านั้น (ไม่โหลดรูป ไม่ถูกจดว่าเปิดดู) — รูปจริงโหลดเมื่อกดปุ่ม "ดูรูปที่แนบ" ซึ่งระบบจดทุกครั้ง
@@ -467,7 +467,7 @@ function histOpenBillModal(bill, services, sales, supplies, images, myPhotos) {
           <div class="section-header" style="margin-bottom:10px;"><span class="section-title">รายการเบิกวัสดุ/ยา</span></div>
           ${supplies.map(s => `
             <div class="${s.is_superseded?'superseded':''}" style="display:flex;justify-content:space-between;padding:8px 12px;background:${s.is_superseded?'var(--gray-50)':'var(--white)'};border:1px solid var(--gray-100);border-radius:var(--radius-sm);margin-bottom:5px;">
-              <span style="font-size:0.84rem;">${s.is_superseded?'<span class="badge badge-superseded" style="margin-right:4px;">แก้ไขแล้ว</span>':''} <code>${s.productCode}</code> — ${s.productName||'-'}</span>
+              <span style="font-size:0.84rem;">${s.is_superseded?'<span class="badge badge-superseded" style="margin-right:4px;">แก้ไขแล้ว</span>':''} <code>${s.productCode}</code> — ${s.productName||'-'}${s.isCover?'<em class="cover-tag">ทำแทน</em>':''}</span>
               <span style="font-weight:700;white-space:nowrap;">${s.qty} ${s.unit||''}</span>
             </div>`).join('')}
           ` : ''}
