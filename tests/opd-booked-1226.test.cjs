@@ -24,7 +24,7 @@ const none = { deposits: [], bookings: [] }, dep = { deposits: [{ program: 'pico
 (async () => {
   await t('การ์ดขายเพิ่มมีช่องโปรแกรมที่ลูกค้าจองมา ไม่มีตัวเลือกอัพต่อจากเพื่อน', async () => {
     const e = env('ทรีทเม้นท์', none); e.run(sale);
-    const h = e.run('opdBuildSaleCard(opdState.sales[0])'); assert.ok(h.includes('โปรแกรมที่ลูกค้าจองมา')); assert.ok(h.includes('ราคาที่จองไว้'));
+    const h = e.run('opdBuildSaleCard(opdState.sales[0])'); assert.ok(h.includes('โปรแกรมที่ลูกค้าจองมา')); assert.ok(h.includes('ราคาโปรที่จองมา'));
   });
   await t('ไม่เลือกโปรที่จองมา → ไม่บันทึก · เลือก Walk-in → บันทึก ฐานค่าคอมไม่ลด', async () => {
     const e = env('ทรีทเม้นท์', none); e.el('opd-source').value = 'Walk in'; e.run(sale);
