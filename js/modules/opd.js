@@ -1772,7 +1772,7 @@ function opdAskEditReason(payload) {
   window._opdPendingEdit = payload;
   openModal(`<div class="modal" style="max-width:460px;"><div class="modal-header"><h3 class="modal-title"><i data-lucide="pencil"></i>เหตุผลที่แก้ไข</h3></div>
     <div class="modal-body">
-      <p style="margin:0 0 10px;font-size:.85rem;color:var(--gray-600);">การแก้ไขมีผลทันที แล้วส่งให้คุณออมอนุมัติ — ถ้าไม่อนุมัติ ระบบจะคืนข้อมูลเดิมให้</p>
+      <p style="margin:0 0 10px;font-size:.85rem;color:var(--gray-600);">${payload.edit_commission ? 'การแก้ไขมีผลทันที แล้วส่งให้คุณออมอนุมัติ — ถ้าไม่อนุมัติ ระบบจะคืนข้อมูลเดิมให้' : 'มีผลทันที ไม่ต้องรออนุมัติ บัญชีจะตรวจรายการเบิกต่อ'}</p>
       <textarea id="opd-edit-reason" class="form-input" rows="3" placeholder="เช่น ใส่ราคาผิด / เลือกโปรแกรมผิด"></textarea>
     </div>
     <div class="modal-footer"><button class="btn btn-ghost" onclick="closeModalDirect()">ยกเลิก</button>
@@ -1787,8 +1787,9 @@ async function opdSendEdit() {
   if (!em || !payload) return;
   const btn = document.getElementById('opd-edit-send');
   if (btn) btn.disabled = true;
+  let saved = null;
   try {
-    await DB.submitBillEditSupabase(em.billId, payload, reason);
+    saved = await DB.submitBillEditSupabase(em.billId, payload, reason);
   } catch (e) {
     if (btn) btn.disabled = false;
     if (e && (e.code === 'PGRST202' || /Could not find the function/i.test(e.message || ''))) {
@@ -1802,7 +1803,8 @@ async function opdSendEdit() {
   }
   closeModalDirect();
   window._opdPendingEdit = null;
-  Toast.show('บันทึกการแก้ไขแล้ว ✓ — รอคุณออมอนุมัติ', 'success', 5000);
+  const wait = !saved || !saved.state || saved.state.request_status === 'รออนุมัติ';
+  Toast.show(wait ? 'บันทึกการแก้ไขแล้ว ✓ — รอคุณออมอนุมัติ' : 'บันทึกการแก้ไขแล้ว ✓', 'success', 5000);
   opdState.editMode = null;
   navigate('history');
 }
@@ -1968,7 +1970,7 @@ function opdApplyEditMode() {
   banner.className = 'alert-box alert-warning'; banner.style.marginBottom = '16px';
   banner.innerHTML = `<i data-lucide="pencil"></i><span>กำลังแก้ไขบิล <strong>${em.header.hn}</strong> — ${em.header.customerName}<br>
     ${em.useRequestFlow === false ? `ค่ามือ/ค่าคอม: ${partText(em.commissionLocked)} · รายการเบิก: ${partText(em.suppliesLocked)}<br>`
-      : 'แก้แล้วกดบันทึก ระบบจะถามเหตุผล — ข้อมูลใหม่มีผลทันที แล้วรอคุณออมอนุมัติ<br>'}
+      : 'แก้แล้วกดบันทึก ระบบจะถามเหตุผล — ข้อมูลใหม่มีผลทันที · แก้ค่ามือ/ค่าคอมต้องรอคุณออมอนุมัติ แก้รายการเบิกหรือเพิ่มรูปไม่ต้องรอ<br>'}
     ส่วนที่แก้จะกลับไปรอตรวจใหม่ ส่วนที่ไม่แก้คงสถานะเดิม · รูปเดิม ${em.existingPhotos} รูปยังอยู่ ถ่ายเพิ่มได้
     <br><button class="btn btn-ghost btn-sm" data-view-ok style="margin-top:6px;" onclick="opdReset();navigate('history')">ยกเลิกการแก้ไข</button></span>`;
   const form = document.getElementById('opd-form'); if (form) form.insertBefore(banner, form.firstChild);

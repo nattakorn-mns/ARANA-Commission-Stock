@@ -47,13 +47,15 @@ const Photos = {
   },
 
   // images: array ของ data URL หรือ { data, name } → คืนรูปแบบเดิม แต่ data เป็น "storage:..." (หรือรูปที่ย่อแล้ว ถ้ายังใช้ Storage ไม่ได้)
+  // ใบ OPD ใช้ขนาดเดียวกับตอนแนบ (1600 จุด) ไม่ย่อซ้ำให้ลายมือเบลอ (คุณออม 27/12)
   async store(kind, branch, images) {
+    const side = kind === 'opd' ? 1600 : this.FULL_SIDE, q = kind === 'opd' ? 0.8 : this.FULL_Q;
     const list = Array.isArray(images) ? images : [];
     const raw = list.map(i => (typeof i === 'string' ? i : i && i.data) || '');
     const todo = raw.map((d, n) => /^data:image\//.test(d) ? n : -1).filter(n => n >= 0);
     this.lastStored = [];
     if (!todo.length) return list;
-    const full = await Promise.all(todo.map(n => this.compress(raw[n], this.FULL_SIDE, this.FULL_Q)));
+    const full = await Promise.all(todo.map(n => this.compress(raw[n], side, q)));
     let paths = null;
     if (!this._disabled) {
       try {
@@ -140,6 +142,7 @@ Photos.watch();
   wrapPayload('appendOpdBillSupabase', 'opd', 1);
   wrapPayload('editOpdBillSupabase', 'opd', 1);
   wrapPayload('submitBillEditSupabase', 'opd', 1);
+  wrapPayload('resendReturnedSuppliesSupabase', 'opd', 1);
   wrapPayload('createDepositSupabase', 'deposit', 0);
   const saveStock = DB.saveStockRequestSupabase;
   DB.saveStockRequestSupabase = async function (req) {

@@ -846,6 +846,10 @@ const DB = {
   async submitBillEditSupabase(billId, payload, reason) {
     return await this._positionRpc('submit_bill_edit', { p_bill_id: billId, p_payload: payload, p_reason: reason });
   },
+  async myReturnedSuppliesSupabase() { return await this._positionRpc('my_returned_supplies'); },
+  async resendReturnedSuppliesSupabase(billId, payload) {
+    return await this._positionRpc('resend_returned_supplies', { p_bill_id: billId, p_payload: { note: payload.note || '', images: payload.images || [] } });
+  },
   async listBillEditsSupabase(status) {
     return (await this._positionRpc('list_bill_edits', { p_status: status === undefined ? 'รออนุมัติ' : status })) || [];
   },

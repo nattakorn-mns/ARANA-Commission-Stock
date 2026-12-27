@@ -575,7 +575,7 @@ const Toast = {
 const SAVE_UNKNOWN = 'เน็ตช้าหรือหลุด ยังไม่แน่ใจว่าบันทึกแล้ว — เปิด "ผลงานของฉัน" ดูก่อน ถ้ายังไม่มีรายการค่อยกดบันทึกใหม่';
 const SaveBusy = {
   n: 0,
-  names: ['createOpdBill', 'appendOpdBill', 'submitBillEdit', 'editOpdBill', 'requestBillEdit', 'createDeposit', 'createDepositAnyBranch', 'submitDepositEdit', 'cancelMyDeposit', 'createChatAppointment',
+  names: ['createOpdBill', 'appendOpdBill', 'submitBillEdit', 'resendReturnedSupplies', 'editOpdBill', 'requestBillEdit', 'createDeposit', 'createDepositAnyBranch', 'submitDepositEdit', 'cancelMyDeposit', 'createChatAppointment',
     'saveStockRequest', 'cancelMyStockRequest', 'saveWeeklyCount', 'receiveTransfer', 'fixTransferDispatch', 'confirmDailySummary', 'fixMyFee', 'erpCompareMeWrong', 'erpCompareReport', 'erpCompareCancel',
     'auditBill', 'auditDeposit', 'auditStockRequest', 'auditStockLog', 'auditOpdStockRequest', 'decideBillEdit', 'decideDepositEdit', 'decideChatVisit', 'decideTransferReceipt'],
   show() {

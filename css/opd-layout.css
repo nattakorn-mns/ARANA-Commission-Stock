@@ -110,3 +110,19 @@ body.m-shell #opd-form .opd-actions {z-index:25;}
   background: rgba(31, 26, 29, 0.72); color: #fff;
   font-size: 0.72rem; font-weight: 700; line-height: 1; padding: 5px 0; cursor: pointer;
 }
+
+/* บัญชีตีกลับใบเบิก OPD (คุณออม 27/12) */
+.opdr { background: #fff; border: 1.5px solid #1d4ed8; border-radius: 14px; padding: 14px; margin: 0 0 14px; }
+.opdr h2 { margin: 0; font-size: 16px; color: #1d4ed8; }
+.opdr-item { padding: 12px 0 0; margin-top: 12px; border-top: 1px solid var(--gray-200); }
+.opdr-item > b { display: block; font-size: 15px; }
+.opdr-item > small { color: var(--gray-600); font-size: 13.5px; }
+.opdr-why { margin: 8px 0; padding: 10px 12px; border-radius: 10px; background: #fef3c7; color: #78350f; overflow-wrap: anywhere; }
+.opdr-why span { display: block; font-size: 13px; font-weight: 700; }
+.opdr-lines { margin: 6px 0; font-size: 14px; color: var(--gray-700); }
+.opdr-btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.opdr-btns .btn { flex: 1 1 150px; min-height: 44px; justify-content: center; }
+.opdr-ph { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.opdr-ph span { position: relative; }
+.opdr-ph img { width: 84px; height: 84px; object-fit: cover; border-radius: 10px; display: block; }
+.opdr-ph button { position: absolute; top: -6px; right: -6px; width: 28px; height: 28px; border-radius: 50%; border: 0; background: #dc2626; color: #fff; font-size: 16px; }
