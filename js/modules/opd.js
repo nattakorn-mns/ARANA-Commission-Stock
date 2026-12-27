@@ -1328,6 +1328,33 @@ function opdRemoveSupply(id) {
 
 
 // ── Photos ─────────────────────────────────────────────────
+// ออม 27/12/2569: รูป OPD ต้องขยายอ่านได้ → ด้านยาว 1600 จุด คุณภาพ 80% · กดหมุนรูปให้ตรงก่อนบันทึกได้
+const OPD_PHOTO_MAX = 1600;
+const OPD_PHOTO_Q = 0.8;
+// หมุนรูปทีละ 90 องศาตามเข็ม: หมุนจากรูปตั้งต้น (p.src) ทุกครั้ง รูปจึงไม่แตกเพิ่มเมื่อกดหลายรอบ
+function opdRotatePhoto(id) {
+  const p = opdState.photos.find(x => x.id === id);
+  if (!p || !String(p.data || '').startsWith('data:image') || p.busy) return;
+  p.busy = true;
+  if (!p.src) p.src = p.data;
+  const rot = ((p.rot || 0) + 1) % 4;
+  const img = new Image();
+  img.onload = () => {
+    const c = document.createElement('canvas');
+    const side = rot % 2 === 1;
+    c.width = side ? img.height : img.width;
+    c.height = side ? img.width : img.height;
+    const ctx = c.getContext('2d');
+    ctx.translate(c.width / 2, c.height / 2);
+    ctx.rotate(rot * Math.PI / 2);
+    ctx.drawImage(img, -img.width / 2, -img.height / 2);
+    p.data = rot === 0 ? p.src : c.toDataURL('image/jpeg', 0.9);
+    p.rot = rot; p.busy = false;
+    opdRenderPhotos();
+  };
+  img.onerror = () => { p.busy = false; };
+  img.src = p.src;
+}
 async function opdHandlePhotos(e) {
   const files = Array.from(e.target.files);
   for (const f of files) {
@@ -1345,7 +1372,7 @@ async function opdHandlePhotos(e) {
           const canvas = document.createElement('canvas');
           let width = img.width;
           let height = img.height;
-          const max_size = 1000;
+          const max_size = OPD_PHOTO_MAX; // ออม 27/12/2569: เดิม 1000 จุด คุณภาพ 60% ขยายแล้วเบลอ อ่านลายมือไม่ออก
           if (width > height) {
             if (width > max_size) { height *= max_size / width; width = max_size; }
           } else {
@@ -1355,7 +1382,7 @@ async function opdHandlePhotos(e) {
           canvas.height = height;
           const ctx = canvas.getContext('2d');
           ctx.drawImage(img, 0, 0, width, height);
-          resolve(canvas.toDataURL('image/jpeg', 0.6));
+          resolve(canvas.toDataURL('image/jpeg', OPD_PHOTO_Q));
         };
         img.src = ev.target.result;
       };
@@ -1379,6 +1406,7 @@ function opdRenderPhotos() {
         : `<div style="width:80px;height:80px;background:var(--gray-100);border-radius:var(--radius-md);display:flex;align-items:center;justify-content:center;font-size:0.7rem;color:var(--gray-500);text-align:center;padding:4px;">${p.name}</div>`
       }
       <button class="photo-thumb-del" onclick="opdRemovePhoto('${p.id}')">×</button>
+      ${p.data.startsWith('data:image') ? `<button type="button" class="photo-thumb-rot" title="หมุนรูป" aria-label="หมุนรูป" onclick="opdRotatePhoto('${p.id}')">⟳ หมุน</button>` : ''}
     </div>`).join('');
   document.getElementById('photos-count').textContent = opdState.photos.length;
 }
