@@ -846,6 +846,8 @@ const DB = {
   async submitBillEditSupabase(billId, payload, reason) {
     return await this._positionRpc('submit_bill_edit', { p_bill_id: billId, p_payload: payload, p_reason: reason });
   },
+  async myReturnedLinesSupabase() { return await this._positionRpc('my_returned_lines'); },
+  async replyReturnedLineSupabase(id, note) { return await this._positionRpc('reply_returned_line', { p_id: id, p_note: note }); },
   async myReturnedSuppliesSupabase() { return await this._positionRpc('my_returned_supplies'); },
   async resendReturnedSuppliesSupabase(billId, payload) {
     return await this._positionRpc('resend_returned_supplies', { p_bill_id: billId, p_payload: { note: payload.note || '', images: payload.images || [] } });
