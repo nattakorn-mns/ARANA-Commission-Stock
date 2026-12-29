@@ -339,9 +339,9 @@ async function renderOPD(container) {
     </div>
 
     <div id="opd-late-wrap" class="opd-late" style="display:none;">
-      <label class="form-label" for="opd-late-reason">บันทึกย้อนหลัง <span id="opd-late-days">0</span> วัน เพราะอะไร <span class="required">*</span></label>
+      <label class="form-label" for="opd-late-reason">⚠ ส่งย้อนหลัง <span id="opd-late-days">0</span> วัน ระบุเหตุผล <span class="required">*</span></label>
       <input id="opd-late-reason" class="form-input" maxlength="300" placeholder="เช่น ลืมบันทึก / อินเทอร์เน็ตใช้ไม่ได้" />
-      <div class="opd-late-note">ปกติต้องส่งภายในวันที่ทำ บัญชีจะเห็นสาเหตุนี้</div>
+      <div class="opd-late-note">กติกาคือส่งภายในวันที่ทำ ส่งย้อนหลังได้ แต่ข้อความในกลุ่มจะขึ้นว่า "ส่งย้อนหลัง" พร้อมเหตุผล และแจ้งคุณออม</div>
     </div>
 
     <!-- Section 1: Services (ค่ามือ) -->

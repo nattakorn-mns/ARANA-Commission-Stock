@@ -140,7 +140,7 @@
       date: iso(l.date), branch: normBranch(l.branch), hn: normHn(l.hn), customer_name: l.customer_name || '',
       staffKey: l.staff_user_id ? 'u:' + l.staff_user_id : 'u:?', staff_user_id: l.staff_user_id || null,
       fee_kind: l.fee_kind, amount: r2(l.amount), program: l.program || '', base: l.base == null ? null : num(l.base), pct: l.pct == null ? null : num(l.pct),
-      paid: l.paid == null ? null : num(l.paid), sale_type: l.sale_type || null, deposit_no: l.deposit_no || null,
+      paid: l.paid == null ? null : num(l.paid), sale_type: l.sale_type || null, deposit_no: l.deposit_no || null, late: l.late || null,
       sale_text: l.src === 'deposit' ? 'มัดจำ' : (CS_SALE_TEXT[l.sale_type] || ''),
     }));
   }
