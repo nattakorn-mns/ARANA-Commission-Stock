@@ -102,6 +102,7 @@ async function cmpLoad() {
   }
   cmpState.data = data;
   cmpState.res = ErpCompare.run(data);
+  cmpState.res.items = cmpState.res.items.filter(it => !cmpAfterSheet(it, data.users));
   // ตัวทดลองในเครื่องเท่านั้น: ?preview_as=ชื่อเล่น = ผู้ดูแลดูหน้าจอแบบพนักงานคนนั้นคนเดียว (กรองฝั่งหน้าจอ ไม่แก้ข้อมูล)
   const pv = typeof location !== 'undefined' && location.hostname === 'localhost' ? new URLSearchParams(location.search).get('preview_as') : null;
   if (pv && data.scope === 'all') {
@@ -111,6 +112,16 @@ async function cmpLoad() {
   }
   cmpPaint();
   // (คุณออม 20/12) กล่องเตือนแถวชีตที่เข้าไม่ได้ ยังไม่ต้องโชว์ (ไม่รู้ว่าแถวเป็นของใคร) — เปิดคืน: เรียก cmpSheetWarn() ตรงนี้
+}
+
+// แอดมิน/CRM: หลังวันสุดท้ายที่ลงชีต ข้อมูลมาจาก ERP ที่เดียว ไม่มีอีกฝั่งให้เทียบ (คุณออม 29/12) · ค่าต้องตรงกับ src/lib/cs-suspect.js ของ ERP
+const CMP_SHEET_LAST = { 'นครสวรรค์': '2026-12-19', 'พิษณุโลก': '2026-12-23' };
+function cmpAfterSheet(it, users) {
+  if (it.status !== 'erp_only') return false;
+  const u = (users || []).find(x => x.id === it.staff_user_id);
+  const code = String((u && u.erp_emp_code) || (it.erp[0] && it.erp[0].emp_code) || '').trim();
+  if (!['043', '050', '059', '018', '023'].includes(code) && !(u && u.role === 'OnlineSales')) return false;
+  return it.date > (['018', '023'].includes(code) ? '2026-12-24' : CMP_SHEET_LAST[it.branch] || '2026-12-25');
 }
 
 function cmpVisibleItems() {
